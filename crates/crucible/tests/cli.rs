@@ -320,7 +320,7 @@ fn the_mirror_still_matches_the_real_cli() {
     has("value_parser = clap::builder::PossibleValuesParser::new(pins::update::SCOPES)");
     assert!(
         PINS_UPDATE.contains(
-            "SCOPES: [&str; 15] = [\n    \"all\", \"cargo\", \"rust\", \"node\", \"deno\", \"elm\", \"python\", \"go\", \"zig\", \"tsrs\", \"laravel\",\n    \"blaze\", \"swift\", \"elixir\", \"hashi\",\n];"
+            "SCOPES: [&str; 16] = [\n    \"all\", \"cargo\", \"rust\", \"node\", \"deno\", \"elm\", \"python\", \"go\", \"zig\", \"tsrs\", \"laravel\",\n    \"blaze\", \"forge\", \"swift\", \"elixir\", \"hashi\",\n];"
         ),
         "crucible: the mirror's scope list drifted from pins::update::SCOPES"
     );

@@ -14,6 +14,7 @@ pub(crate) mod blaze;
 pub(crate) mod cargo;
 pub(crate) mod deno;
 pub(crate) mod elm;
+pub(crate) mod forge;
 pub(crate) mod go;
 pub(crate) mod laravel;
 pub(crate) mod node;
@@ -60,6 +61,8 @@ pub enum Scope {
     Laravel,
     /// blaze, a young cargo replacement; not part of `all`, pinned on request
     Blaze,
+    /// Forge, the Rust codegen backend and shared build cache
+    Forge,
     /// A nixpkgs-only language. Accepted so the CLI can explain the choice
     /// instead of reporting an invalid value; both `run` and `check` fail.
     Unsupported(&'static str),
@@ -69,9 +72,9 @@ pub enum Scope {
 /// value parser so its help and invalid-value errors stay the same now that
 /// `pins` no longer depends on clap. The last three are nixpkgs-only: they are
 /// listed so `parse_scope` can explain them, never to update pins.
-pub const SCOPES: [&str; 15] = [
+pub const SCOPES: [&str; 16] = [
     "all", "cargo", "rust", "node", "deno", "elm", "python", "go", "zig", "tsrs", "laravel",
-    "blaze", "swift", "elixir", "hashi",
+    "blaze", "forge", "swift", "elixir", "hashi",
 ];
 
 /// Turn a `--what` value into a scope. Clap rejects values outside `SCOPES`
@@ -90,6 +93,7 @@ pub fn parse_scope(value: &str) -> Result<Scope> {
         "tsrs" => Ok(Scope::Tsrs),
         "laravel" => Ok(Scope::Laravel),
         "blaze" => Ok(Scope::Blaze),
+        "forge" => Ok(Scope::Forge),
         "swift" => Ok(Scope::Unsupported("swift")),
         "elixir" => Ok(Scope::Unsupported("elixir")),
         "hashi" => Ok(Scope::Unsupported("hashi")),
@@ -110,10 +114,10 @@ pub fn run(scope: Scope, version: Option<String>, root: &Path) -> Result<()> {
     let _lock = Lock::acquire(root)?;
     let http = crate::http::Http::new();
 
-    // Plan everything first: the cargo pin, then stable, beta and nightly, then
-    // Node, Vite+, the package managers and Deno, then Python and uv, then
-    // Go, Zig and tsrs, then Elm, so a fetch failure anywhere aborts before any
-    // pin changes.
+    // Plan everything first: the cargo pin, then stable, beta, nightly and
+    // forge, then Node, Vite+, the package managers and Deno, then Python and
+    // uv, then Go, Zig and tsrs, then Elm, so a fetch failure anywhere aborts
+    // before any pin changes.
     let plan = match scope {
         // These scopes exist only to produce a useful error; there is no pin
         // pipeline to plan and no lock to take for a language in nixpkgs.
@@ -121,6 +125,8 @@ pub fn run(scope: Scope, version: Option<String>, root: &Path) -> Result<()> {
         Scope::All => {
             let mut plan = cargo::plan(&http, version, root)?;
             plan.extend(rust::plan(&http, root)?);
+            // `--version` names the fork's cargo release, not forge's.
+            plan.extend(forge::plan(&http, None, root)?);
             plan.extend(node_plan(&http, root)?);
             plan.extend(deno::plan(&http, root)?);
             plan.extend(python::plan(&http, root)?);
@@ -142,6 +148,7 @@ pub fn run(scope: Scope, version: Option<String>, root: &Path) -> Result<()> {
         Scope::Tsrs => tsrs::plan(&http, root)?,
         Scope::Laravel => laravel::plan(&http, root)?,
         Scope::Blaze => blaze::plan(&http, version, root)?,
+        Scope::Forge => forge::plan(&http, version, root)?,
     };
 
     write_plan(&plan)
@@ -179,6 +186,7 @@ fn check_with<F: Fetch>(scope: Scope, root: &Path, http: &F) -> Result<()> {
         Scope::All => {
             record("cargo", cargo::verify(http, root), &mut failures);
             record("rust manifests", rust::verify(http, root), &mut failures);
+            record("forge", forge::verify(http, root), &mut failures);
             record("node", node::verify(http, root), &mut failures);
             record("vite-plus", vite_plus::verify(http, root), &mut failures);
             record(
@@ -213,6 +221,7 @@ fn check_with<F: Fetch>(scope: Scope, root: &Path, http: &F) -> Result<()> {
         Scope::Tsrs => record("tsrs", tsrs::verify(http, root), &mut failures),
         Scope::Laravel => record("laravel", laravel::verify(http, root), &mut failures),
         Scope::Blaze => record("blaze", blaze::verify(http, root), &mut failures),
+        Scope::Forge => record("forge", forge::verify(http, root), &mut failures),
     }
 
     if failures.is_empty() {

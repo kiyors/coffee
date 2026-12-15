@@ -8,16 +8,16 @@ Language toolchains for Nix, built directly from upstream release archives rathe
 
 ## Supported toolchains
 
-| Toolchain       | Upstream source                            | Companion tools included                                                    | Guide                              |
-| --------------- | ------------------------------------------ | --------------------------------------------------------------------------- | ---------------------------------- |
-| **Rust**        | `static.rust-lang.org` manifests           | `huacnlee/cargo` (`.stock` for upstream), `rust-analyzer`, optional `blaze` | [docs/rust.md](docs/rust.md)       |
-| **Node.js**     | `nodejs.org` tarballs                      | `vp` (Vite+), `pnpm` / `yarn` / `bun`, optional `tsrs`                      | [docs/node.md](docs/node.md)       |
-| **Python**      | `python-build-standalone` (`install_only`) | `uv` / `uvx` (regular and `t` freethreaded builds)                          | [docs/python.md](docs/python.md)   |
-| **Go**          | `go.dev` official tarballs                 | `GOTOOLCHAIN=local`, `.buildGoModule`                                       | [docs/go.md](docs/go.md)           |
-| **Zig**         | `ziglang.org` `index.json`                 | `.zig`, `fromBuildZigZon`                                                   | [docs/zig.md](docs/zig.md)         |
-| **Deno**        | `denoland/deno` GitHub releases            | `.deno`                                                                     | [docs/deno.md](docs/deno.md)       |
-| **Elm**         | Signed `@elm_binaries/*` npm tarballs      | `fromElmJson`                                                               | [docs/elm.md](docs/elm.md)         |
-| **Laravel CLI** | `laravel/cli-releases`                     | `laravel` for PHP, Go, and Rust stacks                                      | [docs/laravel.md](docs/laravel.md) |
+| Toolchain       | Upstream source                            | Companion tools included                                                             | Guide                              |
+| --------------- | ------------------------------------------ | ------------------------------------------------------------------------------------ | ---------------------------------- |
+| **Rust**        | `static.rust-lang.org` manifests           | `huacnlee/cargo` (`.stock` for upstream), `rust-analyzer`, optional `blaze`, `forge` | [docs/rust.md](docs/rust.md)       |
+| **Node.js**     | `nodejs.org` tarballs                      | `vp` (Vite+), `pnpm` / `yarn` / `bun`, optional `tsrs`                               | [docs/node.md](docs/node.md)       |
+| **Python**      | `python-build-standalone` (`install_only`) | `uv` / `uvx` (regular and `t` freethreaded builds)                                   | [docs/python.md](docs/python.md)   |
+| **Go**          | `go.dev` official tarballs                 | `GOTOOLCHAIN=local`, `.buildGoModule`                                                | [docs/go.md](docs/go.md)           |
+| **Zig**         | `ziglang.org` `index.json`                 | `.zig`, `fromBuildZigZon`                                                            | [docs/zig.md](docs/zig.md)         |
+| **Deno**        | `denoland/deno` GitHub releases            | `.deno`                                                                              | [docs/deno.md](docs/deno.md)       |
+| **Elm**         | Signed `@elm_binaries/*` npm tarballs      | `fromElmJson`                                                                        | [docs/elm.md](docs/elm.md)         |
+| **Laravel CLI** | `laravel/cli-releases`                     | `laravel` for PHP, Go, and Rust stacks                                               | [docs/laravel.md](docs/laravel.md) |
 
 ## Quick start
 
@@ -87,6 +87,7 @@ devShells.default = pkgs.mkShell {
 | `tsrs`                  | Native `tsrs` and `tsrs-lint`                                    |
 | `laravel`               | Laravel CLI (`laravel/cli`)                                      |
 | `blaze`                 | Experimental `blaze` (`aarch64-linux` and `aarch64-darwin` only) |
+| `forge`                 | Experimental Forge codegen backend and shared build cache        |
 | `crucible`              | User CLI (`init`, `add`, `doctor`)                               |
 | `crucible-full`         | Maintainer CLI (`init`, `add`, `doctor`, `update`, `pin`)        |
 
@@ -104,25 +105,26 @@ devShells.default = pkgs.mkShell {
 | `lib.<system>.laravel.toolchain`                                      | Laravel CLI                                                             |
 | `lib.<system>.tsrs.toolchain`                                         | Standalone `tsrs`                                                       |
 | `lib.<system>.blaze.{toolchain,systems}`                              | Standalone `blaze` and supported systems                                |
+| `lib.<system>.rust.{forge,forgeSupports}`                             | Forge wrapped around a Rust toolchain, and backend coverage             |
 | `overlays.default`                                                    | `pkgs.crucible.*` overlay                                               |
 | `homeManagerModules.default`                                          | `programs.crucible.{rust,node,python,go,zig,tsrs,laravel,blaze,elm}`    |
 | `templates.<name>`                                                    | Starter flakes ([docs/templates.md](docs/templates.md))                 |
 
 ## Documentation
 
-| Guide                                              | Covers                                                           |
-| -------------------------------------------------- | ---------------------------------------------------------------- |
-| [docs/rust.md](docs/rust.md)                       | Rust toolchains, `fromToolchainFile`, components, `blaze`        |
-| [docs/node.md](docs/node.md)                       | Node.js, Vite+, `pnpm`/`yarn`/`bun`, `tsrs`                      |
-| [docs/python.md](docs/python.md)                   | CPython, freethreaded builds, `uv`, `fromPyprojectToml`          |
-| [docs/go.md](docs/go.md)                           | Go toolchains, `fromGoMod`, `GOTOOLCHAIN=local`, `buildGoModule` |
-| [docs/zig.md](docs/zig.md)                         | Zig toolchains, `fromBuildZigZon`, `master` policy               |
-| [docs/deno.md](docs/deno.md)                       | Deno toolchains                                                  |
-| [docs/elm.md](docs/elm.md)                         | Elm compilers, `fromElmJson`, npm signature verification         |
-| [docs/laravel.md](docs/laravel.md)                 | Laravel CLI (`laravel/cli`) and PHP / Go / Rust templates        |
-| [docs/templates.md](docs/templates.md)             | All templates, `crucible init` / `add`, overlay                  |
-| [docs/template-policy.md](docs/template-policy.md) | Pinned vs. nixpkgs-only template policy                          |
-| [docs/cli.md](docs/cli.md)                         | `crucible` / `crucible-full`, `doctor`, `pin`, `update`, CI      |
+| Guide                                              | Covers                                                             |
+| -------------------------------------------------- | ------------------------------------------------------------------ |
+| [docs/rust.md](docs/rust.md)                       | Rust toolchains, `fromToolchainFile`, components, `blaze`, `forge` |
+| [docs/node.md](docs/node.md)                       | Node.js, Vite+, `pnpm`/`yarn`/`bun`, `tsrs`                        |
+| [docs/python.md](docs/python.md)                   | CPython, freethreaded builds, `uv`, `fromPyprojectToml`            |
+| [docs/go.md](docs/go.md)                           | Go toolchains, `fromGoMod`, `GOTOOLCHAIN=local`, `buildGoModule`   |
+| [docs/zig.md](docs/zig.md)                         | Zig toolchains, `fromBuildZigZon`, `master` policy                 |
+| [docs/deno.md](docs/deno.md)                       | Deno toolchains                                                    |
+| [docs/elm.md](docs/elm.md)                         | Elm compilers, `fromElmJson`, npm signature verification           |
+| [docs/laravel.md](docs/laravel.md)                 | Laravel CLI (`laravel/cli`) and PHP / Go / Rust templates          |
+| [docs/templates.md](docs/templates.md)             | All templates, `crucible init` / `add`, overlay                    |
+| [docs/template-policy.md](docs/template-policy.md) | Pinned vs. nixpkgs-only template policy                            |
+| [docs/cli.md](docs/cli.md)                         | `crucible` / `crucible-full`, `doctor`, `pin`, `update`, CI        |
 
 ## Development
 

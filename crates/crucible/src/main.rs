@@ -46,8 +46,8 @@ enum Command {
         )]
         what: String,
         /// Use this huacnlee/cargo version instead of the latest release
-        /// (with `cargo` or the default `all` scope), or this blaze release
-        /// instead of upstream's latest (with `blaze`)
+        /// (with `cargo` or the default `all` scope), or this blaze or forge
+        /// release instead of upstream's latest (with `blaze` or `forge`)
         #[arg(long)]
         version: Option<String>,
         /// Re-verify the provenance of the already pinned data without

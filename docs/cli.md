@@ -59,9 +59,11 @@ nix run .#crucible-full -- update tsrs                     # npm latest tsrs tag
 nix run .#crucible-full -- update laravel                  # latest laravel/cli release
 nix run .#crucible-full -- update blaze                    # latest blaze (arm64-only; excluded from `all`)
 nix run .#crucible-full -- update blaze --version 0.20261127.0
+nix run .#crucible-full -- update forge                    # latest forge backend and cache
+nix run .#crucible-full -- update forge --version 0.2.1
 ```
 
-- Cargo, Vite+, package managers, Deno, Zig, tsrs, and Laravel CLI accept pinned versions only; unpinned requests fail with instructions to update pins via `#crucible-full`.
+- Cargo, Vite+, package managers, Deno, Zig, tsrs, Laravel CLI, and forge accept pinned versions only; unpinned requests fail with instructions to update pins via `#crucible-full`.
 - `swift`, `elixir`, and `hashi` fail `update`, `update --check`, and `pin` intentionally, pointing to [Template policy](template-policy.md).
 
 ## Trust anchors
@@ -77,6 +79,7 @@ nix run .#crucible-full -- update blaze --version 0.20261127.0
 | yarn, tsrs, Elm | npm registry packument                                     | `dist.integrity` (Elm also verified against npm ECDSA registry sig) |
 | Deno            | `denoland/deno` GitHub release assets                      | GitHub release asset SHA-256 digest                                 |
 | Laravel CLI     | `laravel/cli-releases` `sha256.sum`                        | Checked against GitHub release asset SHA-256 digest                 |
+| Forge           | `0xtlt/forge` `manifest.json` + `SHA256SUMS.txt`           | Checked against GitHub release asset SHA-256 digests                |
 | Python & uv     | `python-build-standalone` `SHA256SUMS` + `uv` `sha256.sum` | Checked against GitHub release asset SHA-256 digests                |
 | Go & Zig        | `go.dev` JSON index / `ziglang.org` `index.json`           | HTTPS transport (neither publishes signed indices)                  |
 

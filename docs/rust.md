@@ -183,3 +183,33 @@ programs.crucible.blaze = {
   extraPackages = [ pkgs.clang ];  # a C compiler for linking, if not already on PATH
 };
 ```
+
+## `forge` (experimental, opt-in)
+
+[forge](https://github.com/0xtlt/forge) is a drop-in `cargo` replacement that swaps rustc's LLVM codegen for its own backend and shares compiled crates through a content-addressed store (`~/.forge/store`). **It is not the default Rust builder: keep `cargo check` or CI as the final word.**
+
+- **Platforms:** all crucible systems (`x86_64-linux`, `aarch64-linux`, `aarch64-darwin`).
+- **One backend per rustc release:** forge's backend is a plugin for one exact `rustc`. `data/rust/forge.json` records the releases a forge release backs; the wrapper installs the matching backend and rejects any other toolchain at evaluation time.
+- **Standalone:**
+
+```nix
+crucible.lib.${system}.rust.forge {
+  toolchain ? crucible.lib.${system}.rust.stable;  # any crucible Rust toolchain
+  version ? "latest";                              # pinned release or exact pinned version
+}
+# packages.${system}.forge is forge over rust.stable. It exists only while the
+# pinned forge release backs the pinned stable rustc; use the function above
+# (or `rust.forgeSupports toolchain`) for anything else.
+```
+
+`forge` compiles with the toolchain's `.stock` cargo and rustc, passed as `FORGE_CARGO`, `FORGE_RUSTC`, and `FORGE_BACKEND`. The fork's `cargo` is not used, because it redirects target directories. A toolchain the pin does not cover fails at evaluation with the list of supported releases; `rust.forgeSupports toolchain` lets a flake leave the package out instead.
+
+```sh
+forge build        # cargo build through the forge backend
+forge check
+forge nextest run  # or `forge test`
+forge doctor       # verify the backend, rustc, and store
+```
+
+> [!NOTE]
+> One release is pinned in `data/rust/forge.json`, including the rustc releases its archive backs. `crucible-full update forge [--version <x.y.z>]` refreshes it, and it is part of `update all` so the pin moves with the stable rustc. Forge keeps its store under `$HOME/.forge`, so a sandboxed build needs a writable `HOME`. There is no Home Manager option for forge; wire `rust.forge` into a dev shell instead.

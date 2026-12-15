@@ -6,7 +6,9 @@ let
   inherit (crucible) rust;
   host = pkgs.stdenv.hostPlatform.rust.rustcTarget;
   blazePins = lib.importJSON ../../data/blaze/blaze.json;
+  forgePins = lib.importJSON ../../data/rust/forge.json;
   hasBlazeSystem = lib.elem pkgs.stdenv.hostPlatform.system crucible.blaze.systems;
+  hasForge = rust.forgeSupports rust.stable;
 
   src = ./hello;
 
@@ -24,6 +26,19 @@ let
 
   # Whether a toolchain is rejected at evaluation time.
   rejected = toolchain: !(builtins.tryEval toolchain.drvPath).success;
+
+  # tryEval reports failure but not the thrown text, so assert the wording in
+  # the source that throws it. Collapse whitespace so a phrase can span
+  # nixfmt's line wrapping.
+  forgeSays =
+    phrase:
+    let
+      source = builtins.readFile ../../lib/rust/forge.nix;
+      flat = lib.concatStringsSep " " (
+        builtins.filter builtins.isString (builtins.split "[[:space:]]+" source)
+      );
+    in
+    lib.strings.hasInfix phrase flat;
 
   # The path projects pinning a numbered channel take: the upstream
   # channel-rust-*.toml as `manifest`.
@@ -205,4 +220,59 @@ in
       blaze --version | grep -qF "blaze ${blazePins.version}"
       test ! -e "${withBlaze.stock}/bin/blaze"
     '';
+}
+// lib.optionalAttrs hasForge {
+  # Forge compiles and runs the same crate through its own codegen backend.
+  # `HOME` is writable because forge keeps its content-addressed store there.
+  rust-forge =
+    pkgs.runCommand "crucible-check-rust-forge"
+      {
+        nativeBuildInputs = [
+          (rust.forge { })
+          pkgs.stdenv.cc
+        ];
+        # forge probes the macOS SDK for its native C/C++ cache, and `xcrun`
+        # cannot see it in the Nix sandbox.
+        SDKROOT =
+          if pkgs.stdenv.hostPlatform.isDarwin then
+            "${pkgs.apple-sdk}/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+          else
+            null;
+      }
+      ''
+        export HOME=$TMPDIR
+        # Not `forge --version | grep -q`: the sandbox's stdenv sets pipefail,
+        # so grep closing the pipe early would fail the build with SIGPIPE.
+        forge --version > forge-version.txt
+        grep -qF "forge v${forgePins.version}" forge-version.txt
+        # The wrapped rustc and the backend's marker must agree.
+        forge doctor
+        cp -r ${./hello} hello
+        chmod -R u+w hello
+        cd hello
+        forge build
+        test "$(./target/debug/hello)" = "hello from crucible"
+        touch $out
+      '';
+
+  # "latest" and the pinned version give the pin; nothing else does; a
+  # toolchain the pinned release has no backend for is rejected at evaluation
+  # time, naming the releases it does back.
+  rust-forge-resolve =
+    assert rust.forgeSupports rust.stable;
+    assert (rust.forge { }).drvPath == (rust.forge { toolchain = rust.stable; }).drvPath;
+    assert (rust.forge { inherit (forgePins) version; }).drvPath == (rust.forge { }).drvPath;
+    assert rejected (rust.forge { version = "0.0.0"; });
+    assert rejected (
+      rust.forge {
+        toolchain = rust.toolchain { channel = "beta"; };
+      }
+    );
+    # Nightlies are identified by date, not by their shared version string.
+    assert !(rust.forgeSupports rust.nightly);
+    assert rejected (rust.forge { toolchain = rust.nightly; });
+    # The error tells the user which releases the pin backs.
+    assert forgeSays "ships no backend for Rust";
+    assert forgeSays "a backend only loads into the exact rustc it was compiled against";
+    pkgs.runCommand "crucible-check-rust-forge-resolve" { } "touch $out";
 }

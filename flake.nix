@@ -62,6 +62,13 @@
           # blaze, pinned; upstream ships arm64-only binaries.
           blaze = crucible.${system}.blaze.toolchain { };
         }
+        // lib.optionalAttrs (rust.forgeSupports rust.stable) {
+          # Forge, pinned, wrapped around the stable toolchain. A forge release
+          # only backs the rustc releases its archive lists, so a stable bump
+          # can leave the package out until forge catches up; `rust.forge`
+          # itself throws a clear error for a toolchain the pin does not cover.
+          forge = rust.forge { };
+        }
       );
 
       # `nix run github:kiyors/crucible` is the user CLI: `init`, `add` and
@@ -77,7 +84,13 @@
 
       lib = forAllSystems (system: {
         rust = {
-          inherit (crucible.${system}.rust) toolchain fromToolchainFile defaultComponents;
+          inherit (crucible.${system}.rust)
+            toolchain
+            fromToolchainFile
+            defaultComponents
+            forge
+            forgeSupports
+            ;
         };
         node = {
           inherit (crucible.${system}.node) toolchain fromPackageJson;

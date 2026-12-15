@@ -73,7 +73,7 @@ shellcheck scripts/linux-from-macos.sh
   - the attestation `API`, `REPOSITORY`, `RELEASE` and asset names in
     `crates/upstream/src/attestation.rs` ↔ the pnpm asset URLs Nix fetches from
     `data/node/package-managers.json`
-  - `PLATFORMS` in `crates/pins/src/update/{cargo,vite_plus,deno,zig,tsrs,laravel,package_managers}.rs`
+  - `PLATFORMS` in `crates/pins/src/update/{cargo,vite_plus,deno,zig,tsrs,laravel,package_managers,forge}.rs`
     and `crates/upstream/src/pnpm_lock.rs` ↔ `lib/common/systems.nix`
   - template names in `templates.nix` ↔ the `templates/` directories (compared by `tests/init.nix`)
     ↔ the `docs/templates.md` list ↔ the CLI's `crates/crucible/src/templates.rs` names
@@ -82,6 +82,10 @@ shellcheck scripts/linux-from-macos.sh
   - `PLATFORMS` in `crates/pins/src/update/blaze.rs` ↔ `lib/blaze/systems.nix` ↔ `blazeSystems`
     in `flake.nix` (blaze ships arm64-only binaries: `aarch64-linux`, `aarch64-darwin`, not all
     crucible systems; `crates/init/tests/sync.rs` checks all three)
+  - `REPO`, `PLATFORMS`, and the `forge-v<version>-<triple>.tar.gz` asset name in
+    `crates/pins/src/update/forge.rs` ↔ the archive URLs in `data/rust/forge.json`;
+    `rustc_toolchain`/`rustc_toolchains` there ↔ the `backend/` and `backend/<release>/` layout
+    `lib/rust/forge.nix` installs from (`crates/init/tests/sync.rs` checks both)
   - `PLATFORMS` in `crates/pins/src/update/elm.rs` ↔ `lib/common/systems.nix` ↔ `platforms` in
     `lib/elm/toolchain.nix`; `REGISTRY` in `update/elm.rs` ↔ the npm tarball URL template in Nix
   - the `-0` suffix in `const NPM_SUFFIX` / `compiler_version` in `crates/pins/src/update/elm.rs`
