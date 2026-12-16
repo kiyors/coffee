@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-14",
+  "date": "2026-12-16",
   "version": "1.102.0-nightly",
   "profiles": {
     "complete": [
@@ -77,16 +77,16 @@
       "version": "0.103.0-nightly (7eba9fe95 2026-12-11)",
       "target": {
         "aarch64-apple-darwin": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/cargo-nightly-aarch64-apple-darwin.tar.xz",
-          "hash": "0b2c4631ebeb829e1823d1c250e1c9b30450f292d316476ae83c038322e1a856"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/cargo-nightly-aarch64-apple-darwin.tar.xz",
+          "hash": "c2e4c3e71310a97c4823e66b7983a54fb14f65471c5aab9ac14f529aab51275d"
         },
         "aarch64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/cargo-nightly-aarch64-unknown-linux-gnu.tar.xz",
-          "hash": "c411ccae5b9fe03f770a00f5c2fbfebd8d6c43e76244d759240062227c2a3cb9"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/cargo-nightly-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "787f2db953442394dfb98a1b4cab5984fe7990484567fd48c6fa7c560be89239"
         },
         "x86_64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/cargo-nightly-x86_64-unknown-linux-gnu.tar.xz",
-          "hash": "3e8492b1f4a39d5b0281c0beb61968c5112d04f467d40006378885d899810d0e"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/cargo-nightly-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "7c215b00b00f6d7379d05e0dc6c7d592d1587b50adb186efa6b8f80bc6b0803d"
         }
       }
     },
@@ -94,76 +94,76 @@
       "version": "0.1.102-nightly",
       "target": {
         "aarch64-apple-darwin": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/clippy-nightly-aarch64-apple-darwin.tar.xz",
-          "hash": "60e0f5ef32e2e5a265004e851f025af359478da3ad77960e6c17f1cd284c19d3"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/clippy-nightly-aarch64-apple-darwin.tar.xz",
+          "hash": "3e6cd7c02aa2304e3fc2cdf2fa5a23272216ba0529177d0a9119720e47f0b56c"
         },
         "aarch64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/clippy-nightly-aarch64-unknown-linux-gnu.tar.xz",
-          "hash": "6a25f9af429d807c85fff5f1a14a6f4d1b981e1eba8ba65592df7c783f69d4a7"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/clippy-nightly-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "1ce92fd119eda4604264a8ed38daf9da00df95fe9340acf24b231873d3d1ac68"
         },
         "x86_64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/clippy-nightly-x86_64-unknown-linux-gnu.tar.xz",
-          "hash": "c15758cfd71c37f8e42a7303f3d0b9b49f174dab1ce41f8c06e8a55102505532"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/clippy-nightly-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "003912d498ee907580fa71e4e9f58a6f2203bc6d89e3953644bc8ea4a6f84b88"
         }
       }
     },
     "enzyme-preview": {
-      "version": "1.102.0-nightly (a27f10be2 2026-12-13)",
+      "version": "1.102.0-nightly (2c3183f9c 2026-12-15)",
       "target": {
         "aarch64-apple-darwin": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/enzyme-nightly-aarch64-apple-darwin.tar.xz",
-          "hash": "b2ee24fe2d13e54a831de8afc25b2e005b4ae4871ba40ceaa6c7d81b64cfb7e9"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/enzyme-nightly-aarch64-apple-darwin.tar.xz",
+          "hash": "b3972deef55a3a27dbe01fe064c9d781114e375eebef746f46c2825e656d5e90"
         },
         "aarch64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/enzyme-nightly-aarch64-unknown-linux-gnu.tar.xz",
-          "hash": "dd97a42e6776de17e5a23fff9cac0820fcbb21da09743496cd982303c8106fc8"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/enzyme-nightly-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "77c2a1365deb8e81af9e6e006110dacba9a9269707074da7d3ca45076bfb5c50"
         },
         "x86_64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/enzyme-nightly-x86_64-unknown-linux-gnu.tar.xz",
-          "hash": "4b80cc19b33a1a098731800027b61aabfe43347f08f7924802faa32accaa23da"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/enzyme-nightly-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "d5e16f72ccd75b5333b1c68d9fd1cbabb5f692fca7feccb8d8f72cbdb99850d6"
         }
       }
     },
     "gcc-x86_64-unknown-linux-gnu-preview": {
-      "version": "1.102.0-nightly (a27f10be2 2026-12-13)",
+      "version": "1.102.0-nightly (2c3183f9c 2026-12-15)",
       "target": {
         "x86_64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/gcc-x86_64-unknown-linux-gnu-nightly-x86_64-unknown-linux-gnu.tar.xz",
-          "hash": "1315deb012e5326913275596846d830fa10a19643badc2aa5e34bbc263092e73"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/gcc-x86_64-unknown-linux-gnu-nightly-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "df38ccbf57e1d62dc16480ba0f6e724a5eef18cabd931e7f31d6ab53a533599c"
         }
       }
     },
     "llvm-bitcode-linker-preview": {
-      "version": "1.102.0-nightly (a27f10be2 2026-12-13)",
+      "version": "1.102.0-nightly (2c3183f9c 2026-12-15)",
       "target": {
         "aarch64-apple-darwin": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/llvm-bitcode-linker-nightly-aarch64-apple-darwin.tar.xz",
-          "hash": "0dc61aa72d6dcbb025d660b02d386056b7edf13f34d2e11139b5c6744eb38712"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/llvm-bitcode-linker-nightly-aarch64-apple-darwin.tar.xz",
+          "hash": "ad2f577779747839f6e31ce0b6b88469bc7ad507038222e496c9a70e7e7d575d"
         },
         "aarch64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/llvm-bitcode-linker-nightly-aarch64-unknown-linux-gnu.tar.xz",
-          "hash": "060918116b81b2e48b85458b6aa1d38f947b293e3087cead1220766b1562efd4"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/llvm-bitcode-linker-nightly-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "2067d63571a9cc8ba17741f106da765fe7143ee9fca477ab8068d80315c6d127"
         },
         "x86_64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/llvm-bitcode-linker-nightly-x86_64-unknown-linux-gnu.tar.xz",
-          "hash": "67eecede44edb967c363c1288ebd2f141b318c61d8bfb4fe3f25621d974eb406"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/llvm-bitcode-linker-nightly-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "e1339e125349bf6f943ac9956046aad43c23482100274dd272f04a23fd3ce0b3"
         }
       }
     },
     "llvm-tools-preview": {
-      "version": "1.102.0-nightly (a27f10be2 2026-12-13)",
+      "version": "1.102.0-nightly (2c3183f9c 2026-12-15)",
       "target": {
         "aarch64-apple-darwin": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/llvm-tools-nightly-aarch64-apple-darwin.tar.xz",
-          "hash": "246b6663fe776ae32445598fc3ae3015977190a0d47388ea50b716e66c44a484"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/llvm-tools-nightly-aarch64-apple-darwin.tar.xz",
+          "hash": "25e9539d293a1fdd6644306959aa2918191051e0081d2c5dc89ee133d648cf2a"
         },
         "aarch64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/llvm-tools-nightly-aarch64-unknown-linux-gnu.tar.xz",
-          "hash": "941b1065c258fe6438c21abec66781f98ce7cc2bcda170eba30bf0137813b195"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/llvm-tools-nightly-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "ef0b83b2023dab2414fae03e9602fe411702169b42ca38e09a289fa1982a4f56"
         },
         "x86_64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/llvm-tools-nightly-x86_64-unknown-linux-gnu.tar.xz",
-          "hash": "ef121aa55fb0a3b43aa4de6d60f8d2fe8a95d10026f707bbd5ca5d38e4509296"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/llvm-tools-nightly-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "6775eab2d7625c884791d428bccdbdf96287e64b9226cf982cbe9872c05aa5d6"
         }
       }
     },
@@ -171,42 +171,42 @@
       "version": "0.1.0-nightly",
       "target": {
         "aarch64-apple-darwin": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/miri-nightly-aarch64-apple-darwin.tar.xz",
-          "hash": "005dd3867eef4b997064c54b09a77f4260e42de08f0eebeb7dd39455bf0c5465"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/miri-nightly-aarch64-apple-darwin.tar.xz",
+          "hash": "3a2a499a7619e9c08033d6e9eb7d61554b756f68711dd0de4324a9fd7d471d74"
         },
         "aarch64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/miri-nightly-aarch64-unknown-linux-gnu.tar.xz",
-          "hash": "b6015a5a43ac64dee3008d0cdf568f31683a5d87836e92a8e9406618ad6f469a"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/miri-nightly-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "8d2d9854c0daac2c3903211524d3bb50b939e6d5288bd189c6ad14413c04b110"
         },
         "x86_64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/miri-nightly-x86_64-unknown-linux-gnu.tar.xz",
-          "hash": "3468ed1d151f081883b23a445ba6b258bd98e1f3a95c2a36d303d771e49f6420"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/miri-nightly-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "55ce63d9630d4dccb6dd1ca82255f4ce3a43282f34afbb30770d2673fa168e2e"
         }
       }
     },
     "offload-preview": {
-      "version": "1.102.0-nightly (a27f10be2 2026-12-13)",
+      "version": "1.102.0-nightly (2c3183f9c 2026-12-15)",
       "target": {
         "x86_64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/offload-nightly-x86_64-unknown-linux-gnu.tar.xz",
-          "hash": "18c37b6fa9242cd73db25a9047f033309a19e901345bf5fc49b0be7b7fbda3f7"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/offload-nightly-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "79ffb154475e970c96d8a43abbbee93d4f589a1f23fa76335ebce2b9a9d2f53a"
         }
       }
     },
     "rust-analysis": {
-      "version": "1.102.0-nightly (a27f10be2 2026-12-13)",
+      "version": "1.102.0-nightly (2c3183f9c 2026-12-15)",
       "target": {
         "aarch64-apple-darwin": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-analysis-nightly-aarch64-apple-darwin.tar.xz",
-          "hash": "bc2b2d0f7914870a97bdfeaa8a5196e4f138653a1ba808554937ccbd851f895f"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-analysis-nightly-aarch64-apple-darwin.tar.xz",
+          "hash": "8c3e69fd3f64eb1d13566e0c4bae1f7335cea1bf133790a74d9e589162e7e29c"
         },
         "aarch64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-analysis-nightly-aarch64-unknown-linux-gnu.tar.xz",
-          "hash": "d851c30c943f0bd3ed1d7617e4b21b128f5806721939ffbff98630ceebd6af4d"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-analysis-nightly-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "1761d296e8e1b7ebbf315096e94593329f39aba01aa00e8a7bcf1afc694b7792"
         },
         "x86_64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-analysis-nightly-x86_64-unknown-linux-gnu.tar.xz",
-          "hash": "b695bbe23c885e24bcc13cb2d7926643851b766aa9d109e92ccc2f68af3461ff"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-analysis-nightly-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "c77b4f2c9e57f40d41a62dff9168085e83a8ea7e6778367e42ab97b9cd0c24ae"
         }
       }
     },
@@ -214,634 +214,634 @@
       "version": "0.0.0-nightly",
       "target": {
         "aarch64-apple-darwin": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-analyzer-nightly-aarch64-apple-darwin.tar.xz",
-          "hash": "339e1eec590769d3ca4afc6a449d4bad4e9f99f439ef0b0a9906f74d70772e3c"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-analyzer-nightly-aarch64-apple-darwin.tar.xz",
+          "hash": "2472884197011f9447db307c1b4dc306b0f99c3a8a7a79fb20589dbf9fc265ba"
         },
         "aarch64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-analyzer-nightly-aarch64-unknown-linux-gnu.tar.xz",
-          "hash": "d8aa1b325dab3d1100363b4d1f4991466515815cd264130cd664632efdd2132d"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-analyzer-nightly-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "7c1e39cc36a9b4638abd1f23f75f79f312645bd7db5c94d85aa8203329d57f14"
         },
         "x86_64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-analyzer-nightly-x86_64-unknown-linux-gnu.tar.xz",
-          "hash": "d5e4031f452cdef20aa733af97599652cd3669b3d7592feaeadcbb143ccaeaac"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-analyzer-nightly-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "560818479cd13a7d9ef2e31017217c43482954f14bf920a230a17f93f7db8f3e"
         }
       }
     },
     "rust-docs": {
-      "version": "1.102.0-nightly (a27f10be2 2026-12-13)",
+      "version": "1.102.0-nightly (2c3183f9c 2026-12-15)",
       "target": {
         "aarch64-apple-darwin": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-docs-nightly-aarch64-apple-darwin.tar.xz",
-          "hash": "8fff12c55c0f077ce39f4522d4dfcfe6af70e2a4055e8d4e072e3395c210f61f"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-docs-nightly-aarch64-apple-darwin.tar.xz",
+          "hash": "b09f2d4db367cb3bd73c9486e51e63bd9632a72b211faf56145f2508ad4fd603"
         },
         "aarch64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-docs-nightly-aarch64-unknown-linux-gnu.tar.xz",
-          "hash": "7439c612155e2ac4872e558ad94df167c7f0165c642f3c7fa0e6bad9bb2c31f2"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-docs-nightly-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "158ccf76a50a5a8362bb28f8ea45994a88f3ded5f86c5adf4323c6b19de4b166"
         },
         "x86_64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-docs-nightly-x86_64-unknown-linux-gnu.tar.xz",
-          "hash": "ce96fad728306819a00f3f6b689a54b08c28fdca6787911a346c0f47dec0f937"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-docs-nightly-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "3b6ab038abe1037e3843e00e3061fa0b23b4f6851d0a843ad3b7db78577318da"
         }
       }
     },
     "rust-docs-json-preview": {
-      "version": "1.102.0-nightly (a27f10be2 2026-12-13)",
+      "version": "1.102.0-nightly (2c3183f9c 2026-12-15)",
       "target": {
         "aarch64-apple-darwin": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-docs-json-nightly-aarch64-apple-darwin.tar.xz",
-          "hash": "7788e97c585a11f8e36bc0b89a05d4932e0331dae6b0241f2af37c8c3a148e0c"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-docs-json-nightly-aarch64-apple-darwin.tar.xz",
+          "hash": "76dcbd6de5a89177929ec03c94bd82a3183664defa75cbb21ebdf29da781d1b1"
         },
         "aarch64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-docs-json-nightly-aarch64-unknown-linux-gnu.tar.xz",
-          "hash": "9db00755b6e82455cd40854d002091be3b741f591f700bafc8054079ebaf5d7d"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-docs-json-nightly-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "0a472384648fedffa5f2f5726b845ef4ac3c74a68c602e3c270164f3ee32a275"
         },
         "x86_64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-docs-json-nightly-x86_64-unknown-linux-gnu.tar.xz",
-          "hash": "1a8c3916c71c5f28eda01ac7e5b13da3760d1fa68b2cdaabe25a1adf307f8ee3"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-docs-json-nightly-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "34354e4e90212b2b3e3d9347de267a017978e597bfb8b0725a42bcdeae55ece9"
         }
       }
     },
     "rust-src": {
-      "version": "1.102.0-nightly (a27f10be2 2026-12-13)",
+      "version": "1.102.0-nightly (2c3183f9c 2026-12-15)",
       "target": {
         "*": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-src-nightly.tar.xz",
-          "hash": "4010e1cca8ec03a2cecc64bbab18020ea634678a07bfe5faf88498a73bf364ed"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-src-nightly.tar.xz",
+          "hash": "3939c5764724d6c9f52945ebb853bfcdb817386a551677b67d29665bb56e592e"
         }
       }
     },
     "rust-std": {
-      "version": "1.102.0-nightly (a27f10be2 2026-12-13)",
+      "version": "1.102.0-nightly (2c3183f9c 2026-12-15)",
       "target": {
         "aarch64-apple-darwin": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-apple-darwin.tar.xz",
-          "hash": "7d5e9deb567aa1fae5982dfe9db7286e6267cd3467354bc20fcc808a91e1f191"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-apple-darwin.tar.xz",
+          "hash": "7bc8dd4c0435a025b98d407550b8472897384536b9ad310b9bab55f9aa754568"
         },
         "aarch64-apple-ios": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-apple-ios.tar.xz",
-          "hash": "341b673319577b46ee46d9ab06d678b88edb8d492e3c25e577cee9d9ef86651d"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-apple-ios.tar.xz",
+          "hash": "8285d810d67cd58879a4f5d3167a58f6ecaaa8d5e985f72ac3586b38ce1bd944"
         },
         "aarch64-apple-ios-macabi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-apple-ios-macabi.tar.xz",
-          "hash": "88f82ae9b5406e5665e172b5b913c035719b9591e55ce32c95bb54da0f84109f"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-apple-ios-macabi.tar.xz",
+          "hash": "023837f79fcddc9335e83a9e0425be0a6762f8ad90dab5819fa91c2395edab48"
         },
         "aarch64-apple-ios-sim": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-apple-ios-sim.tar.xz",
-          "hash": "49967dc2c48e0df48e5f672c5f5609f32fcfa3a65d5af8a9d3b8fa61af73084b"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-apple-ios-sim.tar.xz",
+          "hash": "d29a5307b0766dee0086bb2e0e590d43b78df2993d5dc12b5bb9a4e1c1180c72"
         },
         "aarch64-apple-tvos": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-apple-tvos.tar.xz",
-          "hash": "6076608652cc3c5094c2a0d0a47176ff70f3d4747c49e9c2e2efbd849b0e7a95"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-apple-tvos.tar.xz",
+          "hash": "d007d0974049d495041857cbcab03c5e2c3226327ab89f42d18a29b1762da868"
         },
         "aarch64-apple-tvos-sim": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-apple-tvos-sim.tar.xz",
-          "hash": "04be7dfa92ca5e61c05900990607c65eb46982e3a55689c5d29f838e7bcdb934"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-apple-tvos-sim.tar.xz",
+          "hash": "0e7272ab721e679869add81973536cba3817b0b1c8de0ef09e277f2237fea6e4"
         },
         "aarch64-apple-visionos": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-apple-visionos.tar.xz",
-          "hash": "4247e30c64972dcd8142dd36fb7cbcc2fc7450552565b827f26d07813bbee17c"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-apple-visionos.tar.xz",
+          "hash": "609cc4d4f2ebcf83c6f80eba37381b96432985e13700b8cc613ae95fc13f9ca0"
         },
         "aarch64-apple-visionos-sim": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-apple-visionos-sim.tar.xz",
-          "hash": "645c46858e56759c632d123ec066af7d07fef61984a6a98810f21d93540dca4b"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-apple-visionos-sim.tar.xz",
+          "hash": "c88cac66af8e450b58523255a0aabb854edfce5d1913047d8ec989b81516e206"
         },
         "aarch64-apple-watchos": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-apple-watchos.tar.xz",
-          "hash": "682a57dc7f0a715ada0c73a2566242f5e750456fc0ec8fc9c2d9232c606b9588"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-apple-watchos.tar.xz",
+          "hash": "7fbd5b793f3c59067f0fdfe6dcdf77d02bd857583bfb385ec0a0f088aa299eba"
         },
         "aarch64-apple-watchos-sim": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-apple-watchos-sim.tar.xz",
-          "hash": "7266df1c607aba9bac2cd9ec44596bde5850d307d26ecfd651113eb85951ee35"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-apple-watchos-sim.tar.xz",
+          "hash": "2f9aed7a390c5e55c12e971d8b4f7749c2e34ed16d6ff2723a92755a34efe4db"
         },
         "aarch64-linux-android": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-linux-android.tar.xz",
-          "hash": "e4d208ba59baa63cb66b27ee2b55dbc4589bc753284e321ebd854cd40560435a"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-linux-android.tar.xz",
+          "hash": "909093ad2de840288ee21c17d8c3544e9337f9aa9e628f173b51b74a209b88af"
         },
         "aarch64-pc-windows-gnullvm": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-pc-windows-gnullvm.tar.xz",
-          "hash": "26bfcab2ea0ef3ac86df151083cfdc0a7e43cbc0da1d7c1073c46d60153ad2d0"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-pc-windows-gnullvm.tar.xz",
+          "hash": "b18bac1b7f5e9d498104ad7e88b0a70371bb51c0437538aedcdfb5badf35c848"
         },
         "aarch64-pc-windows-msvc": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-pc-windows-msvc.tar.xz",
-          "hash": "58115aa8bc814a67358912afae06b9ebfea96aaccfb6c15e25f568ba6f1013b2"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-pc-windows-msvc.tar.xz",
+          "hash": "f5f2e0d5d8d1ab6327b930365ae9f0cb52d782998c8b19458fbfe23a0ce4183a"
         },
         "aarch64-unknown-freebsd": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-unknown-freebsd.tar.xz",
-          "hash": "b661d824f91d31fb6f2aaba8d7283068bf68fb37bbf64c783852dcabfa94a71e"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-unknown-freebsd.tar.xz",
+          "hash": "bca97e29df5ba1a86bc597cedc1b30c017df6ea93fa3ba9cc49018481145147e"
         },
         "aarch64-unknown-fuchsia": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-unknown-fuchsia.tar.xz",
-          "hash": "d092bfd2daf1999619fb9625e1af02d765ddd328b1539b655f2cc1e1d9887ce3"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-unknown-fuchsia.tar.xz",
+          "hash": "38223888e8390ac3826c286a8ffe0208af85b04ff5aadce7917314dd4e02b390"
         },
         "aarch64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-unknown-linux-gnu.tar.xz",
-          "hash": "8084fc4e1230a7b5191d2685b87421b6867f30d22d2fdf66a0db73335aec4cf8"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "9dd7b5b07fa76e22ba265e9e6059eb2007289bad5e3dfec8cafe8ea036376103"
         },
         "aarch64-unknown-linux-musl": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-unknown-linux-musl.tar.xz",
-          "hash": "9f8b7aba1af5bd47170337181f042fa57ed1049218e3163b666b14f0ffc5a361"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-unknown-linux-musl.tar.xz",
+          "hash": "500587309f9607ef3167e88732c668dacfba09f4d4c6a52d0e8036cebc1c78a7"
         },
         "aarch64-unknown-linux-ohos": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-unknown-linux-ohos.tar.xz",
-          "hash": "246f20c8372e14ad4c03432213c91f1c3e20f8be499313cfa807fe1a46a73cb6"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-unknown-linux-ohos.tar.xz",
+          "hash": "48d152348f5a0736aa1340db9d2fc146ac6e1b5af5b0b42e1f730cd02e8b4dc9"
         },
         "aarch64-unknown-none": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-unknown-none.tar.xz",
-          "hash": "6e780f141a6145e5c3271075d55d30e21d9072c537be991fd394db52afaa8466"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-unknown-none.tar.xz",
+          "hash": "eb8b389f3208f26385199bc766679e2f64c46703bfbe91c1aa293b2492ab4141"
         },
         "aarch64-unknown-none-softfloat": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-unknown-none-softfloat.tar.xz",
-          "hash": "afae05970300576acd17933d23b6d71dab230cf7fc6b6ef66b2a67f7de80aee2"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-unknown-none-softfloat.tar.xz",
+          "hash": "41576f29d43038e9db0a81770f76c16abca194d3f7c3073dd3df9cf44079a038"
         },
         "aarch64-unknown-uefi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-aarch64-unknown-uefi.tar.xz",
-          "hash": "b8db8b7a77b8eae843b286fbf8e51512e9272cc6d7bb9a763876cc0130e692c8"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-aarch64-unknown-uefi.tar.xz",
+          "hash": "19f02bee1132a21e896027a77353b608184571bfdbc7dfbf7d455ed8da269a32"
         },
         "arm-linux-androideabi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-arm-linux-androideabi.tar.xz",
-          "hash": "183339d70833e55c299091982aabd3a9aa0eeb9be48d695497ac1c6e031ac040"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-arm-linux-androideabi.tar.xz",
+          "hash": "bf231a62e97a49dd6262bf8d583967f9e8c9e97c719c59f2b6b5d0f50cbf1b99"
         },
         "arm-unknown-linux-gnueabi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-arm-unknown-linux-gnueabi.tar.xz",
-          "hash": "df57bf07e50c7754a16dd0d227f8e048fb60e5e35495bfc87b978fef04e37f3d"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-arm-unknown-linux-gnueabi.tar.xz",
+          "hash": "df904fc98522acf413a8794a28affd472254bcc8e55c1a8f757b328eb7d4d822"
         },
         "arm-unknown-linux-gnueabihf": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-arm-unknown-linux-gnueabihf.tar.xz",
-          "hash": "c1ba4e9a1242d0457d543ffd6eb14f86c04875b68bd435763dcdfe7b7db756bf"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-arm-unknown-linux-gnueabihf.tar.xz",
+          "hash": "f8312d575706c7faa799cec9547b511ad2b6b4c429db14254d99819ae417f9e2"
         },
         "arm-unknown-linux-musleabi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-arm-unknown-linux-musleabi.tar.xz",
-          "hash": "4ae8c47ae883fed3c763d03dad40a996a6ddf9193b3f379fa8d5683187ee4572"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-arm-unknown-linux-musleabi.tar.xz",
+          "hash": "175d920f8460880eeb0542aa9a6a7cac4fffb3bd1540b1797e29803e523d8101"
         },
         "arm-unknown-linux-musleabihf": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-arm-unknown-linux-musleabihf.tar.xz",
-          "hash": "9ce62ec40bfe91e254b03ba66a36c3603116413653bd8008df0f32bc77c890d3"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-arm-unknown-linux-musleabihf.tar.xz",
+          "hash": "c11e51b53793bd9a1c6e28fdff0003ac0cafee750180f283bc98628bd6a1db0b"
         },
         "arm64ec-pc-windows-msvc": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-arm64ec-pc-windows-msvc.tar.xz",
-          "hash": "1ec4ee0287031da80694c5aa67e0e2d1ad7fd1ec3c633e4bc82f98ea00d074d2"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-arm64ec-pc-windows-msvc.tar.xz",
+          "hash": "27f51168fa154fc88650190b42c2fe9ad6bc7abc238721ed5c270e8054fe5756"
         },
         "armv5te-unknown-linux-gnueabi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-armv5te-unknown-linux-gnueabi.tar.xz",
-          "hash": "14433c8ad5d3bb1dc98097e6bdb6ae290fba9b8d3e7b16f4576ccb97fcee7785"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-armv5te-unknown-linux-gnueabi.tar.xz",
+          "hash": "968e36268eda97d275a2ca446861f46e1896e7c34bfe34f3710ea52c27e757e5"
         },
         "armv5te-unknown-linux-musleabi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-armv5te-unknown-linux-musleabi.tar.xz",
-          "hash": "337566be5a7163a4b6dd89a90959090c284d46b3c7901a82a635be0a4c6a861d"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-armv5te-unknown-linux-musleabi.tar.xz",
+          "hash": "5f0976b3860b500894a7c60eb3cad83c5d5bce1e7198199a86c3de50b47d0175"
         },
         "armv7-linux-androideabi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-armv7-linux-androideabi.tar.xz",
-          "hash": "48a1e837ecfa850a6be95a425cd82101e07d846cd961e4870f75ea4f24a6865d"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-armv7-linux-androideabi.tar.xz",
+          "hash": "b88b91695c5a2c9faa4b2af83645a2271536d071f2558f4d2b81deb860501b7f"
         },
         "armv7-unknown-linux-gnueabi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-armv7-unknown-linux-gnueabi.tar.xz",
-          "hash": "a085f2cd00074087a55215546c09de87a768709a3b7ef9dc4c4614ab92e4120d"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-armv7-unknown-linux-gnueabi.tar.xz",
+          "hash": "2402f82244f25ddcf9f92277492627ecfe1a3ce001514ff969e0889dc8e6982e"
         },
         "armv7-unknown-linux-gnueabihf": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-armv7-unknown-linux-gnueabihf.tar.xz",
-          "hash": "a896b587b8a92f10834e516075ca0cf571ceb7f2ddc63cb43a86fb98675bd5ff"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-armv7-unknown-linux-gnueabihf.tar.xz",
+          "hash": "be0ba5dbc4621b69c9a7e0ce1266faea15cfc11e8aa4cd6fd82c33b01386ff1f"
         },
         "armv7-unknown-linux-musleabi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-armv7-unknown-linux-musleabi.tar.xz",
-          "hash": "e2b9c34d5fef887c14aaa5475ccddea198bd8352f18ad4946e5a1b7e1089ec38"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-armv7-unknown-linux-musleabi.tar.xz",
+          "hash": "40673351745a98c18b33e879b17bf9ee3d456f66c1704b72b7d6b1174877a658"
         },
         "armv7-unknown-linux-musleabihf": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-armv7-unknown-linux-musleabihf.tar.xz",
-          "hash": "3c6bc3453ff7f8a50eac6181a8b78605b3a268ec9710c89f88fd5a38d5a13c80"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-armv7-unknown-linux-musleabihf.tar.xz",
+          "hash": "8f414210ffa1734467bb9ba6da0c138ba334add1d01cc9ace078eeae34056047"
         },
         "armv7-unknown-linux-ohos": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-armv7-unknown-linux-ohos.tar.xz",
-          "hash": "ebed4f75f7a527a2aa2533984c3e45b4ccaa3f1422614f0653b50c2fe0a863db"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-armv7-unknown-linux-ohos.tar.xz",
+          "hash": "d79e81569cc33bead273bbfc88da5e28b8d2c3033b9c2a0bba5e1cc838924ae5"
         },
         "armv7a-none-eabi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-armv7a-none-eabi.tar.xz",
-          "hash": "987dae04b92c68bddaaaf5566b19e0dec6eda15de35eccbd0da04c27e28d9d80"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-armv7a-none-eabi.tar.xz",
+          "hash": "4d115d7a8694474b9f359876566329f66e25c809900ced46b7c53a50b9aa5ce1"
         },
         "armv7a-none-eabihf": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-armv7a-none-eabihf.tar.xz",
-          "hash": "f6c0359d2574c496bc19ee4cdf4a459548211d8ec735fdbe735f6709247e6751"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-armv7a-none-eabihf.tar.xz",
+          "hash": "93ac4859e8ca20adcc6b8d798a1566d1023fd7969919593eaf12354af9488792"
         },
         "armv7r-none-eabi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-armv7r-none-eabi.tar.xz",
-          "hash": "13ae968ce326c19f8ea1ddfd977179563c63931b6707ccea8c7c29e9d85d396c"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-armv7r-none-eabi.tar.xz",
+          "hash": "23abf021a15f37cca5aee0f55445fd136e6d2ef8f8b28de811d3c69f7e112379"
         },
         "armv7r-none-eabihf": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-armv7r-none-eabihf.tar.xz",
-          "hash": "72ddd85acd2cbbbb1183f549c2c432d254f12c27d6b9efe89749b877dad5f8e7"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-armv7r-none-eabihf.tar.xz",
+          "hash": "4fa3657bd809ba541436405405a0960d2a826a68ca597953dcf9efe1e034c0ad"
         },
         "armv8r-none-eabihf": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-armv8r-none-eabihf.tar.xz",
-          "hash": "3ca79447feb736ca5aca4855cae2b9393ba2ca6282fc5a0d189352fb8e0788b4"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-armv8r-none-eabihf.tar.xz",
+          "hash": "6e580936e9f53ca9792966b74984ce14e55c20557a2ca43cd6e893a98372b487"
         },
         "i586-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-i586-unknown-linux-gnu.tar.xz",
-          "hash": "16750371af33ef4885a6a6b776edd1c1add6b1cd4941964937b5d020e8d6595f"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-i586-unknown-linux-gnu.tar.xz",
+          "hash": "e9e72f51e4cb9a7a806391c68d8f16655bdaa15bb97404bd273fe15a6b1fa052"
         },
         "i586-unknown-linux-musl": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-i586-unknown-linux-musl.tar.xz",
-          "hash": "3879de297df25b0fd912593d74d5194a1d72988eee5fc1a2e5574b262615526f"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-i586-unknown-linux-musl.tar.xz",
+          "hash": "1ac83c2ee32243fa6e4dbe67c3fda9d1770c615e4fc994b5b353e04f5a46e79b"
         },
         "i686-linux-android": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-i686-linux-android.tar.xz",
-          "hash": "e0e01a59fa98488c29f011018a6edb8f6d9127cda522668710a8b2fa69ea19fe"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-i686-linux-android.tar.xz",
+          "hash": "913ed13a8bb619ebabfd0945819d7f5be640bc3f70c3d79dd741a8447492f5e1"
         },
         "i686-pc-windows-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-i686-pc-windows-gnu.tar.xz",
-          "hash": "6134c4c49c828346ed3ce1074cf4d2a00a86aeb0e94b2c3002b73e95c6e89a16"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-i686-pc-windows-gnu.tar.xz",
+          "hash": "482f99e3a44f243b9643316626cb95f81e6b938c4d57466fe5f7ff1219054d13"
         },
         "i686-pc-windows-gnullvm": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-i686-pc-windows-gnullvm.tar.xz",
-          "hash": "61171e0ef07258e8257fc9ef61d05305d9e6c51747b124deaea59e881cfb4d39"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-i686-pc-windows-gnullvm.tar.xz",
+          "hash": "003d6529d745425287e09e7a5a2dbb81a50e577822e98f64c4f65ca369937223"
         },
         "i686-pc-windows-msvc": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-i686-pc-windows-msvc.tar.xz",
-          "hash": "b383c64020af4a8552464b0412b377993ddd5391e5b610c42306b0d7ae63ac75"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-i686-pc-windows-msvc.tar.xz",
+          "hash": "5d4c174042ef9e97da5f3cbb4136f9b876a466bc9131a34729a2608d242b5e25"
         },
         "i686-unknown-freebsd": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-i686-unknown-freebsd.tar.xz",
-          "hash": "cf1276ba8ff121fc212d97a4fcea1e6dc9ebf480e3d19ac6a86cc86b97283447"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-i686-unknown-freebsd.tar.xz",
+          "hash": "d79cbddc30f703ef53cb60e62055f112b672ac59c3570ba8a50cc189868ab9c4"
         },
         "i686-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-i686-unknown-linux-gnu.tar.xz",
-          "hash": "5a8cb57baad2c8f4ba5ffe63d4e498342ce8dfd59e06e3b0b6917a2bfa05022e"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-i686-unknown-linux-gnu.tar.xz",
+          "hash": "88d60967d74353df7494fd93044cea40f95481e5b909f569794a64d910607bfb"
         },
         "i686-unknown-linux-musl": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-i686-unknown-linux-musl.tar.xz",
-          "hash": "79d654d3da8c5fd397893c4b2cd5c3be781d8dda407a5c91751d8a34aa84cce0"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-i686-unknown-linux-musl.tar.xz",
+          "hash": "a4e74a7140e12b02bd7adb5260c253ca01ee96e04e50d35c955ac5c95407e1c2"
         },
         "i686-unknown-uefi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-i686-unknown-uefi.tar.xz",
-          "hash": "f9dbc5ce415b76a5ff2f6728a03739460df5bdfb2e01e15f55ef5f80e15eda26"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-i686-unknown-uefi.tar.xz",
+          "hash": "b539f3205a6fa25ad6aca59460e646425d052f7e662c76c2651337f32a22b058"
         },
         "loongarch32-unknown-none": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-loongarch32-unknown-none.tar.xz",
-          "hash": "8ca19455f9059607e71c90234128203017e2b0b21ebbc9a7d2a7598f85921eaa"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-loongarch32-unknown-none.tar.xz",
+          "hash": "0ecf41ac7be57b37947c87cf2186d184e851a6d970835e00984f95ae904fe022"
         },
         "loongarch32-unknown-none-softfloat": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-loongarch32-unknown-none-softfloat.tar.xz",
-          "hash": "0d001d2f6164fee81797c45b14a1959eb0917f64e15f39125d97a10049b34b38"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-loongarch32-unknown-none-softfloat.tar.xz",
+          "hash": "0ea42df4280ab12d5d33160133fcb345fb8407f749cf2be1b69cc3b5848652ca"
         },
         "loongarch64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-loongarch64-unknown-linux-gnu.tar.xz",
-          "hash": "6ebaf87ecdc5bdda96e04ed303c69ea9af0d8721d86bff061a98c8d1d7d9710d"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-loongarch64-unknown-linux-gnu.tar.xz",
+          "hash": "d1c367bff11dadad300f72526d24fe873d6846c05005ac22ff478132cacd9c60"
         },
         "loongarch64-unknown-linux-musl": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-loongarch64-unknown-linux-musl.tar.xz",
-          "hash": "de89b90e86c24ddd00a57abde5fbe83eaefdeba26c3253e2d0738d1ba07d6af4"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-loongarch64-unknown-linux-musl.tar.xz",
+          "hash": "3cfadb9d245715a5243da9600875798369691613b386153e21048640c24573a4"
         },
         "loongarch64-unknown-none": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-loongarch64-unknown-none.tar.xz",
-          "hash": "73edbcfee45a3cb0d1d0ad2377a36f579f91c85c0ed4bf86440e36875841930f"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-loongarch64-unknown-none.tar.xz",
+          "hash": "4499ea4f9474da89644264b10ef03ee01d6b7083fec4abe643b954eb4dc65f1d"
         },
         "loongarch64-unknown-none-softfloat": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-loongarch64-unknown-none-softfloat.tar.xz",
-          "hash": "16156e62b64aeade55431f6b273432caf09f491f8c34cdead7bef151a2313cd9"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-loongarch64-unknown-none-softfloat.tar.xz",
+          "hash": "5c576dc55149283484e6fc2f975055565ca5458f169ab6ee876bf7d447ecc23f"
         },
         "nvptx64-nvidia-cuda": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-nvptx64-nvidia-cuda.tar.xz",
-          "hash": "94fc5e070761eb24d6e5f6e64bc4213e8a8209e4539ba93e9b6477d2156459ce"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-nvptx64-nvidia-cuda.tar.xz",
+          "hash": "12ae1a1a2fd541d7e10ec1aa6fcfbc3cf43c40d59c75941a907ddbd94e5ed456"
         },
         "powerpc-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-powerpc-unknown-linux-gnu.tar.xz",
-          "hash": "76df948c2a4a1dcde0bf379d14ed56e7ee3fea03146491ecf9793abd72324883"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-powerpc-unknown-linux-gnu.tar.xz",
+          "hash": "522009436d487f830597e715e6eb5e9c5bacaf2970bc24002ccf2fc284c6980f"
         },
         "powerpc64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-powerpc64-unknown-linux-gnu.tar.xz",
-          "hash": "592cdc8a31d91ff8856eed2632f3eee2cb6b169034197f04c8e57ad5553dbdaa"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-powerpc64-unknown-linux-gnu.tar.xz",
+          "hash": "0e3e372b4a824749d42c142551d2d1a9e3565b1445e79f1fc94a381b59c935b4"
         },
         "powerpc64-unknown-linux-musl": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-powerpc64-unknown-linux-musl.tar.xz",
-          "hash": "af906fa80a82c89f7143cd9f333d1f5e1458b99c0ff1b72c5ef270f33bdfd73a"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-powerpc64-unknown-linux-musl.tar.xz",
+          "hash": "8c4826e805f156605540a8b236e5bda3fad18a1084da23095543f41ec9144ec2"
         },
         "powerpc64le-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-powerpc64le-unknown-linux-gnu.tar.xz",
-          "hash": "26fad1af764de4ff8a8209d7dda8540a3764b00b44c86ba2ef5ae1dbc339945f"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-powerpc64le-unknown-linux-gnu.tar.xz",
+          "hash": "8a531a4413b5d439208596ff8408e7840b40bcf891b41cff80192152a7f92f53"
         },
         "powerpc64le-unknown-linux-musl": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-powerpc64le-unknown-linux-musl.tar.xz",
-          "hash": "807af08af1a2df139395ab1e1a9174e8f191e3b7f27524c8f2afcf7994d234e0"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-powerpc64le-unknown-linux-musl.tar.xz",
+          "hash": "60f5610c2c56c344ae076a7c28a759d722be6b964f7d434f535c573497d29a18"
         },
         "riscv32i-unknown-none-elf": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-riscv32i-unknown-none-elf.tar.xz",
-          "hash": "91195cbb06911d98d1f0b87be671f9047eadd1c458825a1940a2ebe378fd4e77"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-riscv32i-unknown-none-elf.tar.xz",
+          "hash": "61a0ba1694f3ca0bcd1e476f1c196b973430e7a40cdeaf8276d74bd6b77aec5e"
         },
         "riscv32im-unknown-none-elf": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-riscv32im-unknown-none-elf.tar.xz",
-          "hash": "a964a22d0cc287e595fbf9808fd02593cd1e7bca88d4439c57c5c9c35afa5c79"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-riscv32im-unknown-none-elf.tar.xz",
+          "hash": "e43787fc313cf34c48e5505a7841c54c3c09acbf0f4c0453a75175963c2702db"
         },
         "riscv32imac-unknown-none-elf": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-riscv32imac-unknown-none-elf.tar.xz",
-          "hash": "44643376063488db02725f265309bdde9fb86e2f814dd546075db74780808ffe"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-riscv32imac-unknown-none-elf.tar.xz",
+          "hash": "8869474ba360af87f02bdc53581cce946c87e4bd6b38d651a6cc94c0f381f1cd"
         },
         "riscv32imafc-unknown-none-elf": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-riscv32imafc-unknown-none-elf.tar.xz",
-          "hash": "95aee37f578798120212dca29ab17a1ed12517edd82c21cc6dc803728dec57a0"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-riscv32imafc-unknown-none-elf.tar.xz",
+          "hash": "817d1389a9cadb4c99f83a6f5d5637b47565117dc2300e1ae254f40ead4bafa2"
         },
         "riscv32imc-unknown-none-elf": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-riscv32imc-unknown-none-elf.tar.xz",
-          "hash": "8a1633d8383eed0d63c16db438e528d7a5bec5ecc148eb9df8f41b90cc2f63ed"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-riscv32imc-unknown-none-elf.tar.xz",
+          "hash": "86b5a68f0853df1cc4603a1fdd3b02730db7a8d558735e649a2057de578c4db3"
         },
         "riscv64a23-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-riscv64a23-unknown-linux-gnu.tar.xz",
-          "hash": "4b7a5bdbd7fee373aa8828f854c800f7a9d32d00d000ac778ecf1a4d148f7d5f"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-riscv64a23-unknown-linux-gnu.tar.xz",
+          "hash": "b9cebcad9e6ebe48d5c440088cad4597f89f4634000f816b2d62585f517791ae"
         },
         "riscv64gc-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-riscv64gc-unknown-linux-gnu.tar.xz",
-          "hash": "b144bf6ccc9bd1b557b59d69b57815ead347173b38988b8a72ddde7bf0744586"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-riscv64gc-unknown-linux-gnu.tar.xz",
+          "hash": "6181e24b9c4daf3afc44fa3ef355c13c72fd0db5017d03191bc02835909d17d4"
         },
         "riscv64gc-unknown-linux-musl": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-riscv64gc-unknown-linux-musl.tar.xz",
-          "hash": "61adff22a6646499f5cf1e878193beeac0a57ad1d915df796d41fe73dad9e790"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-riscv64gc-unknown-linux-musl.tar.xz",
+          "hash": "19650e81a599520a5d20eb60acb95846c597c7672d02f1ee8067d177f43406d3"
         },
         "riscv64gc-unknown-none-elf": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-riscv64gc-unknown-none-elf.tar.xz",
-          "hash": "55f9b60f29de377440a5256538a29b17bb58f254394c6609a448370458be169b"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-riscv64gc-unknown-none-elf.tar.xz",
+          "hash": "453fcb55e11ab902db61f48643dff21e5d190f1ec4dd3612d4f215e72af37883"
         },
         "riscv64imac-unknown-none-elf": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-riscv64imac-unknown-none-elf.tar.xz",
-          "hash": "7b3fbd6dabd25bdb3ee21f2cae64ca56fe23cec5249d494f833225671e8c10e3"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-riscv64imac-unknown-none-elf.tar.xz",
+          "hash": "cb6bd7a09620dc9a144b0a7811f22751b8afe8ce18825fd290af7e2837331f69"
         },
         "s390x-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-s390x-unknown-linux-gnu.tar.xz",
-          "hash": "50de43e3e009cfb29ef138558303f4ccd44105326769c06c883196c24e5ea4d9"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-s390x-unknown-linux-gnu.tar.xz",
+          "hash": "2cda8e98204f5b667a54f87570b2c7857be2ce2f3ab04bda2bda5f1c7c138a73"
         },
         "sparc64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-sparc64-unknown-linux-gnu.tar.xz",
-          "hash": "5b0515d0287a8bd9b61a2100d10dbd33e15475e2eb9c3ad6f70620dcdcb65aeb"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-sparc64-unknown-linux-gnu.tar.xz",
+          "hash": "5610e0a3053b333ce89282409e915b68d79e37b4892a7fd8e804b524a22db2c6"
         },
         "sparcv9-sun-solaris": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-sparcv9-sun-solaris.tar.xz",
-          "hash": "66dba179a1703110b5d09f2886bbf0fe5ddd9ce374d326319d98bd5a3d339e78"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-sparcv9-sun-solaris.tar.xz",
+          "hash": "66600464ef1fb061007748158340ba476c1b6e4e24078689bf641622b1f3d6d5"
         },
         "thumbv6m-none-eabi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-thumbv6m-none-eabi.tar.xz",
-          "hash": "d2572fa847e5baa68b710f208d45cb3481122fe62dfb397cf77f37d2caf4f551"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-thumbv6m-none-eabi.tar.xz",
+          "hash": "52f51fdf1a07a4605419d95dd6498505a22b5b89c93aef5112a87545a474e202"
         },
         "thumbv7a-none-eabi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-thumbv7a-none-eabi.tar.xz",
-          "hash": "56c1fd8f7ddc7b7e5245c28d24c65bf08abbbbc4def18a71d1b2bc3f1619284b"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-thumbv7a-none-eabi.tar.xz",
+          "hash": "b3f8157006368e555622c5a70b525428a073ca41d7b917e8bd5334dca362425c"
         },
         "thumbv7a-none-eabihf": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-thumbv7a-none-eabihf.tar.xz",
-          "hash": "2a596c29a7dbf3c1bbc4cb96a307c733e8db80d1245edf261a0cd071acd19703"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-thumbv7a-none-eabihf.tar.xz",
+          "hash": "b13905be57e2ae988d0b22515d38d898ffcdc2f964f49684fae00a82dd8e393d"
         },
         "thumbv7em-none-eabi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-thumbv7em-none-eabi.tar.xz",
-          "hash": "d6453cbf5cb74a62bc4f68c83ed650c2e29c60560efafa1e7900d88dcf325a48"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-thumbv7em-none-eabi.tar.xz",
+          "hash": "74e8a7484ab19f394b8d6a7cdbac4a74d63f16f639f89926b41df264fafc0940"
         },
         "thumbv7em-none-eabihf": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-thumbv7em-none-eabihf.tar.xz",
-          "hash": "8199d5311499512c6d3d8bd17df97fda8e462f7bdd58bdaca43d3563bb5eee38"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-thumbv7em-none-eabihf.tar.xz",
+          "hash": "dbe33dab8cd451f4fd24aff1ea15b878d0bc7a03322eff1ad06faeb1f070def8"
         },
         "thumbv7m-none-eabi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-thumbv7m-none-eabi.tar.xz",
-          "hash": "7a00292886e32fd3f91d9304da95c256be033262b6a4e1b1a0f291b8bcd84597"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-thumbv7m-none-eabi.tar.xz",
+          "hash": "b01b7bf7a54e2581f674116d00bf89e7207176510c751e94542404ddeb45ac7e"
         },
         "thumbv7neon-linux-androideabi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-thumbv7neon-linux-androideabi.tar.xz",
-          "hash": "7a586fc2a920e98e4ab079056381b362205b11a98223f1bdb37ff48ea7cd9e50"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-thumbv7neon-linux-androideabi.tar.xz",
+          "hash": "d0d03d9ac6ca0924238801eafffeef97308ca72db7a730f2eb34751cdba3c1f6"
         },
         "thumbv7neon-unknown-linux-gnueabihf": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-thumbv7neon-unknown-linux-gnueabihf.tar.xz",
-          "hash": "38103d724b40bccc9331c2673a0a279521ce8261709a59024d7f08b2a8b6a6c0"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-thumbv7neon-unknown-linux-gnueabihf.tar.xz",
+          "hash": "112d7fee6d0dcb158ece800229f3785171bfb731b7aa635ff2e0405de6a9983c"
         },
         "thumbv7r-none-eabi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-thumbv7r-none-eabi.tar.xz",
-          "hash": "530b9f9e6b59964525070efcbf083e02433cbfc8f79cefdbdd0f313c3e526a7c"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-thumbv7r-none-eabi.tar.xz",
+          "hash": "1178e2a4f80e5aa4487adfa1b6662de85422ecb004b0a44658027518179939fb"
         },
         "thumbv7r-none-eabihf": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-thumbv7r-none-eabihf.tar.xz",
-          "hash": "dc41e8e4f1e8394b1570cb9719f7013973efd863cc1541b05af02214ce520723"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-thumbv7r-none-eabihf.tar.xz",
+          "hash": "82ba1e5297a8fe0d0779da23b465341d911e795420c87e2aac7e4d0ec67d1751"
         },
         "thumbv8m.base-none-eabi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-thumbv8m.base-none-eabi.tar.xz",
-          "hash": "301cd90cb1e10e9b65c9c242eb83c2a8219a8362ae89e68b2b5a76c5f0e3ab92"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-thumbv8m.base-none-eabi.tar.xz",
+          "hash": "fd53614f5d643dfa3624500953451c503ca4c04194b707706238c3f1fa538bc9"
         },
         "thumbv8m.main-none-eabi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-thumbv8m.main-none-eabi.tar.xz",
-          "hash": "d0daccc78297d842c9801880df6bd98d28e7aef890abc7f5191443d6e04ae8bd"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-thumbv8m.main-none-eabi.tar.xz",
+          "hash": "77c4a2a9644aeb88136083e49e2eec9428b3317957cf0aebc5f10a9605c6d0f9"
         },
         "thumbv8m.main-none-eabihf": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-thumbv8m.main-none-eabihf.tar.xz",
-          "hash": "288fd4ca95fe9c23d34f329be6bce67684ac5dc63e1c1e72cf18ef231e0173b0"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-thumbv8m.main-none-eabihf.tar.xz",
+          "hash": "926b705b85c0d90266d36939217e024f0e13d616332c7588be07566ccfa3c8b4"
         },
         "thumbv8r-none-eabihf": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-thumbv8r-none-eabihf.tar.xz",
-          "hash": "0fb9d035db727855817a861dbeeb1dbb6f40ec57f4917bbce8e55c5b1313127b"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-thumbv8r-none-eabihf.tar.xz",
+          "hash": "dc3ea4ec40ae1133e7bbb1057926f2cdaf55bfb9690e152a1154b5a406c7c425"
         },
         "wasm32-unknown-emscripten": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-wasm32-unknown-emscripten.tar.xz",
-          "hash": "9c11fe3174840301723cb7792ddd262d2a2df8d0ed8b4d62641c42550f7e574c"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-wasm32-unknown-emscripten.tar.xz",
+          "hash": "00db0b281340e2b45729b21f4e0e02b4a9fab33d5ee57540eef0f56c49620a5d"
         },
         "wasm32-unknown-unknown": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-wasm32-unknown-unknown.tar.xz",
-          "hash": "46b9b2729d115e150ba81d8559382db4f154f801a206667316084d8ce746a0b4"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-wasm32-unknown-unknown.tar.xz",
+          "hash": "0308ece94b53cbab4805d26ddfedff4b5fc8cd32ad00812d30dd0951bb946327"
         },
         "wasm32-wasip1": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-wasm32-wasip1.tar.xz",
-          "hash": "70434a5195b117d40e253ef7ddfb6b5f39936ec57d1544608195bc8697a488fa"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-wasm32-wasip1.tar.xz",
+          "hash": "cdf189a874628b76b8035fc4ce1efdb7c98d0bbd31997e3be9e7238d974f81ba"
         },
         "wasm32-wasip1-threads": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-wasm32-wasip1-threads.tar.xz",
-          "hash": "36ad6bc7d25e0d47238314f68c0e909f222cb2be6c79228c6954ed9298476179"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-wasm32-wasip1-threads.tar.xz",
+          "hash": "855f4d18f236629e989a742ee864b97026ffe507b0830206c2dcc77215b046c4"
         },
         "wasm32-wasip2": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-wasm32-wasip2.tar.xz",
-          "hash": "d021a1ba5919fc4cfba00956ad63c1c3048205be04d8099e6b25e65e0e217339"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-wasm32-wasip2.tar.xz",
+          "hash": "11707e967690d88ceeaffff1759bd767021e134f8617fe0f030f0033d755ebed"
         },
         "wasm32-wasip3": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-wasm32-wasip3.tar.xz",
-          "hash": "4da01b0cd82e55c6b389c287f6f6cb5aea3cafadd81efb9407cc301631af9da4"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-wasm32-wasip3.tar.xz",
+          "hash": "ed6c2d161c384c65ad4748cb5e953c6b832602389a31d1b79685ee68e6c76aec"
         },
         "wasm32v1-none": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-wasm32v1-none.tar.xz",
-          "hash": "3443375efb09b467bb6919123a067d9c19751506c9e2d7458a5361acc13c3407"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-wasm32v1-none.tar.xz",
+          "hash": "7dd9376208b4c08a1db80435b26968242ac5ba70194ef6adca9ad72bb071db82"
         },
         "x86_64-apple-darwin": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-apple-darwin.tar.xz",
-          "hash": "925a5ecc0c590c34a9abb13aeced35225f632f6076d9e4510676b827619947a0"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-apple-darwin.tar.xz",
+          "hash": "d036d35e40b0fb0f970420bfc1b33fdb8eda79e3cb0ec15c28104f9a9e0852b2"
         },
         "x86_64-apple-ios": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-apple-ios.tar.xz",
-          "hash": "14f38860a1cd3c9153f38d703e2b42086297fe354c97480ca6896d36df8a683f"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-apple-ios.tar.xz",
+          "hash": "c28ac2858ee7173c64445d366fc6bec8d319b0080732badb56aa9e20593a0a13"
         },
         "x86_64-apple-ios-macabi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-apple-ios-macabi.tar.xz",
-          "hash": "1c2b828742accb9f7a36f6579ce22cfb5e8e47cdef5fca1865443c5a2818f21f"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-apple-ios-macabi.tar.xz",
+          "hash": "b5991f59b21091ee725fd0401bf52cc60e58c00dcdc1768ca0e990b1ef3bbe04"
         },
         "x86_64-fortanix-unknown-sgx": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-fortanix-unknown-sgx.tar.xz",
-          "hash": "3aebe3454f3baf7cc945458bce8dbc6cb01897365956d5f9050a829da9ebce8d"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-fortanix-unknown-sgx.tar.xz",
+          "hash": "7e4f3dc0a85faa14a57462527524696c3c23d1df3fdb3f9ddbbacd6523200d28"
         },
         "x86_64-linux-android": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-linux-android.tar.xz",
-          "hash": "a83f8a6b998fc33c1cff2cbef73109b4e8a18d4f0d6936c1713481cb80e2fe58"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-linux-android.tar.xz",
+          "hash": "9248747330144478532afa0b934df0741f4ca830e6f5b485f24e0e0c36a214fa"
         },
         "x86_64-pc-solaris": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-pc-solaris.tar.xz",
-          "hash": "91cc69155dd9e006a2e2b089a1d5cf741940563892ceac8a447085adec1dc931"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-pc-solaris.tar.xz",
+          "hash": "ee2541aca26d5b64f3bb155e726ddd459082a430d6415c6c6c979da4cc75cdb5"
         },
         "x86_64-pc-windows-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-pc-windows-gnu.tar.xz",
-          "hash": "2973b4bfead64857e1c263df1d9cc91a37c0b88100857aadc4432c634ee71792"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-pc-windows-gnu.tar.xz",
+          "hash": "ea927cdc144b6ec7318813842d82f0e0c5602f8227092699db252b8705a2afdf"
         },
         "x86_64-pc-windows-gnullvm": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-pc-windows-gnullvm.tar.xz",
-          "hash": "0de229ac5920f604d200224fa5f3e862ba72643043a0004711396289a34e4737"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-pc-windows-gnullvm.tar.xz",
+          "hash": "2fb2685c5bd9193188b1e93e71e592d0c4a9c1c970b14e296a4f995d1916d6b2"
         },
         "x86_64-pc-windows-msvc": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-pc-windows-msvc.tar.xz",
-          "hash": "a34c93e410fbb4e84843fa092e77dc32494712901b8fa7f596ed6bf7d22dfda4"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-pc-windows-msvc.tar.xz",
+          "hash": "fc76bc42365983f76659332fa6bcc02d45a9c44bc33e5974f153a4a6dced06ac"
         },
         "x86_64-unknown-freebsd": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-unknown-freebsd.tar.xz",
-          "hash": "60decc41a87533304129951344717e7762657fe1aa328801e3dc248b40ce9cab"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-unknown-freebsd.tar.xz",
+          "hash": "736af21d4c294c3ab220d80135269ef6e40f8f250748e87771518f07a18c255b"
         },
         "x86_64-unknown-fuchsia": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-unknown-fuchsia.tar.xz",
-          "hash": "91eb95f37bd8873bd7452b2b318f54a16ef355327574b95dd9cde3831d602f3c"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-unknown-fuchsia.tar.xz",
+          "hash": "52af51dcf208156862899c25819c628783f88dea652f87aaf363c5635d313e67"
         },
         "x86_64-unknown-illumos": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-unknown-illumos.tar.xz",
-          "hash": "a4455ecfc3c6cd694b2079ece48ef5b01b1f11e05ea5d3bdd07e105da234f57e"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-unknown-illumos.tar.xz",
+          "hash": "5d16b6e304fc4cf88d056681552a02fd1b5aa68c10222b29d3f0c5c79a5711fc"
         },
         "x86_64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-unknown-linux-gnu.tar.xz",
-          "hash": "7cc59620ec6bb70730186c0a5414950b467feb840fe31477f7a774984b060662"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "534fbad616103a2a6d3e84f53e50dde88e7c6a909eb655f6f906d66a576e76a7"
         },
         "x86_64-unknown-linux-gnuasan": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-unknown-linux-gnuasan.tar.xz",
-          "hash": "ca6423c65eb229bca520c14bd562d0888864f26393207b9fa9c880a8599000aa"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-unknown-linux-gnuasan.tar.xz",
+          "hash": "add868d3848c1eda9fcb27f44b38b579b83cf9124ae82cd271eb7fda4632ab96"
         },
         "x86_64-unknown-linux-gnumsan": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-unknown-linux-gnumsan.tar.xz",
-          "hash": "52e5aefb4732a16380fc3b6fed518cbbfa489708184618bd88f0449a49d20004"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-unknown-linux-gnumsan.tar.xz",
+          "hash": "d2cb36b32ffa1aca8afb091facf6a72d62b40d16f809090479ff641d33aeba15"
         },
         "x86_64-unknown-linux-gnutsan": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-unknown-linux-gnutsan.tar.xz",
-          "hash": "a9ce0b5acd72abddf44eeb5c4fd65d613d23e89d9ea833c088e0ebd650e68353"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-unknown-linux-gnutsan.tar.xz",
+          "hash": "595e6ab497cf8c21104fedf21a796f40d89a832cb537bedfe8c3cd06cfef86c0"
         },
         "x86_64-unknown-linux-gnux32": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-unknown-linux-gnux32.tar.xz",
-          "hash": "e6f8b5bcf08648285ee92a2423b27339e2df8e5939ca90876f807d8961f44301"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-unknown-linux-gnux32.tar.xz",
+          "hash": "b3f9cdd3b3a712687146c281bbeb42cea98cbe8b4bae1519029923bb77018d27"
         },
         "x86_64-unknown-linux-musl": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-unknown-linux-musl.tar.xz",
-          "hash": "63e06b53024baa77ffbe830f0e963d7c21e7bbccc1e948d9a2d07592cee19fc5"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-unknown-linux-musl.tar.xz",
+          "hash": "dd58b97785c08bde12f961a4b7992187b59149302fd902e0fe3f25e7ec1ff7a6"
         },
         "x86_64-unknown-linux-ohos": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-unknown-linux-ohos.tar.xz",
-          "hash": "91bdce6ecfc31cbe42c2ab57802032037207dbf656316221397692c15c887ffb"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-unknown-linux-ohos.tar.xz",
+          "hash": "e92f75a5ea4a5b9a3d82834c4477ecbc71be3a7b234db6e555e7bc6415e5d21d"
         },
         "x86_64-unknown-netbsd": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-unknown-netbsd.tar.xz",
-          "hash": "d69a4eeba50bb26a97661356e40c2d408956d0919cafb14c673dc9134730a420"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-unknown-netbsd.tar.xz",
+          "hash": "e3b6a23905c9eaab7f4301e19174bef94c99b0bf43cc6feb511dee9e6fd2c26c"
         },
         "x86_64-unknown-none": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-unknown-none.tar.xz",
-          "hash": "c5e7cf39ef35e79a966598860762cdc7d7b58181ecbfd26fe17c39b900b73c3e"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-unknown-none.tar.xz",
+          "hash": "eef273c598b36ae34dc14f4a8bf57a2db28e7b570d1106f2f1879cc836f3a1cd"
         },
         "x86_64-unknown-redox": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-unknown-redox.tar.xz",
-          "hash": "9c7ff0d88e2872c79503bcabbdd0b5e9f0516d77ad344225280f9d5be2ac11fa"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-unknown-redox.tar.xz",
+          "hash": "33202d118a762835c613265d48ead57c532cc2092a2f72ef2a96b7f3751be3b2"
         },
         "x86_64-unknown-uefi": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rust-std-nightly-x86_64-unknown-uefi.tar.xz",
-          "hash": "dd2414b6a1832462aacbc2e76254802a4a8b080b64ebd9fe46c0c1764f371f35"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rust-std-nightly-x86_64-unknown-uefi.tar.xz",
+          "hash": "6775b8268b1853d35a923d6c17bc42927a0afec744d5897804a17a71d44f44c2"
         }
       }
     },
     "rustc": {
-      "version": "1.102.0-nightly (a27f10be2 2026-12-13)",
+      "version": "1.102.0-nightly (2c3183f9c 2026-12-15)",
       "target": {
         "aarch64-apple-darwin": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rustc-nightly-aarch64-apple-darwin.tar.xz",
-          "hash": "f897b185ba0f60ad5038572762c64a0e9dd79d226def8d4caf4950160ea4e561"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rustc-nightly-aarch64-apple-darwin.tar.xz",
+          "hash": "673e27ede3a22b017dfeb3b3e8927aebce6095d82cc525ff3f5cfe5d30ca4064"
         },
         "aarch64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rustc-nightly-aarch64-unknown-linux-gnu.tar.xz",
-          "hash": "19d2879de6f4b0a84c9617ec6cb04b03709b5e54ca8704ee869496b5e33183f0"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rustc-nightly-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "2be80929cf8c28a7e81c2b115f253009ec062aa9ff6487a9cd124f2722d694c6"
         },
         "x86_64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rustc-nightly-x86_64-unknown-linux-gnu.tar.xz",
-          "hash": "5906692598525abe4a3e5bfa022aeec9dee0de0b825401b547b4f17b099bb38f"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rustc-nightly-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "3bd8167f800eacae2a36fc34dcaed6a19b856aaf765aeb1baf727fc824df70d0"
         }
       }
     },
     "rustc-codegen-cranelift-preview": {
-      "version": "1.102.0-nightly (a27f10be2 2026-12-13)",
+      "version": "1.102.0-nightly (2c3183f9c 2026-12-15)",
       "target": {
         "aarch64-apple-darwin": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rustc-codegen-cranelift-nightly-aarch64-apple-darwin.tar.xz",
-          "hash": "2bf13f406f0c44421cf109c652da8d03f03702fcbf6880d47319d0ac153ec0d2"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rustc-codegen-cranelift-nightly-aarch64-apple-darwin.tar.xz",
+          "hash": "ef46bdd81a5b0d31f8f4c802a45be13578f5cc298ae92a26a5f12c157fc7ed73"
         },
         "aarch64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rustc-codegen-cranelift-nightly-aarch64-unknown-linux-gnu.tar.xz",
-          "hash": "9629c805c0c9343512467fe1253eb14ab2ea60d3147b5d3bb680236487430da5"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rustc-codegen-cranelift-nightly-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "f82abaccd1b12b6aa605647f8c6fb1fb750b382892067ea47fde320a8297c2f3"
         },
         "x86_64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rustc-codegen-cranelift-nightly-x86_64-unknown-linux-gnu.tar.xz",
-          "hash": "b38d40af9147fd07f0be955ee66421361b086b2a59bb4f5025376cde2f50a6ce"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rustc-codegen-cranelift-nightly-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "24cac5e40fd559ce36f6c065cf6fcc49721a1a51476bc6d29543b86d3f12c97b"
         }
       }
     },
     "rustc-codegen-gcc-preview": {
-      "version": "1.102.0-nightly (a27f10be2 2026-12-13)",
+      "version": "1.102.0-nightly (2c3183f9c 2026-12-15)",
       "target": {
         "x86_64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rustc-codegen-gcc-nightly-x86_64-unknown-linux-gnu.tar.xz",
-          "hash": "d7aee49852ee6317dec7ed845fa0959714b30059237f70d1eefd941894584b99"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rustc-codegen-gcc-nightly-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "cc3274aaa63e3c65c71e7ce05a1720a0d3299fd059093a6d35da7c8bdcb5ba0c"
         }
       }
     },
     "rustc-dev": {
-      "version": "1.102.0-nightly (a27f10be2 2026-12-13)",
+      "version": "1.102.0-nightly (2c3183f9c 2026-12-15)",
       "target": {
         "aarch64-apple-darwin": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rustc-dev-nightly-aarch64-apple-darwin.tar.xz",
-          "hash": "55d691b3ed46100c708e9868a26d7ccd046240e2c7b0cd947a7d46fd6bd74b10"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rustc-dev-nightly-aarch64-apple-darwin.tar.xz",
+          "hash": "6d3b753c2a829012cb4846849a8433e92e1b4ffb2da9d9a68063d3a08178e557"
         },
         "aarch64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rustc-dev-nightly-aarch64-unknown-linux-gnu.tar.xz",
-          "hash": "13f6857c883c46b1710412a2b91364db57a813f90e91bf5ad01f66bb1cd798ba"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rustc-dev-nightly-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "5643359ea024746b73578b62d0f00a24bacaaabd22afe311bf2b9b365afbdcfe"
         },
         "x86_64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rustc-dev-nightly-x86_64-unknown-linux-gnu.tar.xz",
-          "hash": "0d5408fa1a5944a1a1299006dd40704113ac050e163a638c69b194cb26d8832f"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rustc-dev-nightly-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "e9a01121a9f3107766257afbbf4d8e37a01dfbb9e377fcb61983f60d927aaa15"
         }
       }
     },
     "rustc-docs": {
-      "version": "1.102.0-nightly (a27f10be2 2026-12-13)",
+      "version": "1.102.0-nightly (2c3183f9c 2026-12-15)",
       "target": {
         "aarch64-apple-darwin": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rustc-docs-nightly-aarch64-unknown-linux-gnu.tar.xz",
-          "hash": "301c15a2ee82076b3e2fb0c252905c296489ed1657c3d10910aa0453aebef465"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rustc-docs-nightly-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "56afe6bc7a191a87195a6cafe6cf25b0efa9efbe1cd106784433a689c80e5404"
         },
         "aarch64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rustc-docs-nightly-aarch64-unknown-linux-gnu.tar.xz",
-          "hash": "301c15a2ee82076b3e2fb0c252905c296489ed1657c3d10910aa0453aebef465"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rustc-docs-nightly-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "56afe6bc7a191a87195a6cafe6cf25b0efa9efbe1cd106784433a689c80e5404"
         },
         "x86_64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rustc-docs-nightly-x86_64-unknown-linux-gnu.tar.xz",
-          "hash": "eb106351a7f2fa57b20451e3682a80faaa11184089c7f9a11aa5b5d407e0dfda"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rustc-docs-nightly-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "8f312445bb0607b4550f8f026d3def121d1471643f60b2b17b6e8eec49f3dc45"
         }
       }
     },
     "rustfmt-preview": {
-      "version": "1.12.0-nightly",
+      "version": "1.13.0-nightly",
       "target": {
         "aarch64-apple-darwin": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rustfmt-nightly-aarch64-apple-darwin.tar.xz",
-          "hash": "823ec6a7ac2a7e5d57d0a44d27dbbecd4a0c9dc6de73197a0b6d2a627f567109"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rustfmt-nightly-aarch64-apple-darwin.tar.xz",
+          "hash": "9f8829b0680937d2184ec2ffc20f7860efe5871df596c0b49c4cbf930c7eabbf"
         },
         "aarch64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rustfmt-nightly-aarch64-unknown-linux-gnu.tar.xz",
-          "hash": "1a0c40f162d02db1a56a78976fd7f42ecf78b665845fdd96246e1d88bf55be9f"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rustfmt-nightly-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "8a8cb2171a65c007de0c326383ee3b4b01ab5eb23dd910bef8c4a4ece40ddf90"
         },
         "x86_64-unknown-linux-gnu": {
-          "url": "https://static.rust-lang.org/dist/2026-12-14/rustfmt-nightly-x86_64-unknown-linux-gnu.tar.xz",
-          "hash": "378a465a699deb9cdbd328d2d6c4a68a212054597f13f67b26e2d0263d6cb42b"
+          "url": "https://static.rust-lang.org/dist/2026-12-16/rustfmt-nightly-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "4f15d74fc42ac551193f01b0d23b721356d574d797d9db9e855558f09dc368b4"
         }
       }
     }
