@@ -71,9 +71,10 @@ node = crucible.lib.${system}.node.toolchain {
 ```
 
 The pinned newer packages keep a **window** of recent releases instead of one:
-tsrs, the Laravel CLI, blaze and forge all still resolve an exact release that
+tsrs, the Laravel CLI, LLVM, Lean, blaze and forge all still resolve an exact release that
 was pinned before the last scheduled update. `latest` and a line pick the newest
-release in the window. When a release finally leaves the window, the error names
+release in the window (for LLVM and Lean, the newest one built for the current
+system). When a release finally leaves the window, the error names
 the ones that remain, and freezing the crucible revision keeps the release you
 have:
 
@@ -102,6 +103,9 @@ nix flake update nixpkgs     # keep the crucible revision you are on
 - `crucible update <scope> --version <release>` pins one explicitly.
 - `crucible update --check` re-verifies **every** retained release against its
   upstream checksums, so an old entry cannot rot unnoticed.
+- LLVM and Lean releases keep only the systems upstream published an archive
+  for; `latest` and a line skip releases without a build for the current system,
+  while an exact release fails with a message naming what upstream ships.
 
 The window is a compromise: big enough that a project can skip a few scheduled
 updates, small enough that the data file and the provenance check stay readable.

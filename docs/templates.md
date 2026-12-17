@@ -102,5 +102,7 @@ Exposes everything under `pkgs.crucible`:
 - `pkgs.crucible.deno.toolchain { ... }`
 - `pkgs.crucible.elm.toolchain { ... }`, `.fromElmJson { ... }`
 - `pkgs.crucible.laravel.toolchain { ... }`
+- `pkgs.crucible.llvm.toolchain { ... }`
+- `pkgs.crucible.lean.toolchain { ... }`
 - `pkgs.crucible.tsrs.toolchain { ... }`
 - `pkgs.crucible.blaze.toolchain { ... }` (arm64 systems only)

@@ -2,7 +2,7 @@
 
 crucible builds language toolchains for Nix from each language's own upstream release artifacts.
 It never builds them from source or goes through another overlay. It covers Rust, Node.js
-(with Vite+), Deno, Elm, Python (with uv), Go and Zig, and the tsrs type checker, each in its own `lib/<lang>/`, `data/<lang>/` and
+(with Vite+), Deno, Elm, Python (with uv), Go, Zig, LLVM, Lean 4 and the tsrs type checker, each in its own `lib/<lang>/`, `data/<lang>/` and
 `tests/<lang>/`. This
 file explains how the pieces fit together. The README covers how to use them.
 
@@ -38,6 +38,10 @@ project files ──────────────────┴───
 ziglang.org index ──────────────┼─ crucible update ─► data/zig/zig.json ──────► zig (one drv per release)
 project files ──────────────────┴────────────────────────────────────► fromBuildZigZon (build.zig.zon)
 npm registry @tsrs/* integrity ──── crucible update ─► data/tsrs/tsrs.json ────► tsrs (one drv)
+llvm/llvm-project GitHub releases ─┐
+  GitHub asset digests             ┴─ crucible update ─► data/llvm/llvm.json ──► llvm (one drv, wrapped clang)
+leanprover/lean4 GitHub releases ──┐
+  GitHub asset digests             ┴─ crucible update ─► data/lean/lean.json ──► lean (one drv)
 ```
 
 The design rests on two ideas:
@@ -58,7 +62,7 @@ The design rests on two ideas:
 - `flake.nix`: the public surface. `packages`, `apps`, `lib`, `checks`, `overlays`,
   `homeManagerModules` and `templates`, for the systems in `lib/common/systems.nix`. It does no
   work of its own. Everything goes through `default.nix`.
-- `default.nix`: `{ pkgs } -> { rust, node, deno, elm, python, go, zig, tsrs, laravel, blaze, cli, cli-full }`, everything crucible provides for one nixpkgs
+- `default.nix`: `{ pkgs } -> { rust, node, deno, elm, python, go, zig, tsrs, laravel, llvm, lean, blaze, cli, cli-full }`, everything crucible provides for one nixpkgs
   instance. The flake, the overlay (`overlay.nix` → `pkgs.crucible`) and non-flake users all
   call it, so there is exactly one place where the pieces are wired together.
 - `lib/common/systems.nix`: the supported systems (`x86_64-linux`, `aarch64-linux`,
@@ -260,7 +264,40 @@ separate package ecosystem, the second builds from source.
   release in the window. Every tsrs version is a prerelease against one TypeScript release, so
   the line is always the same one; the window still keeps the recent releases.
 
-### Data (`data/rust/`, `data/node/`, `data/deno/`, `data/python/`, `data/go/`, `data/zig/`, `data/tsrs/`)
+### LLVM (`lib/llvm/`)
+
+- `default.nix`: the toolchain API for one nixpkgs instance.
+- `llvm.nix`: one official `llvm/llvm-project` release from `data/llvm/llvm.json`, installed from
+  its `LLVM-<version>-<platform>.tar.zst` archive. On Linux `autoPatchelfHook` resolves glibc and
+  the other system libraries the release links; on macOS the bundled `libc++`, `libc++abi` and
+  `libunwind` are removed so the wrapper uses the system libc++ stubs instead of mixing ABI tags.
+  `clang` and `clang++` are wrapped with `wrapCCWith` (`isClang`, Darwin libc++ stubs), and the
+  result is a `symlinkJoin` of the wrapper over the raw release, so Nix builds find the store's
+  libc while `lld`, `llvm-*` and the rest of the release stay as shipped. Nothing is stripped or
+  shebang-patched (macOS signatures and upstream scripts). Carries `.version` and `.llvm`
+  (itself).
+- `toolchain.nix`: `toolchain { version ? "latest" }`: "latest", a line ("23.1") or an exact
+  pinned release. `lib/common/releases.nix` resolves the window, skipping releases upstream did
+  not build for the current system; an exact release with no archive fails naming the systems
+  upstream ships. Rejects a cross package set through `lib/common/cross.nix`.
+
+### Lean 4 (`lib/lean/`)
+
+- `default.nix`: the toolchain API for one nixpkgs instance.
+- `lean.nix`: one stable `leanprover/lean4` release from `data/lean/lean.json`, installed from
+  its `lean-<version>-<platform>.tar.zst` archive (the version without the upstream `v`). The
+  archive is streamed whole into the store: `lean`, `lake`, `leanc`, the bundled clang/LLVM tools,
+  `lib/lean` and `lib`. On Linux `patchelf` points the ELF executables at Nix's loader, the
+  bundled static C/C++ and system libraries are linked into `lib/lean` where Lean's flags find
+  them, `leanc` and `lake` are wrapped to use Nix's wrapped gcc, `llvm-ar` points at Nix's `ar`,
+  `leanmake`'s shebang is patched and the unused bundled glibc is removed. The macOS binaries are
+  not stripped, preserving their signatures.
+- `toolchain.nix`: `toolchain { version ? "latest" }`: "latest", a line ("4.37") or an exact
+  pinned release, resolved by `lib/common/releases.nix`; "latest" and lines skip releases without
+  an archive for the current system, and an exact missing platform fails naming what upstream
+  ships. Rejects a cross package set through `lib/common/cross.nix`.
+
+### Data (`data/rust/`, `data/node/`, `data/deno/`, `data/python/`, `data/go/`, `data/zig/`, `data/tsrs/`, `data/llvm/`, `data/lean/`)
 
 Generated by `crucible update`. Do not edit by hand, and do not format.
 
@@ -319,12 +356,19 @@ Generated by `crucible update`. Do not edit by hand, and do not format.
   `version`, `date` and a per-system `{ url, hash }` from the release's `sha256.sum`.
 - `blaze/blaze.json`: `latest` and a window of recent `indexable-inc/blaze` releases, each with
   `version`, `date` and the arm64 `{ url, hash }` entries from its `SHA256SUMS`.
+- `llvm/llvm.json`: `latest` and a window of recent `llvm/llvm-project` GitHub releases, each with
+  `version`, `date` and the per-system `{ url, hash }` entries from GitHub's asset sha256 digests
+  for `LLVM-<version>-<platform>.tar.zst`; a release lists only the platforms it shipped.
+- `lean/lean.json`: `latest` and a window of recent stable `leanprover/lean4` GitHub releases,
+  each with `version` (no leading `v`), `date` and the per-system `{ url, hash }` entries from
+  GitHub's digests for `lean-<version>-<platform>.tar.zst`; release candidates and drafts are
+  skipped, and a release lists only the platforms it shipped.
 
 ### Release windows
 
 A package that ships one archive per release has no version range to satisfy, so pinning only
 its newest release broke any project that named an older one as soon as the scheduled update
-ran. tsrs, the Laravel CLI, blaze and forge therefore pin
+ran. tsrs, the Laravel CLI, LLVM, Lean, blaze and forge therefore pin
 `{ latest, releases.<version> = { version, date, platforms } }`, and
 `lib/common/releases.nix` resolves a `version` argument against it: "latest", a line ("0.5"),
 or any exact release still in the window. `crates/pins/src/update/history.rs` appends the
@@ -493,6 +537,11 @@ against.
 - `modules/home-manager.nix`: `programs.crucible.elm.*` installs the pinned Elm compiler and
   its `extraPackages` (nixpkgs' `elm2nix` fits here); a project with its own `elm.json` gets
   its compiler from a dev shell built with `fromElmJson`.
+- `modules/home-manager.nix`: `programs.crucible.llvm.*` installs an official LLVM toolchain
+  (clang/clang++, lld, LLVM tools) and `extraPackages` for tools such as CMake and Ninja.
+- `modules/home-manager.nix`: `programs.crucible.lean.*` installs a Lean 4 toolchain (lean,
+  lake, leanc and the bundled clang/LLVM tools) and `extraPackages` for tools such as a language
+  server.
 - `templates/default`: a Rust project whose toolchain comes from `rust-toolchain.toml`, with a
   `buildRustPackage` package. It is the only template with a package output; all templates are
   otherwise dev-shell-only.
@@ -558,7 +607,10 @@ against.
   misuse at evaluation time, and build `tests/go/hello` with `.buildGoModule`.
   The Zig checks run `zig version` and build and run `tests/zig/hello` with the default
   toolchain, check every pinned line resolves, resolve `fromBuildZigZon` on the zon fixtures,
-  and reject misuse at evaluation time.
+  and reject misuse at evaluation time. The LLVM checks build and run a C and C++ hello with
+  `clang`/`clang++`, resolve the pinned window and reject missing-platform and unpinned requests;
+  the Lean checks run `lean` and `lake`, build and run a Lean program and a Lake project, and
+  check the same resolution and error paths.
   `crates/init/tests/sync.rs` also enforces the policy: the three nixpkgs-only languages must
   appear in the shared unsupported error and CLI dispatch, and their template flakes must not
   declare a `crucible` input.

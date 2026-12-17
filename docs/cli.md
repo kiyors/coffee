@@ -59,13 +59,17 @@ nix run .#crucible-full -- update tsrs                     # npm latest tsrs tag
 nix run .#crucible-full -- update tsrs --version 7.1.0-rc.3
 nix run .#crucible-full -- update laravel                  # latest laravel/cli release
 nix run .#crucible-full -- update laravel --version 0.5.3
+nix run .#crucible-full -- update llvm                     # newest LLVM release and window
+nix run .#crucible-full -- update llvm --version 23.1.5
+nix run .#crucible-full -- update lean                     # newest Lean release and window
+nix run .#crucible-full -- update lean --version 4.37.0
 nix run .#crucible-full -- update blaze                    # latest blaze (arm64-only; excluded from `all`)
 nix run .#crucible-full -- update blaze --version 0.20261127.0
 nix run .#crucible-full -- update forge                    # latest forge backend and cache
 nix run .#crucible-full -- update forge --version 0.2.1
 ```
 
-- tsrs, the Laravel CLI, blaze and forge keep a window of recent releases, so a project that named one keeps building after the pins move (see [Pinned versions](versions.md)). `update <scope> --version <release>` names one release explicitly for cargo, tsrs, laravel, blaze and forge; the other scopes refresh every pinned line.
+- tsrs, the Laravel CLI, LLVM, Lean, blaze and forge keep a window of recent releases, so a project that named one keeps building after the pins move (see [Pinned versions](versions.md)). `update <scope> --version <release>` names one release explicitly for cargo, tsrs, laravel, llvm, lean, blaze and forge; the other scopes refresh every pinned line.
 - A project that names an exact release no longer in a window can pass its own checksums (`shasums`, `hashes`, `sha256sums`, `manifest`) or keep the crucible revision it has; [Pinned versions](versions.md) has the recipes.
 - `swift`, `elixir`, and `hashi` fail `update`, `update --check`, and `pin` intentionally, pointing to [Template policy](template-policy.md).
 
@@ -82,12 +86,14 @@ nix run .#crucible-full -- update forge --version 0.2.1
 | yarn, tsrs, Elm | npm registry packument                                     | `dist.integrity` (Elm also verified against npm ECDSA registry sig) |
 | Deno            | `denoland/deno` GitHub release assets                      | GitHub release asset SHA-256 digest                                 |
 | Laravel CLI     | `laravel/cli-releases` `sha256.sum`                        | Checked against GitHub release asset SHA-256 digest                 |
+| LLVM            | `llvm/llvm-project` GitHub release assets                  | GitHub release asset SHA-256 digest                                 |
+| Lean 4          | `leanprover/lean4` GitHub release assets                   | GitHub release asset SHA-256 digest                                 |
 | Forge           | `0xtlt/forge` `manifest.json` + `SHA256SUMS.txt`           | Checked against GitHub release asset SHA-256 digests                |
 | Python & uv     | `python-build-standalone` `SHA256SUMS` + `uv` `sha256.sum` | Checked against GitHub release asset SHA-256 digests                |
 | Go & Zig        | `go.dev` JSON index / `ziglang.org` `index.json`           | HTTPS transport (neither publishes signed indices)                  |
 
 ## CI update workflow
 
-- Runs at **00:17, 10:17, and 20:17 UTC** (~every 10 hours).
+- Runs every **36 hours** (checked on a 12-hour cron at **00:17** and **12:17 UTC**, running one out of every three slots).
 - Downloads the latest released CLI (verified against `SHA256SUMS` and `gh attestation verify`), or builds from source via `nix run .#crucible-full -- update` when `Cargo.toml`/`Cargo.lock`/`crates/` changed since the last tag.
 - When `data/` changes, runs the full `checks` matrix (`x86_64-linux`, `aarch64-linux`, `aarch64-darwin`) before committing and pushing directly to `main`.
