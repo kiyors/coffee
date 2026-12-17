@@ -16,9 +16,9 @@ name: update
 
 on:
   schedule:
-    # Hours 0, 10 and 20 UTC: about every 10 hours, as close as cron gets
-    # (24 is not a multiple of 10). The pins rarely move faster than that.
-    - cron: "17 */10 * * *"
+    # Check every 12 hours (00:17 and 12:17 UTC); the `gate` step skips two
+    # of every three slots so scheduled runs happen every 36 hours.
+    - cron: "17 */12 * * *"
   workflow_dispatch:
 
 permissions:
@@ -37,7 +37,23 @@ jobs:
     outputs:
       data_changed: ${{ steps.changed.outputs.data_changed }}
     steps:
+      - name: Check 36-hour schedule gate
+        id: gate
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          slot=$(( $(date -u +%s) / 43200 ))
+          if [ $((slot % 3)) -eq 0 ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping scheduled run; next 36-hour slot in $(( (3 - slot % 3) * 12 ))h."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.gate.outputs.run == 'true'
         with:
           # The release tag, to compare the CLI's source against.
           fetch-depth: 0
@@ -45,6 +61,7 @@ jobs:
 
       - name: Download the latest released CLI
         id: download
+        if: steps.gate.outputs.run == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
@@ -98,10 +115,10 @@ jobs:
       # released path does not. It runs before the first release and whenever
       # the CLI has moved past the latest one.
       - uses: ./.github/actions/setup-nix
-        if: steps.download.outputs.mode == 'nix'
+        if: steps.gate.outputs.run == 'true' && steps.download.outputs.mode == 'nix'
 
       - name: Update the pins with the repo's own CLI
-        if: steps.download.outputs.mode == 'nix'
+        if: steps.gate.outputs.run == 'true' && steps.download.outputs.mode == 'nix'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -110,6 +127,7 @@ jobs:
       # Share the refreshed data with the jobs below; they run on the same
       # tree, so apply the patch after checkout.
       - id: changed
+        if: steps.gate.outputs.run == 'true'
         run: |
           git add -A data
           if [ -n "$(git diff --cached --name-only HEAD -- data)" ]; then
@@ -120,7 +138,7 @@ jobs:
           fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.changed.outputs.data_changed == 'true'
+        if: steps.gate.outputs.run == 'true' && steps.changed.outputs.data_changed == 'true'
         with:
           name: data
           path: ${{ runner.temp }}/data.patch
@@ -247,6 +265,12 @@ jobs:
               printf 'tsrs\t%s\n' "$(jq -r .latest "$dir/tsrs/tsrs.json")"
               printf 'laravel\t%s\n' "$(jq -r .latest "$dir/laravel/laravel.json")"
               printf 'forge\t%s\n' "$(jq -r .latest "$dir/rust/forge.json")"
+              if [ -f "$dir/llvm/llvm.json" ]; then
+                printf 'llvm\t%s\n' "$(jq -r .latest "$dir/llvm/llvm.json")"
+              fi
+              if [ -f "$dir/lean/lean.json" ]; then
+                printf 'lean\t%s\n' "$(jq -r .latest "$dir/lean/lean.json")"
+              fi
               if [ -f "$dir/elm/elm.json" ]; then
                 jq -r 'to_entries[]|"elm\t\(.key)"' "$dir/elm/elm.json"
               fi
