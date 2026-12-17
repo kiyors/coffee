@@ -15,6 +15,7 @@
   ncurses,
   libedit,
   python3,
+  xz,
   wrapCCWith,
   symlinkJoin,
 }:
@@ -42,6 +43,7 @@ let
       ncurses
       libedit
       python3
+      (lib.getLib xz)
     ];
 
     dontConfigure = true;

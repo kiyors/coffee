@@ -226,6 +226,10 @@ in
             "${pkgs.apple-sdk}/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
           else
             null;
+        # Linux Nix builds run in a user namespace where host uid 0 on /nix
+        # maps to overflowuid 65534, so forge rejects the store plugin as
+        # untrusted unless allowed for the sandbox check.
+        FORGE_ALLOW_UNTRUSTED_BACKEND = if pkgs.stdenv.hostPlatform.isLinux then "1" else null;
       }
       ''
         export HOME=$TMPDIR
