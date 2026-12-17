@@ -13,28 +13,49 @@ let
     mkMerge
     mkOption
     optional
+    optionalAttrs
     types
     ;
 
-  cfg = config.programs.crucible.rust;
+  inherit (pkgs.stdenv.hostPlatform) system;
+  crucibleLib = self.lib.${system};
+  homeDir = config.home.homeDirectory;
+  sessionVariables = config.home.sessionVariables;
+
+  tomlFormat = pkgs.formats.toml { };
+  yamlFormat = pkgs.formats.yaml { };
+
+  # Accept both `$HOME`-relative strings (".cargo", ".local/share/pnpm") and
+  # absolute paths ("${config.xdg.dataHome}/pnpm").
+  resolveHomePath = p: if lib.hasPrefix "/" p then p else "${homeDir}/${p}";
+
+  rustCfg = config.programs.crucible.rust;
   nodeCfg = config.programs.crucible.node;
   pythonCfg = config.programs.crucible.python;
   goCfg = config.programs.crucible.go;
   tsrsCfg = config.programs.crucible.tsrs;
   blazeCfg = config.programs.crucible.blaze;
-  tomlFormat = pkgs.formats.toml { };
-  cargoHome = "${config.home.homeDirectory}/${cfg.cargoHomeDir}";
-  sessionVariables = config.home.sessionVariables;
+  cliCfg = config.programs.crucible.cli;
 
-  # Toolchains that only install `{ package } ++ extraPackages` onto PATH share
-  # one option and config generator so new languages do not repeat it.
+  cargoHome = resolveHomePath rustCfg.cargoHomeDir;
+  cargoHomeRel =
+    if !lib.hasPrefix "/" rustCfg.cargoHomeDir then
+      rustCfg.cargoHomeDir
+    else if lib.hasPrefix "${homeDir}/" cargoHome then
+      lib.removePrefix "${homeDir}/" cargoHome
+    else
+      null;
+
+  # Toolchains that install `{ package } ++ extraPackages` onto PATH and
+  # forward `version` to `crucible.lib.${system}.<name>.toolchain`.
   simpleTools = {
     zig = {
       enable = "a Zig toolchain from ziglang.org";
+      versionExample = "0.15";
       example = ''crucible.lib.''${system}.zig.toolchain { version = "0.15"; }'';
       description = ''
-        The toolchain to install: one from crucible's `packages` or
-        `lib.<system>.zig`, or any package with a `zig` executable.
+        The toolchain to install: built from {option}`programs.crucible.zig.version`
+        by default, or any package with a `zig` executable.
       '';
       extraExample = "[ pkgs.zls ]";
       extraDescription = ''
@@ -44,16 +65,28 @@ let
       '';
     };
 
+    deno = {
+      enable = "a Deno toolchain from denoland/deno";
+      versionExample = "2";
+      example = ''crucible.lib.''${system}.deno.toolchain { version = "2"; }'';
+      description = ''
+        The toolchain to install: built from {option}`programs.crucible.deno.version`
+        by default, or any package with a `deno` executable.
+      '';
+      extraDescription = "Other tools installed next to the Deno toolchain.";
+    };
+
     elm = {
       enable = "an Elm toolchain from the signed npm @elm_binaries packages";
+      versionExample = "0.19.3";
       example = ''
         crucible.lib.''${system}.elm.toolchain {
           version = "0.19.3";
         }
       '';
       description = ''
-        The toolchain to install: one from crucible's `packages` or `lib.<system>.elm`
-        (the newest pinned compiler by default), or any package with a `bin/elm`. A
+        The toolchain to install: built from {option}`programs.crucible.elm.version`
+        by default (the newest pinned compiler), or any package with a `bin/elm`. A
         project whose `elm.json` names another compiler gets its own dev shell built
         with `fromElmJson`; this one is for checks outside such projects and for editors.
       '';
@@ -66,6 +99,7 @@ let
 
     laravel = {
       enable = "the Laravel CLI (laravel/cli) for PHP, Rust, and Go Laravel apps";
+      versionExample = "0.5";
       example = "crucible.lib.\${system}.laravel.toolchain { }";
       description = ''
         The Laravel CLI to install (`laravel new`, `laravel dev`, and `laravel <command>`
@@ -80,12 +114,13 @@ let
 
     llvm = {
       enable = "an official LLVM toolchain (clang, lld, lldb and the LLVM tools)";
+      versionExample = "23.1";
       example = ''
         crucible.lib.''${system}.llvm.toolchain { version = "23.1"; }
       '';
       description = ''
-        The toolchain to install: one from crucible's `packages` or `lib.<system>.llvm`
-        (the newest pinned LLVM release with a build for this system by default), or
+        The toolchain to install: built from {option}`programs.crucible.llvm.version`
+        by default (the newest pinned LLVM release with a build for this system), or
         any package with a `bin/clang`. `latest` and a line skip releases upstream did
         not build for the current system; an exact release that has no build fails at
         evaluation time.
@@ -99,12 +134,13 @@ let
 
     lean = {
       enable = "a Lean 4 toolchain from lean-lang.org";
+      versionExample = "4.37";
       example = ''
         crucible.lib.''${system}.lean.toolchain { version = "4.37"; }
       '';
       description = ''
-        The toolchain to install: one from crucible's `packages` or `lib.<system>.lean`
-        (the newest pinned Lean release by default), or any package with a `bin/lean`.
+        The toolchain to install: built from {option}`programs.crucible.lean.version`
+        by default (the newest pinned Lean release), or any package with a `bin/lean`.
         It includes `lake` and `leanc`, the bundled clang/LLVM tools and the Lean
         library tree. `latest` and a line skip releases upstream did not build for the
         current system; an exact release that has no build fails at evaluation time.
@@ -116,37 +152,136 @@ let
     };
   };
 
-  simpleOption = name: spec: {
-    enable = mkEnableOption spec.enable;
+  simpleOption =
+    name: spec:
+    let
+      toolCfg = config.programs.crucible.${name};
+      args = optionalAttrs (toolCfg.version != null) { inherit (toolCfg) version; };
+    in
+    {
+      enable = mkEnableOption spec.enable;
 
-    package = mkOption {
-      type = types.package;
-      default = self.packages.${pkgs.stdenv.hostPlatform.system}.${name};
-      defaultText = literalExpression "crucible.packages.\${system}.${name}";
-      example = literalExpression spec.example;
-      inherit (spec) description;
-    };
-
-    extraPackages = mkOption (
-      {
-        type = types.listOf types.package;
-        default = [ ];
-        description = spec.extraDescription;
-      }
-      // lib.optionalAttrs (spec ? extraExample) {
-        example = literalExpression spec.extraExample;
-      }
-    );
-  };
-in
-{
-  options.programs.crucible = (lib.mapAttrs simpleOption simpleTools) // {
-    rust = {
-      enable = mkEnableOption "a Rust toolchain whose cargo is huacnlee/cargo";
+      version = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = spec.versionExample;
+        description = ''
+          Release version or line passed to `crucible.lib.''${system}.${name}.toolchain`.
+          `null` selects the default pinned release. Ignored when `package` is set
+          explicitly.
+        '';
+      };
 
       package = mkOption {
         type = types.package;
-        default = self.packages.${pkgs.stdenv.hostPlatform.system}.rust;
+        default = crucibleLib.${name}.toolchain args;
+        defaultText = literalExpression "crucible.packages.\${system}.${name}";
+        example = literalExpression spec.example;
+        inherit (spec) description;
+      };
+
+      extraPackages = mkOption (
+        {
+          type = types.listOf types.package;
+          default = [ ];
+          description = spec.extraDescription;
+        }
+        // optionalAttrs (spec ? extraExample) {
+          example = literalExpression spec.extraExample;
+        }
+      );
+    };
+
+  ensureDirs =
+    optional (nodeCfg.enable && nodeCfg.npmPrefix != null) ''
+      $DRY_RUN_CMD mkdir -p ${lib.escapeShellArg "${resolveHomePath nodeCfg.npmPrefix}/bin"} \
+        ${lib.escapeShellArg "${resolveHomePath nodeCfg.npmPrefix}/lib"}
+    ''
+    ++ optional (nodeCfg.enable && nodeCfg.pnpmHome != null) ''
+      $DRY_RUN_CMD mkdir -p ${lib.escapeShellArg "${resolveHomePath nodeCfg.pnpmHome}/bin"}
+    ''
+    ++ optional (goCfg.enable && goCfg.goPath != null) ''
+      $DRY_RUN_CMD mkdir -p ${lib.escapeShellArg "${resolveHomePath goCfg.goPath}/bin"}
+    '';
+in
+{
+  options.programs.crucible = (lib.mapAttrs simpleOption simpleTools) // {
+    cli = {
+      enable = mkEnableOption "the crucible CLI (`crucible init`, `crucible add`, `crucible doctor`)";
+
+      package = mkOption {
+        type = types.package;
+        default = self.packages.${system}.crucible;
+        defaultText = literalExpression "crucible.packages.\${system}.crucible";
+        description = "The crucible CLI package to install.";
+      };
+    };
+
+    rust = {
+      enable = mkEnableOption "a Rust toolchain whose cargo is huacnlee/cargo";
+
+      channel = mkOption {
+        type = types.str;
+        default = "stable";
+        example = "nightly";
+        description = ''
+          Pinned Rust channel ("stable", "beta", or "nightly") passed to
+          `crucible.lib.''${system}.rust.toolchain`. Ignored when `package` is
+          set explicitly.
+        '';
+      };
+
+      components = mkOption {
+        type = types.nullOr (types.listOf types.str);
+        default = null;
+        example = [
+          "rustc"
+          "rust-std"
+          "rust-src"
+          "rustfmt"
+        ];
+        description = ''
+          Rustup component names to install instead of `defaultComponents`. `null`
+          uses crucible's default component set. Ignored when `package` is set
+          explicitly.
+        '';
+      };
+
+      targets = mkOption {
+        type = types.listOf types.str;
+        default = [ ];
+        example = [ "wasm32-unknown-unknown" ];
+        description = ''
+          Extra `rust-std` target triples to include alongside the host target.
+          Ignored when `package` is set explicitly.
+        '';
+      };
+
+      exclude = mkOption {
+        type = types.listOf types.str;
+        default = [ ];
+        example = [ "rust-analyzer" ];
+        description = ''
+          Optional components to drop from the resolved component set. Ignored
+          when `package` is set explicitly.
+        '';
+      };
+
+      blaze = mkEnableOption "pinned blaze alongside the Rust toolchain on arm64 systems (skipped cleanly on x86_64-linux)";
+
+      package = mkOption {
+        type = types.package;
+        default = crucibleLib.rust.toolchain (
+          {
+            inherit (rustCfg)
+              channel
+              targets
+              exclude
+              blaze
+              ;
+          }
+          // optionalAttrs (rustCfg.components != null) { inherit (rustCfg) components; }
+        );
         defaultText = literalExpression "crucible.packages.\${system}.rust";
         example = literalExpression ''
           crucible.lib.''${system}.rust.toolchain {
@@ -154,11 +289,11 @@ in
           }
         '';
         description = ''
-          The toolchain to install: one from crucible's `packages` or `lib.<system>.rust`,
-          or any package with a `bin/cargo`. To leave components out, build it with
-          `components` or `exclude`; a toolchain built with
-          `exclude = [ "rust-analyzer" ]` installs no rust-analyzer. Pass `blaze = true` to
-          include `blaze` on arm64 systems (or enable {option}`programs.crucible.blaze`).
+          The toolchain to install: built from the options above by default,
+          or any package with a `bin/cargo`. To leave components out, pass
+          `exclude` or `components`; a toolchain built with
+          `exclude = [ "rust-analyzer" ]` installs no rust-analyzer. Pass `blaze = true`
+          to include `blaze` on arm64 systems (or enable {option}`programs.crucible.blaze`).
           The module does not set `RUST_SRC_PATH`: rust-analyzer finds the
           standard library in the sysroot of whichever `rustc` a project uses.
         '';
@@ -185,7 +320,11 @@ in
       cargoHomeDir = mkOption {
         type = types.str;
         default = ".cargo";
-        description = "CARGO_HOME, relative to the home directory.";
+        description = ''
+          CARGO_HOME, relative to the home directory or as an absolute path.
+          When relative or inside `$HOME`, {option}`programs.crucible.rust.settings`
+          is written to `config.toml` there.
+        '';
       };
 
       gc = mkOption {
@@ -219,23 +358,63 @@ in
     node = {
       enable = mkEnableOption "a Node.js toolchain from nodejs.org, with Vite+ (vp)";
 
+      version = mkOption {
+        type = types.str;
+        default = "lts";
+        example = "24";
+        description = ''
+          Node.js version spec ("lts", "current", line, or range) passed to
+          `crucible.lib.''${system}.node.toolchain`. Ignored when `package` is
+          set explicitly.
+        '';
+      };
+
+      vitePlus = mkOption {
+        type = types.bool;
+        default = true;
+        description = ''
+          Whether to include Vite+ (`vp`) wrapped for this Node.js. Ignored when
+          `package` is set explicitly.
+        '';
+      };
+
+      packageManager = mkOption {
+        type = types.nullOr (types.either types.str types.package);
+        default = null;
+        example = "pnpm@12";
+        description = ''
+          Package manager spec (such as `"pnpm@12"`, `"bun@1"`, `"yarn@4"`) or
+          derivation passed to `crucible.lib.''${system}.node.toolchain`. Ignored
+          when `package` is set explicitly.
+        '';
+      };
+
+      tsrs = mkEnableOption "pinned `tsrs` and `tsrs-lint` alongside the Node.js toolchain";
+
       package = mkOption {
         type = types.package;
-        default = self.packages.${pkgs.stdenv.hostPlatform.system}.node;
+        default = crucibleLib.node.toolchain {
+          inherit (nodeCfg)
+            version
+            vitePlus
+            packageManager
+            tsrs
+            ;
+        };
         defaultText = literalExpression "crucible.packages.\${system}.node";
         example = literalExpression ''
           crucible.lib.''${system}.node.toolchain {
             version = "24";
-            packageManager = "pnpm@10";
+            packageManager = "pnpm@12";
           }
         '';
         description = ''
-          The toolchain to install: one from crucible's `packages` or `lib.<system>.node`
-          (node, npm and vp, the pinned LTS by default), or any package with a `bin/node`.
+          The toolchain to install: built from the options above by default
+          (node, npm and vp on the pinned LTS), or any package with a `bin/node`.
           Its vp uses this Node.js and never downloads one of its own. If it includes a pinned
           pnpm, `pn` and `pnx`/`pnpx` are on PATH too, running on that Node.js. Pass
-          `tsrs = true` to `lib.<system>.node.toolchain` to include `tsrs` and `tsrs-lint`, or
-          enable {option}`programs.crucible.tsrs`.
+          `tsrs = true` (or enable {option}`programs.crucible.tsrs`) to include
+          `tsrs` and `tsrs-lint`.
         '';
       };
 
@@ -254,9 +433,10 @@ in
         default = null;
         example = ".npm-global";
         description = ''
-          Where `npm install --global` puts packages, relative to the home directory, set
-          as NPM_CONFIG_PREFIX with its {file}`bin` on PATH. By default npm installs next
-          to node, which is the read-only store, so global installs fail.
+          Where `npm install --global` puts packages, relative to the home directory
+          or as an absolute path, set as `NPM_CONFIG_PREFIX` with its {file}`bin` on
+          PATH and its directories created during activation. By default npm installs
+          next to node, which is the read-only store, so global installs fail.
         '';
       };
 
@@ -265,9 +445,22 @@ in
         default = null;
         example = ".local/share/pnpm";
         description = ''
-          Where pnpm keeps its global packages, relative to the home directory, set as
-          PNPM_HOME with its {file}`bin` on PATH. pnpm 12 puts globally installed binaries
-          in `$PNPM_HOME/bin`, so that directory is the one to add, not `$PNPM_HOME` itself.
+          Where pnpm keeps its global packages, relative to the home directory or
+          as an absolute path, set as `PNPM_HOME` with its {file}`bin` on PATH and
+          its directory created during activation. pnpm 12 puts globally installed
+          binaries in `$PNPM_HOME/bin`, so that directory is added, not `$PNPM_HOME`
+          itself.
+        '';
+      };
+
+      pnpmSettings = mkOption {
+        inherit (yamlFormat) type;
+        default = { };
+        example = {
+          storeDir = "/home/user/.local/share/pnpm/store";
+        };
+        description = ''
+          pnpm configuration written to {file}`$XDG_CONFIG_HOME/pnpm/config.yaml`.
         '';
       };
     };
@@ -275,9 +468,31 @@ in
     python = {
       enable = mkEnableOption "a CPython toolchain from python-build-standalone, with uv";
 
+      version = mkOption {
+        type = types.str;
+        default = "3";
+        example = "3.14";
+        description = ''
+          Python version spec ("3", "3.14", "3.14t", or PEP 440 specifier) passed
+          to `crucible.lib.''${system}.python.toolchain`. Ignored when `package` is
+          set explicitly.
+        '';
+      };
+
+      uv = mkOption {
+        type = types.bool;
+        default = true;
+        description = ''
+          Whether to include `uv` and `uvx` wrapped for this Python. Ignored when
+          `package` is set explicitly.
+        '';
+      };
+
       package = mkOption {
         type = types.package;
-        default = self.packages.${pkgs.stdenv.hostPlatform.system}.python;
+        default = crucibleLib.python.toolchain {
+          inherit (pythonCfg) version uv;
+        };
         defaultText = literalExpression "crucible.packages.\${system}.python";
         example = literalExpression ''
           crucible.lib.''${system}.python.toolchain {
@@ -285,8 +500,8 @@ in
           }
         '';
         description = ''
-          The toolchain to install: one from crucible's `packages` or `lib.<system>.python`
-          (python3, pip and uv, the newest pinned CPython by default), or any package with a
+          The toolchain to install: built from the options above by default
+          (python3, pip and uv, the newest pinned CPython), or any package with a
           `bin/python3`. Its uv uses this Python for every project, whatever the project's
           `.python-version` says, and never downloads one of its own; a project that needs
           another release gets it from a dev shell built with `fromPythonVersion` or
@@ -305,21 +520,54 @@ in
           `uv tool install`.
         '';
       };
+
+      uvBinPath = mkOption {
+        type = types.bool;
+        default = true;
+        description = ''
+          Whether to add {file}`~/.local/bin` (where `uv tool install` puts
+          executables) to `PATH`.
+        '';
+      };
+
+      uvSettings = mkOption {
+        inherit (tomlFormat) type;
+        default = { };
+        example = {
+          link-mode = "copy";
+        };
+        description = ''
+          uv configuration written to {file}`$XDG_CONFIG_HOME/uv/uv.toml`.
+        '';
+      };
     };
 
     go = {
       enable = mkEnableOption "a Go toolchain from go.dev";
 
+      version = mkOption {
+        type = types.str;
+        default = "stable";
+        example = "1.26";
+        description = ''
+          Go version spec ("stable", line, or exact pinned release) passed to
+          `crucible.lib.''${system}.go.toolchain`. Ignored when `package` is set
+          explicitly.
+        '';
+      };
+
       package = mkOption {
         type = types.package;
-        default = self.packages.${pkgs.stdenv.hostPlatform.system}.go;
+        default = crucibleLib.go.toolchain {
+          inherit (goCfg) version;
+        };
         defaultText = literalExpression "crucible.packages.\${system}.go";
         example = literalExpression ''
           crucible.lib.''${system}.go.toolchain { version = "1.26"; }
         '';
         description = ''
-          The toolchain to install: one from crucible's `packages` or `lib.<system>.go`
-          (the newest pinned release by default), or any package with a `bin/go`.
+          The toolchain to install: built from {option}`programs.crucible.go.version`
+          by default (the newest pinned release), or any package with a `bin/go`.
           crucible's toolchains default to `GOTOOLCHAIN=local` in their own
           {file}`go.env`, so `go` never downloads the toolchain a module asks for.
           gopls is not included; add it to {option}`programs.crucible.go.extraPackages`.
@@ -341,9 +589,10 @@ in
         default = "go";
         example = ".local/share/go";
         description = ''
-          GOPATH, relative to the home directory, with its {file}`bin` (where
-          `go install` puts programs) on PATH. The default is Go's own default,
-          {file}`~/go`. `null` leaves GOPATH and PATH alone.
+          GOPATH, relative to the home directory or as an absolute path, with its
+          {file}`bin` (where `go install` puts programs) on PATH and created during
+          activation. The default is Go's own default, {file}`~/go`. `null` leaves
+          GOPATH and PATH alone.
         '';
       };
     };
@@ -351,9 +600,22 @@ in
     tsrs = {
       enable = mkEnableOption "tsrs, the Rust port of the TypeScript 7 compiler and language server";
 
+      version = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "7.1";
+        description = ''
+          Release version or line passed to `crucible.lib.''${system}.tsrs.toolchain`.
+          `null` selects the default pinned release. Ignored when `package` is set
+          explicitly.
+        '';
+      };
+
       package = mkOption {
         type = types.package;
-        default = self.packages.${pkgs.stdenv.hostPlatform.system}.tsrs;
+        default = crucibleLib.tsrs.toolchain (
+          optionalAttrs (tsrsCfg.version != null) { inherit (tsrsCfg) version; }
+        );
         defaultText = literalExpression "crucible.packages.\${system}.tsrs";
         description = ''
           The tsrs to install: `tsrs` (a drop-in for `tsc`, and `tsrs --lsp` for editors)
@@ -363,19 +625,42 @@ in
           for checking outside such projects and for editors.
         '';
       };
+
+      extraPackages = mkOption {
+        type = types.listOf types.package;
+        default = [ ];
+        example = literalExpression "[ pkgs.oxlint ]";
+        description = "Other tools installed next to tsrs, such as `oxlint`.";
+      };
     };
 
     blaze = {
       enable = mkEnableOption "blaze, a young cargo replacement that rebuilds Rust in milliseconds";
 
+      version = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "0.20261127";
+        description = ''
+          Release version or line passed to `crucible.lib.''${system}.blaze.toolchain`.
+          `null` selects the default pinned release. Ignored when `package` is set
+          explicitly.
+        '';
+      };
+
       package = mkOption {
         type = types.package;
         default =
-          self.packages.${pkgs.stdenv.hostPlatform.system}.blaze or (throw ''
-            crucible: blaze has no package for ${pkgs.stdenv.hostPlatform.system}.
-            Upstream blaze publishes arm64-only binaries (aarch64-linux, aarch64-darwin);
-            there is nothing to install on this system.
-          '');
+          if lib.elem system crucibleLib.blaze.systems then
+            crucibleLib.blaze.toolchain (
+              optionalAttrs (blazeCfg.version != null) { inherit (blazeCfg) version; }
+            )
+          else
+            throw ''
+              crucible: blaze has no package for ${system}.
+              Upstream blaze publishes arm64-only binaries (aarch64-linux, aarch64-darwin);
+              there is nothing to install on this system.
+            '';
         defaultText = literalExpression "crucible.packages.\${system}.blaze";
         example = literalExpression ''
           crucible.lib.''${system}.blaze.toolchain { }
@@ -405,7 +690,17 @@ in
 
   config = mkMerge (
     [
-      (mkIf cfg.enable {
+      (mkIf cliCfg.enable {
+        home.packages = [ cliCfg.package ];
+      })
+
+      (mkIf (ensureDirs != [ ]) {
+        home.activation.crucibleDirs = lib.hm.dag.entryAfter [ "writeBoundary" ] (
+          lib.concatStrings ensureDirs
+        );
+      })
+
+      (mkIf rustCfg.enable {
         warnings =
           optional ((sessionVariables.CARGO_INCREMENTAL or null) == "0") ''
             programs.crucible.rust: CARGO_INCREMENTAL=0 turns off the incremental caches
@@ -420,16 +715,21 @@ in
             programs.crucible.rust: RUSTC_WRAPPER is set. huacnlee/cargo already shares
             compiled dependencies between projects, so a compiler cache such as
             sccache or kache stores everything a second time.
+          ''
+          ++ optional (sessionVariables ? RUST_SRC_PATH) ''
+            programs.crucible.rust: RUST_SRC_PATH is set globally. rust-analyzer finds the
+            standard library through `rustc --print sysroot`, and a global value points it
+            at one release inside projects that use another.
           '';
 
-        programs.crucible.rust.settings = mkIf (cfg.gc != { }) { build.gc = cfg.gc; };
+        programs.crucible.rust.settings = mkIf (rustCfg.gc != { }) { build.gc = rustCfg.gc; };
 
         home = {
           packages = [
-            cfg.package
+            rustCfg.package
           ]
-          ++ optional (cfg.rust-analyzer != null) cfg.rust-analyzer
-          ++ cfg.extraPackages;
+          ++ optional (rustCfg.rust-analyzer != null) rustCfg.rust-analyzer
+          ++ rustCfg.extraPackages;
 
           # No RUST_SRC_PATH: rust-analyzer finds the sources through `rustc
           # --print sysroot`, and a global value would point rust-analyzer at this
@@ -438,32 +738,45 @@ in
 
           sessionPath = [ "${cargoHome}/bin" ];
 
-          file."${cfg.cargoHomeDir}/config.toml" = mkIf (cfg.settings != { }) {
-            source = tomlFormat.generate "cargo-config.toml" cfg.settings;
+          file = mkIf (rustCfg.settings != { } && cargoHomeRel != null) {
+            "${cargoHomeRel}/config.toml".source = tomlFormat.generate "cargo-config.toml" rustCfg.settings;
           };
         };
       })
 
       (mkIf nodeCfg.enable {
-        warnings = optional (sessionVariables ? VP_HOME) ''
-          programs.crucible.node: VP_HOME is set, so crucible's vp shares that root (and its
-          config.json) with any other vp. If that config manages Node.js itself, vp stops
-          with "VP_ENV_FORBIDDEN=1: Vite+ does not manage Node.js"; run `vp env off` there.
-        '';
+        warnings =
+          optional (sessionVariables ? VP_HOME) ''
+            programs.crucible.node: VP_HOME is set, so crucible's vp shares that root (and its
+            config.json) with any other vp. If that config manages Node.js itself, vp stops
+            with "VP_ENV_FORBIDDEN=1: Vite+ does not manage Node.js"; run `vp env off` there.
+          ''
+          ++ optional ((sessionVariables.VP_ENV_FORBIDDEN or "1") != "1") ''
+            programs.crucible.node: VP_ENV_FORBIDDEN=${toString sessionVariables.VP_ENV_FORBIDDEN}
+            allows Vite+ to manage its own Node.js instead of using the toolchain's Node.js on PATH.
+          ''
+          ++ optional (sessionVariables ? NODE_PATH) ''
+            programs.crucible.node: NODE_PATH is set, injecting external modules across projects
+            instead of resolving from each project's own node_modules.
+          '';
 
         home = {
           packages = [ nodeCfg.package ] ++ nodeCfg.extraPackages;
           sessionVariables = mkMerge [
             (mkIf (nodeCfg.npmPrefix != null) {
-              NPM_CONFIG_PREFIX = "${config.home.homeDirectory}/${nodeCfg.npmPrefix}";
+              NPM_CONFIG_PREFIX = resolveHomePath nodeCfg.npmPrefix;
             })
             (mkIf (nodeCfg.pnpmHome != null) {
-              PNPM_HOME = "${config.home.homeDirectory}/${nodeCfg.pnpmHome}";
+              PNPM_HOME = resolveHomePath nodeCfg.pnpmHome;
             })
           ];
           sessionPath =
-            optional (nodeCfg.npmPrefix != null) "${config.home.homeDirectory}/${nodeCfg.npmPrefix}/bin"
-            ++ optional (nodeCfg.pnpmHome != null) "${config.home.homeDirectory}/${nodeCfg.pnpmHome}/bin";
+            optional (nodeCfg.npmPrefix != null) "${resolveHomePath nodeCfg.npmPrefix}/bin"
+            ++ optional (nodeCfg.pnpmHome != null) "${resolveHomePath nodeCfg.pnpmHome}/bin";
+        };
+
+        xdg.configFile."pnpm/config.yaml" = mkIf (nodeCfg.pnpmSettings != { }) {
+          source = yamlFormat.generate "pnpm-config.yaml" nodeCfg.pnpmSettings;
         };
       })
 
@@ -490,7 +803,11 @@ in
 
         # `uv tool install` puts its commands here.
         home.packages = [ pythonCfg.package ] ++ pythonCfg.extraPackages;
-        home.sessionPath = [ "${config.home.homeDirectory}/.local/bin" ];
+        home.sessionPath = optional pythonCfg.uvBinPath "${homeDir}/.local/bin";
+
+        xdg.configFile."uv/uv.toml" = mkIf (pythonCfg.uvSettings != { }) {
+          source = tomlFormat.generate "uv.toml" pythonCfg.uvSettings;
+        };
       })
 
       (mkIf goCfg.enable {
@@ -507,14 +824,14 @@ in
         home = {
           packages = [ goCfg.package ] ++ goCfg.extraPackages;
           sessionVariables = mkIf (goCfg.goPath != null) {
-            GOPATH = "${config.home.homeDirectory}/${goCfg.goPath}";
+            GOPATH = resolveHomePath goCfg.goPath;
           };
-          sessionPath = optional (goCfg.goPath != null) "${config.home.homeDirectory}/${goCfg.goPath}/bin";
+          sessionPath = optional (goCfg.goPath != null) "${resolveHomePath goCfg.goPath}/bin";
         };
       })
 
       (mkIf tsrsCfg.enable {
-        home.packages = [ tsrsCfg.package ];
+        home.packages = [ tsrsCfg.package ] ++ tsrsCfg.extraPackages;
       })
 
       (mkIf blazeCfg.enable {

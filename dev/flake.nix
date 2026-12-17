@@ -124,9 +124,13 @@
                       home.stateVersion = "25.11";
                       home.sessionVariables = {
                         VP_HOME = "/home/tester/.local/share/vite-plus";
+                        VP_ENV_FORBIDDEN = "0";
+                        NODE_PATH = "/opt/node";
+                        RUST_SRC_PATH = "/opt/rust-src";
                         UV_PYTHON_DOWNLOADS = "automatic";
                         GOTOOLCHAIN = "auto";
                       };
+                      programs.crucible.cli.enable = true;
                       programs.crucible.rust = {
                         enable = true;
                         settings.net.git-fetch-with-cli = true;
@@ -134,13 +138,16 @@
                       };
                       programs.crucible.node = {
                         enable = true;
-                        package = nodeWithPnpm;
+                        vitePlus = false;
+                        packageManager = "pnpm@12";
                         npmPrefix = ".npm-global";
                         pnpmHome = ".local/share/pnpm";
+                        pnpmSettings.storeDir = "/home/tester/.local/share/pnpm/store";
                       };
                       programs.crucible.python = {
                         enable = true;
                         extraPackages = [ pkgs.hello ];
+                        uvSettings.link-mode = "copy";
                       };
                       programs.crucible.go = {
                         enable = true;
@@ -149,8 +156,12 @@
                       programs.crucible.zig = {
                         enable = true;
                       };
+                      programs.crucible.deno = {
+                        enable = true;
+                      };
                       programs.crucible.tsrs = {
                         enable = true;
+                        extraPackages = [ pkgs.jq ];
                       };
                       programs.crucible.blaze = {
                         # blaze ships arm64-only binaries.
@@ -178,6 +189,9 @@
               assert hm.config.home.sessionVariables.PNPM_HOME == "/home/tester/.local/share/pnpm";
               assert lib.elem "/home/tester/.local/share/pnpm/bin" hm.config.home.sessionPath;
               assert lib.any (
+                package: package == inputs.crucible.packages.${system}.crucible
+              ) hm.config.home.packages;
+              assert lib.any (
                 package: package == inputs.crucible.packages.${system}.rust
               ) hm.config.home.packages;
               assert lib.any (package: package == nodeWithPnpm) hm.config.home.packages;
@@ -193,8 +207,12 @@
               assert lib.any (warning: builtins.match ".*GOTOOLCHAIN=auto.*" warning != null) hm.config.warnings;
               assert lib.any (package: package == inputs.crucible.packages.${system}.zig) hm.config.home.packages;
               assert lib.any (
+                package: package == inputs.crucible.lib.${system}.deno.toolchain { }
+              ) hm.config.home.packages;
+              assert lib.any (
                 package: package == inputs.crucible.packages.${system}.tsrs
               ) hm.config.home.packages;
+              assert lib.elem pkgs.jq hm.config.home.packages;
               assert (
                 system == "x86_64-linux"
                 || lib.any (package: package == inputs.crucible.packages.${system}.blaze) hm.config.home.packages
@@ -211,7 +229,13 @@
               ) hm.config.home.packages;
               assert lib.elem pkgs.jq hm.config.home.packages;
               assert hm.config.home.file.".cargo/config.toml".source != null;
+              assert hm.config.xdg.configFile."pnpm/config.yaml".source != null;
+              assert hm.config.xdg.configFile."uv/uv.toml".source != null;
+              assert hm.config.home.activation ? crucibleDirs;
               assert lib.any (warning: builtins.match ".*VP_HOME.*" warning != null) hm.config.warnings;
+              assert lib.any (warning: builtins.match ".*VP_ENV_FORBIDDEN.*" warning != null) hm.config.warnings;
+              assert lib.any (warning: builtins.match ".*NODE_PATH.*" warning != null) hm.config.warnings;
+              assert lib.any (warning: builtins.match ".*RUST_SRC_PATH.*" warning != null) hm.config.warnings;
               assert lib.any (warning: builtins.match ".*UV_PYTHON.*" warning != null) hm.config.warnings;
               pkgs.runCommand "crucible-home-manager-check" { } ''
                 export PATH=${nodeWithPnpm}/bin:$PATH
