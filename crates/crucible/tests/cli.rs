@@ -13,7 +13,7 @@ use clap::{CommandFactory, Parser, Subcommand};
 
 const SOURCE: &str = include_str!("../src/main.rs");
 const PINS_UPDATE: &str = include_str!("../../pins/src/update/mod.rs");
-const SCOPES: [&str; 18] = [
+const SCOPES: &[&str] = &[
     "all", "cargo", "rust", "node", "deno", "elm", "python", "go", "zig", "tsrs", "laravel",
     "llvm", "lean", "blaze", "forge", "swift", "elixir", "hashi",
 ];
@@ -67,7 +67,7 @@ enum FullCommand {
         root: PathBuf,
     },
     /// Check that the toolchains on PATH work: cargo is the fork, and Node.js,
-    /// Python, Go, Zig and Deno match the project
+    /// Python, Go, Zig, Deno and Elm match the project
     Doctor,
     /// Write a flake.nix in this directory from its project files; with a
     /// directory, create a new project there from a template instead
@@ -138,7 +138,7 @@ struct Slim {
 #[derive(Debug, Subcommand)]
 enum SlimCommand {
     /// Check that the toolchains on PATH work: cargo is the fork, and Node.js,
-    /// Python, Go, Zig and Deno match the project
+    /// Python, Go, Zig, Deno and Elm match the project
     Doctor,
     /// Write a flake.nix in this directory from its project files; with a
     /// directory, create a new project there from a template instead
@@ -319,10 +319,23 @@ fn nixpkgs_only_names_are_accepted_so_the_cli_can_explain_them() {
 fn the_mirror_still_matches_the_real_cli() {
     has("#[command(name = \"crucible\", version, arg_required_else_help = true)]");
     has("value_parser = clap::builder::PossibleValuesParser::new(pins::update::SCOPES)");
-    assert!(
-        PINS_UPDATE.contains(
-            "SCOPES: [&str; 18] = [\n    \"all\", \"cargo\", \"rust\", \"node\", \"deno\", \"elm\", \"python\", \"go\", \"zig\", \"tsrs\", \"laravel\",\n    \"llvm\", \"lean\", \"blaze\", \"forge\", \"swift\", \"elixir\", \"hashi\",\n];"
-        ),
+    let scopes_start = PINS_UPDATE
+        .find("pub const SCOPES: &[&str] = &[")
+        .expect("crucible: pins::update::SCOPES declaration changed");
+    let scopes_tail = &PINS_UPDATE[scopes_start..];
+    let scopes_end = scopes_tail
+        .find("];")
+        .expect("crucible: pins::update::SCOPES declaration has no closing `];`");
+    let mut parsed_scopes = Vec::new();
+    let mut rest = &scopes_tail[..scopes_end];
+    while let Some(start) = rest.find('"') {
+        rest = &rest[start + 1..];
+        let end = rest.find('"').expect("unterminated scope string");
+        parsed_scopes.push(&rest[..end]);
+        rest = &rest[end + 1..];
+    }
+    assert_eq!(
+        parsed_scopes, SCOPES,
         "crucible: the mirror's scope list drifted from pins::update::SCOPES"
     );
     has("#[arg(long)]\n        version: Option<String>,");

@@ -18,8 +18,8 @@ const _: () = assert!(platforms::same(&init::SYSTEMS, &platforms::SYSTEMS));
 mod tests {
     use crate::platforms::SYSTEMS;
     use crate::update::{
-        cargo, deno, elm, go, laravel, lean, llvm, node, package_managers, python, tsrs, vite_plus,
-        zig,
+        cargo, deno, elm, forge, go, laravel, lean, llvm, node, package_managers, python, tsrs,
+        vite_plus, zig,
     };
 
     /// One system list on the Rust side: the canonical one in `upstream`, the
@@ -41,6 +41,7 @@ mod tests {
         assert!(crate::platforms::matches(laravel::PLATFORMS));
         assert!(crate::platforms::matches(llvm::PLATFORMS));
         assert!(crate::platforms::matches(lean::PLATFORMS));
+        assert!(crate::platforms::matches(forge::PLATFORMS));
         assert!(crate::platforms::matches(package_managers::BUN_ASSETS));
         for line in &package_managers::PNPM {
             assert!(crate::platforms::matches(line.platforms));

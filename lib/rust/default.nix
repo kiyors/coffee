@@ -43,9 +43,6 @@ let
   resolveForge =
     { toolchain, version }:
     let
-      spec = lib.trim version;
-      window = releases.releases "forge" forgePins;
-      compatible = builtins.filter (forgeBacks toolchain) window;
       rustc = forgeRustc toolchain;
       next = ''
         Pass one of those, or a line such as "0.2". The pin keeps a window of recent
@@ -54,8 +51,13 @@ let
         (`nix flake update nixpkgs` moves nixpkgs without moving crucible).
       '';
     in
-    if compatible == [ ] then
-      throw ''
+    releases.resolve {
+      name = "forge";
+      spec = version;
+      inherit next;
+      data = forgePins;
+      where = forgeBacks toolchain;
+      noMatch = window: ''
         crucible: no pinned forge release backs Rust ${rustc}, which this toolchain builds with.
         The window is ${lib.concatStringsSep ", " (map (release: release.version) window)}; forge
         releases back ${
@@ -63,14 +65,8 @@ let
         }.
         Use cargo, or build forge around one of those releases (see docs/rust.md); a backend only
         loads into the exact rustc it was compiled against.
-      ''
-    else
-      releases.resolve {
-        name = "forge";
-        inherit spec next;
-        data = forgePins;
-        where = forgeBacks toolchain;
-      };
+      '';
+    };
 in
 toolchains
 // {

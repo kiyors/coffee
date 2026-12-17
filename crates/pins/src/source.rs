@@ -62,6 +62,75 @@ pub(crate) fn platform_hash(pins: &Value, system: &str) -> Result<String> {
         .with_context(|| format!("pinned data has no hash for {system}"))
 }
 
+/// Build a release tag by ensuring `prefix` is present once after trimming.
+pub(crate) fn tag_for(prefix: &str, version: &str) -> String {
+    let spec = version.trim();
+    let version = spec.strip_prefix(prefix).unwrap_or(spec);
+    format!("{prefix}{version}")
+}
+
+/// Extract the `YYYY-MM-DD` publish date from an ISO 8601 `published_at` timestamp.
+pub(crate) fn parse_iso_date(time: &str, context: &str) -> Result<String> {
+    time.split('T')
+        .next()
+        .filter(|date| date.len() == 10)
+        .map(str::to_owned)
+        .with_context(|| format!("{context}'s published_at is {time}, not an ISO 8601 date"))
+}
+
+/// The publish date of a GitHub release JSON object, as `YYYY-MM-DD`.
+pub(crate) fn published_date(release: &Value, name: &str) -> Result<String> {
+    let time = release
+        .get("published_at")
+        .and_then(Value::as_str)
+        .with_context(|| format!("the {name} release has no published_at"))?;
+    parse_iso_date(time, &format!("the {name} release"))
+}
+
+/// Read the `releases` window map from `pins`, recording a failure if `latest`
+/// is missing from the window.
+pub(crate) fn release_window<'a>(
+    pins: &'a Value,
+    path: &str,
+    name: &str,
+    failures: &mut Vec<String>,
+) -> Result<&'a serde_json::Map<String, Value>> {
+    let releases = pins
+        .get("releases")
+        .and_then(Value::as_object)
+        .with_context(|| format!("{path} has no releases window"))?;
+    let latest = pins.get("latest").and_then(Value::as_str).unwrap_or("");
+    if !releases.contains_key(latest) {
+        failures.push(format!(
+            "{name}: latest names {latest}, which the releases window does not have"
+        ));
+    }
+    Ok(releases)
+}
+
+/// The pinned `url` string for `system` inside a release entry, or `""` when absent.
+pub(crate) fn pinned_url<'a>(release: &'a Value, system: &str) -> &'a str {
+    release
+        .get("platforms")
+        .and_then(|platforms| platforms.get(system))
+        .and_then(|source| source.get("url"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+}
+
+/// Fetch either an explicit `version` tag or `releases/latest` from `repo`.
+pub(crate) fn resolve_github_release<F: Fetch>(
+    http: &F,
+    repo: &str,
+    tag_prefix: &str,
+    version: Option<&str>,
+) -> Result<Value> {
+    match version {
+        Some(version) => release_by_tag(http, repo, &tag_for(tag_prefix, version)),
+        None => latest_release(http, repo),
+    }
+}
+
 /// The newest release of `repo`, as the GitHub API reports it. `update` uses
 /// this to pick a version; `update --check` never does, because that would fail
 /// on every upstream release after the pin was made.

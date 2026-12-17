@@ -27,9 +27,8 @@ in
 release:
 let
   inherit (stdenv.hostPlatform) system isLinux;
-  source =
-    release.platforms.${system}
-      or (throw "crucible: blaze ${release.version} has no build for ${system}; upstream ships ${lib.concatStringsSep ", " (builtins.attrNames release.platforms)} only.");
+  releases = import ../common/releases.nix { inherit lib; };
+  source = releases.platformSource "blaze" release system;
 in
 stdenv.mkDerivation {
   pname = "blaze";

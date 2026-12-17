@@ -7,25 +7,15 @@ let
   system = pkgs.stdenv.hostPlatform.system;
   pins = lib.importJSON ../../data/lean/lean.json;
   lean = toolchain { };
-  rejected = toolchain: !(builtins.tryEval toolchain.drvPath).success;
+  helpers = import ../lib.nix { inherit lib; };
+  inherit (helpers) rejected;
+  says = helpers.says [
+    ../../lib/lean/toolchain.nix
+    ../../lib/lean/lean.nix
+    ../../lib/common/releases.nix
+  ];
 
-  # tryEval reports failure but not the thrown text, so assert the wording in
-  # the source that throws it; the rejections below cover the error paths.
-  # Collapse whitespace so a phrase can span nixfmt's line wrapping.
-  says =
-    phrase:
-    let
-      source =
-        builtins.readFile ../../lib/lean/toolchain.nix
-        + builtins.readFile ../../lib/lean/lean.nix
-        + builtins.readFile ../../lib/common/releases.nix;
-      flat = lib.concatStringsSep " " (
-        builtins.filter builtins.isString (builtins.split "[[:space:]]+" source)
-      );
-    in
-    lib.strings.hasInfix phrase flat;
-
-  window = lib.sort (a: b: a.date < b.date) (lib.attrValues pins.releases);
+  window = helpers.window pins;
   available = lib.filter (release: release.platforms ? ${system}) window;
   newest = lib.last available;
   oldest = lib.head available;

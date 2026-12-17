@@ -9,30 +9,14 @@
   pkgs,
 }:
 let
-  laravelFor = pkgs.callPackage ./laravel.nix { };
-  assertNative = import ../common/cross.nix { inherit lib pkgs; };
   releases = import ../common/releases.nix { inherit lib; };
-  pinned = lib.importJSON ../../data/laravel/laravel.json;
-
-  next = ''
-    Pass one of those, or a line such as "0.5". The pin keeps a window of recent
-    releases; to stay on one that has left it, keep the crucible revision your
-    flake.lock already has (`nix flake update nixpkgs` moves nixpkgs without
-    moving crucible).
-  '';
 in
 {
-  toolchain =
-    {
-      version ? "latest",
-    }:
-    assert (assertNative "laravel" "");
-    laravelFor (
-      releases.resolve {
-        name = "laravel";
-        spec = version;
-        data = pinned;
-        inherit next;
-      }
-    );
+  toolchain = releases.windowToolchain {
+    inherit pkgs;
+    name = "laravel";
+    data = lib.importJSON ../../data/laravel/laravel.json;
+    pkgFor = pkgs.callPackage ./laravel.nix { };
+    exampleLine = "0.5";
+  };
 }

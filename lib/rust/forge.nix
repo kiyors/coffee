@@ -33,9 +33,8 @@ let
     hasSuffix
     ;
 
-  source =
-    release.platforms.${system}
-      or (throw "crucible: forge ${release.version} has no build for ${system}; upstream ships ${concatStringsSep ", " (builtins.attrNames release.platforms)} only.");
+  releases = import ../common/releases.nix { inherit lib; };
+  source = releases.platformSource "forge" release system;
 
   # forge names a nightly backend by its date, because every nightly shares
   # the same "x.y.z-nightly" version string.

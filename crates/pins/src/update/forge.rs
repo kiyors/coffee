@@ -39,6 +39,10 @@ pub(crate) const PLATFORMS: [(&str, &str); 3] = [
     ("aarch64-darwin", "aarch64-apple-darwin"),
 ];
 
+// The literal stays for the text-based sync check; `platforms` is the
+// canonical system list that the compiler checks it against.
+const _: () = assert!(crate::platforms::matches(PLATFORMS));
+
 /// The part of the release's `manifest.json` the pin reads. Upstream also
 /// records build metadata, signing details and per-asset digests, none of
 /// which belongs in the pin.
@@ -54,15 +58,9 @@ struct Manifest {
 /// the release joins the window, so an older pin keeps working after the
 /// scheduled update moves on.
 pub(crate) fn plan(http: &Http, version: Option<String>, root: &Path) -> Result<Plan> {
-    let release = match version {
-        Some(version) => {
-            let tag = format!("v{}", version.strip_prefix('v').unwrap_or(&version));
-            source::release_by_tag(http, REPO, &tag)?
-        }
-        None => source::latest_release(http, REPO)?,
-    };
+    let release = source::resolve_github_release(http, REPO, "v", version.as_deref())?;
     let version = source::tag(&release)?;
-    let date = published(&release)?;
+    let date = source::published_date(&release, "forge")?;
     let tag = format!("v{version}");
     println!("forge: {version} ({date})");
 
@@ -106,18 +104,8 @@ pub(crate) fn plan(http: &Http, version: Option<String>, root: &Path) -> Result<
 /// pin says; a newer release does not invalidate an older one.
 pub(crate) fn verify<F: Fetch>(http: &F, root: &Path) -> Result<()> {
     let pins = source::read_json(root, PATH)?;
-    let releases = pins
-        .get("releases")
-        .and_then(Value::as_object)
-        .with_context(|| format!("{PATH} has no releases window"))?;
     let mut failures = Vec::new();
-
-    let latest = pins.get("latest").and_then(Value::as_str).unwrap_or("");
-    if !releases.contains_key(latest) {
-        failures.push(format!(
-            "forge: latest names {latest}, which the releases window does not have"
-        ));
-    }
+    let releases = source::release_window(&pins, PATH, "forge", &mut failures)?;
 
     for (version, pins) in releases {
         if pins.get("version").and_then(Value::as_str) != Some(version.as_str()) {
@@ -194,12 +182,7 @@ pub(crate) fn verify<F: Fetch>(http: &F, root: &Path) -> Result<()> {
                 )),
                 Err(err) => failures.push(format!("forge {version} {system}: {err:#}")),
             }
-            let pinned_url = pins
-                .get("platforms")
-                .and_then(|platforms| platforms.get(system))
-                .and_then(|source| source.get("url"))
-                .and_then(Value::as_str)
-                .unwrap_or("");
+            let pinned_url = source::pinned_url(pins, system);
             let expected_url = source::release_url(REPO, &tag, &file);
             if pinned_url != expected_url {
                 failures.push(format!(
@@ -252,21 +235,6 @@ fn check_manifest(mut manifest: Manifest, version: &str) -> Result<Manifest> {
     manifest.rustc_toolchains.sort_unstable();
     manifest.rustc_toolchains.dedup();
     Ok(manifest)
-}
-
-/// The publish date the window is ordered by, as `YYYY-MM-DD`.
-fn published(release: &Value) -> Result<String> {
-    let time = release
-        .get("published_at")
-        .and_then(Value::as_str)
-        .context("the forge release has no published_at")?;
-    time.split('T')
-        .next()
-        .filter(|date| date.len() == 10)
-        .map(str::to_owned)
-        .with_context(|| {
-            format!("the forge release's published_at is {time}, not an ISO 8601 date")
-        })
 }
 
 /// `forge-v<version>-<triple>.tar.gz`, the `.tar.gz` asset name.

@@ -5,21 +5,12 @@ let
   inherit (pkgs) lib;
   pins = lib.importJSON ../../data/laravel/laravel.json;
   laravel = toolchain { };
-  rejected = toolchain: !(builtins.tryEval toolchain.drvPath).success;
-
-  # tryEval reports failure but not the thrown text, so assert the wording in
-  # the source that throws it; the rejection below covers the error path.
-  says =
-    phrase:
-    let
-      # The window's error text lives in the shared resolver.
-      source =
-        builtins.readFile ../../lib/laravel/toolchain.nix + builtins.readFile ../../lib/common/releases.nix;
-      flat = lib.concatStringsSep " " (
-        builtins.filter builtins.isString (builtins.split "[[:space:]]+" source)
-      );
-    in
-    lib.strings.hasInfix phrase flat;
+  helpers = import ../lib.nix { inherit lib; };
+  inherit (helpers) rejected;
+  says = helpers.says [
+    ../../lib/laravel/toolchain.nix
+    ../../lib/common/releases.nix
+  ];
 in
 {
   laravel =
@@ -41,7 +32,7 @@ in
   # else does.
   laravel-resolve =
     let
-      window = lib.sort (a: b: a.date < b.date) (lib.attrValues pins.releases);
+      window = helpers.window pins;
       oldest = (builtins.head window).version;
       line = lib.versions.majorMinor pins.latest;
     in

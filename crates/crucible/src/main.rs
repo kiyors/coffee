@@ -59,7 +59,7 @@ enum Command {
         root: PathBuf,
     },
     /// Check that the toolchains on PATH work: cargo is the fork, and Node.js,
-    /// Python, Go, Zig and Deno match the project
+    /// Python, Go, Zig, Deno and Elm match the project
     Doctor,
     /// Write a flake.nix in this directory from its project files; with a
     /// directory, create a new project there from a template instead

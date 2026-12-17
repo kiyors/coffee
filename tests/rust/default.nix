@@ -24,21 +24,9 @@ let
     ];
   };
 
-  # Whether a toolchain is rejected at evaluation time.
-  rejected = toolchain: !(builtins.tryEval toolchain.drvPath).success;
-
-  # tryEval reports failure but not the thrown text, so assert the wording in
-  # the source that throws it. Collapse whitespace so a phrase can span
-  # nixfmt's line wrapping.
-  forgeSays =
-    phrase:
-    let
-      source = builtins.readFile ../../lib/rust/forge.nix;
-      flat = lib.concatStringsSep " " (
-        builtins.filter builtins.isString (builtins.split "[[:space:]]+" source)
-      );
-    in
-    lib.strings.hasInfix phrase flat;
+  helpers = import ../lib.nix { inherit lib; };
+  inherit (helpers) rejected;
+  forgeSays = helpers.says [ ../../lib/rust/forge.nix ];
 
   # The path projects pinning a numbered channel take: the upstream
   # channel-rust-*.toml as `manifest`.
@@ -260,7 +248,7 @@ in
   # time, naming the releases it does back.
   rust-forge-resolve =
     let
-      window = lib.sort (a: b: a.date < b.date) (lib.attrValues forgePins.releases);
+      window = helpers.window forgePins;
       oldest = (builtins.head window).version;
     in
     assert rust.forgeSupports rust.stable;

@@ -15,6 +15,7 @@ pub(crate) mod cargo;
 pub(crate) mod deno;
 pub(crate) mod elm;
 pub(crate) mod forge;
+pub(crate) mod github_window;
 pub(crate) mod go;
 pub(crate) mod history;
 pub(crate) mod laravel;
@@ -79,38 +80,82 @@ pub enum Scope {
 /// value parser so its help and invalid-value errors stay the same now that
 /// `pins` no longer depends on clap. The last three are nixpkgs-only: they are
 /// listed so `parse_scope` can explain them, never to update pins.
-pub const SCOPES: [&str; 18] = [
+pub const SCOPES: &[&str] = &[
     "all", "cargo", "rust", "node", "deno", "elm", "python", "go", "zig", "tsrs", "laravel",
     "llvm", "lean", "blaze", "forge", "swift", "elixir", "hashi",
 ];
 
+/// Plan and provenance-check one scope. `Scope::All` runs `cargo`, `rust`,
+/// `forge`, `node`, `deno`, `python`, `go`, `zig`, `tsrs`, `elm`, `laravel`,
+/// `llvm`, and `lean` in order (`blaze` is opt-in only).
+macro_rules! for_each_real_scope {
+    ($macro:ident) => {
+        $macro! {
+            "cargo" => Cargo, in_all: true,
+                plan: |http, version, root, _all| cargo::plan(http, version, root),
+                verify: |http, root, failures| record("cargo", cargo::verify(http, root), failures);
+            "rust" => Rust, in_all: true,
+                plan: |http, _version, root, _all| rust::plan(http, root),
+                verify: |http, root, failures| record("rust manifests", rust::verify(http, root), failures);
+            "forge" => Forge, in_all: true,
+                plan: |http, version, root, all| forge::plan(http, if all { None } else { version }, root),
+                verify: |http, root, failures| record("forge", forge::verify(http, root), failures);
+            "node" => Node, in_all: true,
+                plan: |http, _version, root, _all| node_plan(http, root),
+                verify: |http, root, failures| verify_node(http, root, failures);
+            "deno" => Deno, in_all: true,
+                plan: |http, _version, root, _all| deno::plan(http, root),
+                verify: |http, root, failures| record("deno", deno::verify(http, root), failures);
+            "python" => Python, in_all: true,
+                plan: |http, _version, root, _all| python::plan(http, root),
+                verify: |http, root, failures| record("python and uv", python::verify(http, root), failures);
+            "go" => Go, in_all: true,
+                plan: |http, _version, root, _all| go::plan(http, root),
+                verify: |http, root, failures| record("go", go::verify(http, root), failures);
+            "zig" => Zig, in_all: true,
+                plan: |http, _version, root, _all| zig::plan(http, root),
+                verify: |http, root, failures| record("zig", zig::verify(http, root), failures);
+            "tsrs" => Tsrs, in_all: true,
+                plan: |http, version, root, all| tsrs::plan(http, if all { None } else { version }, root),
+                verify: |http, root, failures| record("tsrs", tsrs::verify(http, root), failures);
+            "elm" => Elm, in_all: true,
+                plan: |http, _version, root, _all| elm::plan(http, root),
+                verify: |http, root, failures| record("elm", elm::verify(http, root), failures);
+            "laravel" => Laravel, in_all: true,
+                plan: |http, version, root, all| laravel::plan(http, if all { None } else { version }, root),
+                verify: |http, root, failures| record("laravel", laravel::verify(http, root), failures);
+            "llvm" => Llvm, in_all: true,
+                plan: |http, version, root, all| llvm::plan(http, if all { None } else { version }, root),
+                verify: |http, root, failures| record("llvm", llvm::verify(http, root), failures);
+            "lean" => Lean, in_all: true,
+                plan: |http, version, root, all| lean::plan(http, if all { None } else { version }, root),
+                verify: |http, root, failures| record("lean", lean::verify(http, root), failures);
+            "blaze" => Blaze, in_all: false,
+                plan: |http, version, root, _all| blaze::plan(http, version, root),
+                verify: |http, root, failures| record("blaze", blaze::verify(http, root), failures);
+        }
+    };
+}
+
 /// Turn a `--what` value into a scope. Clap rejects values outside `SCOPES`
 /// before this runs; the error is here for other callers.
 pub fn parse_scope(value: &str) -> Result<Scope> {
-    match value {
-        "all" => Ok(Scope::All),
-        "cargo" => Ok(Scope::Cargo),
-        "rust" => Ok(Scope::Rust),
-        "node" => Ok(Scope::Node),
-        "deno" => Ok(Scope::Deno),
-        "elm" => Ok(Scope::Elm),
-        "python" => Ok(Scope::Python),
-        "go" => Ok(Scope::Go),
-        "zig" => Ok(Scope::Zig),
-        "tsrs" => Ok(Scope::Tsrs),
-        "laravel" => Ok(Scope::Laravel),
-        "llvm" => Ok(Scope::Llvm),
-        "lean" => Ok(Scope::Lean),
-        "blaze" => Ok(Scope::Blaze),
-        "forge" => Ok(Scope::Forge),
-        "swift" => Ok(Scope::Unsupported("swift")),
-        "elixir" => Ok(Scope::Unsupported("elixir")),
-        "hashi" => Ok(Scope::Unsupported("hashi")),
-        other => bail!(
-            "crucible: unknown update scope {other:?}; expected one of {}",
-            SCOPES.join(", ")
-        ),
+    macro_rules! match_scope {
+        ($($key:literal => $variant:ident, in_all: $in_all:expr, plan: $plan:expr, verify: $verify:expr;)*) => {
+            match value {
+                "all" => Ok(Scope::All),
+                $($key => Ok(Scope::$variant),)*
+                "swift" => Ok(Scope::Unsupported("swift")),
+                "elixir" => Ok(Scope::Unsupported("elixir")),
+                "hashi" => Ok(Scope::Unsupported("hashi")),
+                other => bail!(
+                    "crucible: unknown update scope {other:?}; expected one of {}",
+                    SCOPES.join(", ")
+                ),
+            }
+        };
     }
+    for_each_real_scope!(match_scope)
 }
 
 /// The files a run will write, already serialized, in write order.
@@ -123,46 +168,36 @@ pub fn run(scope: Scope, version: Option<String>, root: &Path) -> Result<()> {
     let _lock = Lock::acquire(root)?;
     let http = crate::http::Http::new();
 
-    // Plan everything first: the cargo pin, then stable, beta, nightly and
-    // forge, then Node, Vite+, the package managers and Deno, then Python and
-    // uv, then Go, Zig and tsrs, then Elm, the Laravel CLI, LLVM and Lean, so
-    // a fetch failure anywhere aborts before any pin changes.
-    let plan = match scope {
-        // These scopes exist only to produce a useful error; there is no pin
-        // pipeline to plan and no lock to take for a language in nixpkgs.
-        Scope::Unsupported(language) => return crate::pin::unsupported(language),
-        Scope::All => {
-            let mut plan = cargo::plan(&http, version, root)?;
-            plan.extend(rust::plan(&http, root)?);
-            // `--version` names the fork's cargo release, not forge's.
-            plan.extend(forge::plan(&http, None, root)?);
-            plan.extend(node_plan(&http, root)?);
-            plan.extend(deno::plan(&http, root)?);
-            plan.extend(python::plan(&http, root)?);
-            plan.extend(go::plan(&http, root)?);
-            plan.extend(zig::plan(&http, root)?);
-            plan.extend(tsrs::plan(&http, None, root)?);
-            plan.extend(elm::plan(&http, root)?);
-            plan.extend(laravel::plan(&http, None, root)?);
-            plan.extend(llvm::plan(&http, None, root)?);
-            plan.extend(lean::plan(&http, None, root)?);
-            plan
-        }
-        Scope::Cargo => cargo::plan(&http, version, root)?,
-        Scope::Rust => rust::plan(&http, root)?,
-        Scope::Node => node_plan(&http, root)?,
-        Scope::Deno => deno::plan(&http, root)?,
-        Scope::Elm => elm::plan(&http, root)?,
-        Scope::Python => python::plan(&http, root)?,
-        Scope::Go => go::plan(&http, root)?,
-        Scope::Zig => zig::plan(&http, root)?,
-        Scope::Tsrs => tsrs::plan(&http, version, root)?,
-        Scope::Laravel => laravel::plan(&http, version, root)?,
-        Scope::Llvm => llvm::plan(&http, version, root)?,
-        Scope::Lean => lean::plan(&http, version, root)?,
-        Scope::Blaze => blaze::plan(&http, version, root)?,
-        Scope::Forge => forge::plan(&http, version, root)?,
-    };
+    // Plan everything first so a fetch failure anywhere aborts before any pin changes.
+    macro_rules! plan_scope {
+        ($($key:literal => $variant:ident, in_all: $in_all:expr, plan: $plan:expr, verify: $verify:expr;)*) => {
+            match scope {
+                // These scopes exist only to produce a useful error; there is no pin
+                // pipeline to plan and no lock to take for a language in nixpkgs.
+                Scope::Unsupported(language) => return crate::pin::unsupported(language),
+                Scope::All => {
+                    let mut plan = Vec::new();
+                    let mut version = version;
+                    $(
+                        if $in_all {
+                            // `--version` on `all` applies only to the fork's cargo release.
+                            let step_version = if $key == "cargo" { version.take() } else { None };
+                            let step: fn(&crate::http::Http, Option<String>, &Path, bool) -> Result<Plan> = $plan;
+                            plan.extend(step(&http, step_version, root, true)?);
+                        }
+                    )*
+                    plan
+                }
+                $(
+                    Scope::$variant => {
+                        let step: fn(&crate::http::Http, Option<String>, &Path, bool) -> Result<Plan> = $plan;
+                        step(&http, version, root, false)?
+                    }
+                )*
+            }
+        };
+    }
+    let plan = for_each_real_scope!(plan_scope);
 
     write_plan(&plan)
 }
@@ -172,6 +207,16 @@ fn node_plan(http: &crate::http::Http, root: &Path) -> Result<Plan> {
     plan.extend(vite_plus::plan(http, root)?);
     plan.extend(package_managers::plan(http, root)?);
     Ok(plan)
+}
+
+fn verify_node<F: Fetch>(http: &F, root: &Path, failures: &mut Vec<String>) {
+    record("node", node::verify(http, root), failures);
+    record("vite-plus", vite_plus::verify(http, root), failures);
+    record(
+        "package managers",
+        package_managers::verify(http, root),
+        failures,
+    );
 }
 
 /// Re-fetch and re-verify the provenance of the pins already in `root`.
@@ -194,52 +239,28 @@ pub fn check(scope: Scope, root: &Path) -> Result<()> {
 
 fn check_with<F: Fetch>(scope: Scope, root: &Path, http: &F) -> Result<()> {
     let mut failures = Vec::new();
-    match scope {
-        Scope::Unsupported(language) => return crate::pin::unsupported(language),
-        Scope::All => {
-            record("cargo", cargo::verify(http, root), &mut failures);
-            record("rust manifests", rust::verify(http, root), &mut failures);
-            record("forge", forge::verify(http, root), &mut failures);
-            record("node", node::verify(http, root), &mut failures);
-            record("vite-plus", vite_plus::verify(http, root), &mut failures);
-            record(
-                "package managers",
-                package_managers::verify(http, root),
-                &mut failures,
-            );
-            record("deno", deno::verify(http, root), &mut failures);
-            record("python and uv", python::verify(http, root), &mut failures);
-            record("go", go::verify(http, root), &mut failures);
-            record("zig", zig::verify(http, root), &mut failures);
-            record("tsrs", tsrs::verify(http, root), &mut failures);
-            record("elm", elm::verify(http, root), &mut failures);
-            record("laravel", laravel::verify(http, root), &mut failures);
-            record("llvm", llvm::verify(http, root), &mut failures);
-            record("lean", lean::verify(http, root), &mut failures);
-        }
-        Scope::Cargo => record("cargo", cargo::verify(http, root), &mut failures),
-        Scope::Rust => record("rust manifests", rust::verify(http, root), &mut failures),
-        Scope::Node => {
-            record("node", node::verify(http, root), &mut failures);
-            record("vite-plus", vite_plus::verify(http, root), &mut failures);
-            record(
-                "package managers",
-                package_managers::verify(http, root),
-                &mut failures,
-            );
-        }
-        Scope::Deno => record("deno", deno::verify(http, root), &mut failures),
-        Scope::Elm => record("elm", elm::verify(http, root), &mut failures),
-        Scope::Python => record("python and uv", python::verify(http, root), &mut failures),
-        Scope::Go => record("go", go::verify(http, root), &mut failures),
-        Scope::Zig => record("zig", zig::verify(http, root), &mut failures),
-        Scope::Tsrs => record("tsrs", tsrs::verify(http, root), &mut failures),
-        Scope::Laravel => record("laravel", laravel::verify(http, root), &mut failures),
-        Scope::Llvm => record("llvm", llvm::verify(http, root), &mut failures),
-        Scope::Lean => record("lean", lean::verify(http, root), &mut failures),
-        Scope::Blaze => record("blaze", blaze::verify(http, root), &mut failures),
-        Scope::Forge => record("forge", forge::verify(http, root), &mut failures),
+    macro_rules! verify_scope {
+        ($($key:literal => $variant:ident, in_all: $in_all:expr, plan: $plan:expr, verify: $verify:expr;)*) => {
+            match scope {
+                Scope::Unsupported(language) => return crate::pin::unsupported(language),
+                Scope::All => {
+                    $(
+                        if $in_all {
+                            let step: fn(&F, &Path, &mut Vec<String>) = $verify;
+                            step(http, root, &mut failures);
+                        }
+                    )*
+                }
+                $(
+                    Scope::$variant => {
+                        let step: fn(&F, &Path, &mut Vec<String>) = $verify;
+                        step(http, root, &mut failures);
+                    }
+                )*
+            }
+        };
     }
+    for_each_real_scope!(verify_scope);
 
     if failures.is_empty() {
         Ok(())

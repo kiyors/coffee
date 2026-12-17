@@ -282,7 +282,7 @@ fn node_platforms_and_shasums_url_match_nix() {
     let rust_platforms = rust_pairs(
         &rust,
         "crates/pins/src/update/node.rs",
-        "PLATFORMS: [(&str, &str); 3] = [",
+        "PLATFORMS: [(&str, &str); ",
     );
     let systems_in_rust: Vec<String> = rust_platforms.iter().map(|p| p.0.clone()).collect();
     assert_systems(&systems_in_rust, &systems, "crates/pins/src/update/node.rs");
@@ -328,7 +328,7 @@ fn python_platforms_release_url_and_freethreaded_names_match_nix() {
     let rust_platforms = rust_pairs(
         &rust,
         "crates/pins/src/update/python.rs",
-        "PLATFORMS: [(&str, &str); 3] = [",
+        "PLATFORMS: [(&str, &str); ",
     );
     let systems_in_rust: Vec<String> = rust_platforms.iter().map(|p| p.0.clone()).collect();
     assert_systems(
@@ -416,7 +416,7 @@ fn go_platforms_and_download_url_match_nix() {
     let rust_platforms = rust_pairs(
         &rust,
         "crates/pins/src/update/go.rs",
-        "PLATFORMS: [(&str, &str); 3] = [",
+        "PLATFORMS: [(&str, &str); ",
     );
     let systems_in_rust: Vec<String> = rust_platforms.iter().map(|p| p.0.clone()).collect();
     assert_systems(&systems_in_rust, &systems, "crates/pins/src/update/go.rs");
@@ -634,43 +634,43 @@ fn all_platform_tables_match_systems_nix() {
     let tables = [
         (
             "crates/pins/src/update/cargo.rs",
-            "PLATFORMS: [(&str, &str); 3] = [",
+            "PLATFORMS: [(&str, &str); ",
         ),
         (
             "crates/pins/src/update/vite_plus.rs",
-            "PLATFORMS: [(&str, &str); 3] = [",
+            "PLATFORMS: [(&str, &str); ",
         ),
         (
             "crates/pins/src/update/deno.rs",
-            "DENO_ASSETS: [(&str, &str); 3] = [",
+            "DENO_ASSETS: [(&str, &str); ",
         ),
         (
             "crates/pins/src/update/zig.rs",
-            "PLATFORMS: [(&str, &str); 3] = [",
+            "PLATFORMS: [(&str, &str); ",
         ),
         (
             "crates/pins/src/update/tsrs.rs",
-            "PLATFORMS: [(&str, &str); 3] = [",
+            "PLATFORMS: [(&str, &str); ",
         ),
         (
             "crates/pins/src/update/elm.rs",
-            "PLATFORMS: [(&str, &str); 3] = [",
+            "PLATFORMS: [(&str, &str); ",
         ),
         (
             "crates/pins/src/update/laravel.rs",
-            "PLATFORMS: [(&str, &str); 3] = [",
+            "PLATFORMS: [(&str, &str); ",
         ),
         (
             "crates/pins/src/update/llvm.rs",
-            "PLATFORMS: [(&str, &str); 3] = [",
+            "PLATFORMS: [(&str, &str); ",
         ),
         (
             "crates/pins/src/update/lean.rs",
-            "PLATFORMS: [(&str, &str); 3] = [",
+            "PLATFORMS: [(&str, &str); ",
         ),
         (
             "crates/pins/src/update/forge.rs",
-            "PLATFORMS: [(&str, &str); 3] = [",
+            "PLATFORMS: [(&str, &str); ",
         ),
     ];
     for (file, marker) in tables {
@@ -750,7 +750,7 @@ fn elm_pin_shape_matches_the_data() {
     );
 
     let systems = strings(&text("lib/common/systems.nix"));
-    let pairs = rust_pairs(&source, file, "PLATFORMS: [(&str, &str); 3] = [");
+    let pairs = rust_pairs(&source, file, "PLATFORMS: [(&str, &str); ");
     assert_systems(
         &pairs.iter().map(|p| p.0.clone()).collect::<Vec<_>>(),
         &systems,
@@ -793,64 +793,90 @@ fn elm_pin_shape_matches_the_data() {
     }
 }
 
-#[test]
-fn llvm_pin_shape_matches_the_data() {
-    if !repo_available() {
-        eprintln!(
-            "crucible: skipping source sync check: repo-root sources are absent from this build"
-        );
-        return;
-    }
-    let file = "crates/pins/src/update/llvm.rs";
-    let source = text(file);
-    let repo = const_string(&source, file, "pub(crate) const REPO: &str = ");
-    let prefix = const_string(&source, file, "pub(crate) const TAG_PREFIX: &str = ");
-    assert_eq!(
-        repo, "llvm/llvm-project",
-        "crucible: LLVM's GitHub repository changed; edit {file} or data/llvm/llvm.json"
-    );
-    assert_eq!(
-        prefix, "llvmorg-",
-        "crucible: LLVM's release tag prefix changed; edit {file} or data/llvm/llvm.json"
-    );
-
-    let systems = strings(&text("lib/common/systems.nix"));
-    let pairs = rust_pairs(&source, file, "PLATFORMS: [(&str, &str); 3] = [");
-    assert_systems(
-        &pairs.iter().map(|pair| pair.0.clone()).collect::<Vec<_>>(),
-        &systems,
-        file,
-    );
-
-    let pins = data("data/llvm/llvm.json");
-    let latest = pins["latest"].as_str().unwrap_or_else(|| {
-        panic!("crucible: data/llvm/llvm.json has no latest; run `crucible update llvm`")
-    });
-    let window = pins["releases"].as_object().cloned().unwrap_or_default();
+/// Common `{ latest, releases.<version> = { version, date, platforms } }`
+/// assertions shared by every windowed pin check.
+fn window_entries<'a>(
+    pins: &'a Value,
+    data_file: &str,
+    name: &str,
+    update_cmd: &str,
+) -> &'a serde_json::Map<String, Value> {
+    let latest = pins["latest"]
+        .as_str()
+        .unwrap_or_else(|| panic!("crucible: {data_file} has no latest; run `{update_cmd}`"));
+    let window = pins["releases"]
+        .as_object()
+        .unwrap_or_else(|| panic!("crucible: {data_file} has no releases; run `{update_cmd}`"));
     assert!(
         window.contains_key(latest),
-        "crucible: data/llvm/llvm.json's latest {latest} is not in its releases window; \
-         run `crucible update llvm`"
+        "crucible: {data_file}'s latest {latest} is not in its releases window; run `{update_cmd}`"
     );
-    for (version, pin) in &window {
+    for (version, pin) in window {
         assert_eq!(
             pin["version"].as_str(),
             Some(version.as_str()),
-            "crucible: LLVM {version} names another version; run `crucible update llvm`"
+            "crucible: {name} {version} names another version; run `{update_cmd}`"
         );
         assert_eq!(
             pin["date"].as_str().map(str::len),
             Some(10),
-            "crucible: LLVM {version} needs a YYYY-MM-DD date; run `crucible update llvm`"
+            "crucible: {name} {version} needs a YYYY-MM-DD date; run `{update_cmd}`"
         );
+    }
+    window
+}
+
+struct GithubAssetWindow {
+    name: &'static str,
+    scope: &'static str,
+    updater_file: &'static str,
+    data_file: &'static str,
+    expected_repo: &'static str,
+    expected_tag_prefix: &'static str,
+    archive_prefix: &'static str,
+}
+
+fn assert_github_asset_window(spec: &GithubAssetWindow) {
+    let source = text(spec.updater_file);
+    let repo = const_string(&source, spec.updater_file, "pub(crate) const REPO: &str = ");
+    let prefix = const_string(
+        &source,
+        spec.updater_file,
+        "pub(crate) const TAG_PREFIX: &str = ",
+    );
+    assert_eq!(
+        repo, spec.expected_repo,
+        "crucible: {}'s GitHub repository changed; edit {} or {}",
+        spec.name, spec.updater_file, spec.data_file
+    );
+    assert_eq!(
+        prefix, spec.expected_tag_prefix,
+        "crucible: {}'s release tag prefix changed; edit {} or {}",
+        spec.name, spec.updater_file, spec.data_file
+    );
+
+    let systems = strings(&text("lib/common/systems.nix"));
+    let pairs = rust_pairs(&source, spec.updater_file, "PLATFORMS: [(&str, &str); ");
+    assert_systems(
+        &pairs.iter().map(|pair| pair.0.clone()).collect::<Vec<_>>(),
+        &systems,
+        spec.updater_file,
+    );
+
+    let pins = data(spec.data_file);
+    let update_cmd = format!("crucible update {}", spec.scope);
+    let window = window_entries(&pins, spec.data_file, spec.name, &update_cmd);
+    for (version, pin) in window {
         let platforms = pin["platforms"].as_object().unwrap_or_else(|| {
             panic!(
-                "crucible: data/llvm/llvm.json's {version} has no platforms; run `crucible update llvm`"
+                "crucible: {}'s {version} has no platforms; run `{update_cmd}`",
+                spec.data_file
             )
         });
         assert!(
             !platforms.is_empty(),
-            "crucible: data/llvm/llvm.json's {version} pins no platform; run `crucible update llvm`"
+            "crucible: {}'s {version} pins no platform; run `{update_cmd}`",
+            spec.data_file
         );
         for (system, platform) in platforms {
             let platform_token = pairs
@@ -859,27 +885,52 @@ fn llvm_pin_shape_matches_the_data() {
                 .map(|pair| pair.1.as_str())
                 .unwrap_or_else(|| {
                     panic!(
-                        "crucible: data/llvm/llvm.json's {version} uses system {system}, which \
-                         lib/common/systems.nix does not; run `crucible update llvm`"
+                        "crucible: {}'s {version} uses system {system}, which \
+                         lib/common/systems.nix does not; run `{update_cmd}`",
+                        spec.data_file
                     )
                 });
             let expected = format!(
-                "https://github.com/{repo}/releases/download/{prefix}{version}/LLVM-{version}-{platform_token}.tar.zst"
+                "https://github.com/{repo}/releases/download/{prefix}{version}/{}-{version}-{platform_token}.tar.zst",
+                spec.archive_prefix
             );
             assert_eq!(
                 platform["url"].as_str(),
                 Some(expected.as_str()),
-                "crucible: LLVM {version} on {system} does not use the archive name {file} builds; \
-                 edit {file} or run `crucible update llvm`"
+                "crucible: {} {version} on {system} does not use the archive name {} builds; \
+                 edit {} or run `{update_cmd}`",
+                spec.name,
+                spec.updater_file,
+                spec.updater_file
             );
             assert!(
                 platform["hash"]
                     .as_str()
                     .is_some_and(|hash| hash.starts_with("sha256-")),
-                "crucible: LLVM {version} on {system} must carry an SRI hash; run `crucible update llvm`"
+                "crucible: {} {version} on {system} must carry an SRI hash; run `{update_cmd}`",
+                spec.name
             );
         }
     }
+}
+
+#[test]
+fn llvm_pin_shape_matches_the_data() {
+    if !repo_available() {
+        eprintln!(
+            "crucible: skipping source sync check: repo-root sources are absent from this build"
+        );
+        return;
+    }
+    assert_github_asset_window(&GithubAssetWindow {
+        name: "LLVM",
+        scope: "llvm",
+        updater_file: "crates/pins/src/update/llvm.rs",
+        data_file: "data/llvm/llvm.json",
+        expected_repo: "llvm/llvm-project",
+        expected_tag_prefix: "llvmorg-",
+        archive_prefix: "LLVM",
+    });
 }
 
 #[test]
@@ -890,85 +941,15 @@ fn lean_pin_shape_matches_the_data() {
         );
         return;
     }
-    let file = "crates/pins/src/update/lean.rs";
-    let source = text(file);
-    let repo = const_string(&source, file, "pub(crate) const REPO: &str = ");
-    let prefix = const_string(&source, file, "pub(crate) const TAG_PREFIX: &str = ");
-    assert_eq!(
-        repo, "leanprover/lean4",
-        "crucible: Lean's GitHub repository changed; edit {file} or data/lean/lean.json"
-    );
-    assert_eq!(
-        prefix, "v",
-        "crucible: Lean's release tag prefix changed; edit {file} or data/lean/lean.json"
-    );
-
-    let systems = strings(&text("lib/common/systems.nix"));
-    let pairs = rust_pairs(&source, file, "PLATFORMS: [(&str, &str); 3] = [");
-    assert_systems(
-        &pairs.iter().map(|pair| pair.0.clone()).collect::<Vec<_>>(),
-        &systems,
-        file,
-    );
-
-    let pins = data("data/lean/lean.json");
-    let latest = pins["latest"].as_str().unwrap_or_else(|| {
-        panic!("crucible: data/lean/lean.json has no latest; run `crucible update lean`")
+    assert_github_asset_window(&GithubAssetWindow {
+        name: "Lean",
+        scope: "lean",
+        updater_file: "crates/pins/src/update/lean.rs",
+        data_file: "data/lean/lean.json",
+        expected_repo: "leanprover/lean4",
+        expected_tag_prefix: "v",
+        archive_prefix: "lean",
     });
-    let window = pins["releases"].as_object().cloned().unwrap_or_default();
-    assert!(
-        window.contains_key(latest),
-        "crucible: data/lean/lean.json's latest {latest} is not in its releases window; \
-         run `crucible update lean`"
-    );
-    for (version, pin) in &window {
-        assert_eq!(
-            pin["version"].as_str(),
-            Some(version.as_str()),
-            "crucible: Lean {version} names another version; run `crucible update lean`"
-        );
-        assert_eq!(
-            pin["date"].as_str().map(str::len),
-            Some(10),
-            "crucible: Lean {version} needs a YYYY-MM-DD date; run `crucible update lean`"
-        );
-        let platforms = pin["platforms"].as_object().unwrap_or_else(|| {
-            panic!(
-                "crucible: data/lean/lean.json's {version} has no platforms; run `crucible update lean`"
-            )
-        });
-        assert!(
-            !platforms.is_empty(),
-            "crucible: data/lean/lean.json's {version} pins no platform; run `crucible update lean`"
-        );
-        for (system, platform) in platforms {
-            let platform_token = pairs
-                .iter()
-                .find(|pair| pair.0 == *system)
-                .map(|pair| pair.1.as_str())
-                .unwrap_or_else(|| {
-                    panic!(
-                        "crucible: data/lean/lean.json's {version} uses system {system}, which \
-                         lib/common/systems.nix does not; run `crucible update lean`"
-                    )
-                });
-            let expected = format!(
-                "https://github.com/{repo}/releases/download/{prefix}{version}/lean-{version}-{platform_token}.tar.zst"
-            );
-            assert_eq!(
-                platform["url"].as_str(),
-                Some(expected.as_str()),
-                "crucible: Lean {version} on {system} does not use the archive name {file} builds; \
-                 edit {file} or run `crucible update lean`"
-            );
-            assert!(
-                platform["hash"]
-                    .as_str()
-                    .is_some_and(|hash| hash.starts_with("sha256-")),
-                "crucible: Lean {version} on {system} must carry an SRI hash; run `crucible update lean`"
-            );
-        }
-    }
 }
 
 #[test]
@@ -982,32 +963,18 @@ fn forge_pin_shape_matches_the_data() {
     let file = "crates/pins/src/update/forge.rs";
     let source = text(file);
     let pins = data("data/rust/forge.json");
-    let latest = pins["latest"].as_str().unwrap_or_else(|| {
-        panic!("crucible: data/rust/forge.json has no latest; run `crucible update forge`")
-    });
-    let window = pins["releases"].as_object().cloned().unwrap_or_default();
-    assert!(
-        window.contains_key(latest),
-        "crucible: data/rust/forge.json's latest {latest} is not in its releases window; \
-         run `crucible update forge`"
+    let window = window_entries(
+        &pins,
+        "data/rust/forge.json",
+        "forge",
+        "crucible update forge",
     );
     let repo = const_string(&source, file, "pub(crate) const REPO: &str = ");
 
     let systems = strings(&text("lib/common/systems.nix"));
-    let pairs = rust_pairs(&source, file, "PLATFORMS: [(&str, &str); 3] = [");
+    let pairs = rust_pairs(&source, file, "PLATFORMS: [(&str, &str); ");
 
     for (version, pin) in window {
-        assert_eq!(
-            pin["version"].as_str(),
-            Some(version.as_str()),
-            "crucible: forge {version} names another version; run `crucible update forge`"
-        );
-        assert_eq!(
-            pin["date"].as_str().map(str::len),
-            Some(10),
-            "crucible: forge {version} needs a YYYY-MM-DD date; run `crucible update forge`"
-        );
-
         // The root `backend/` is the archive's rustc_toolchain; every other
         // release lives under backend/<release>. Nix decides between the two
         // from the same fields, so both must be present and consistent.
@@ -1376,7 +1343,7 @@ fn blaze_platforms_match_blaze_systems_nix() {
     let rust: Vec<String> = rust_pairs(
         &text(file),
         file,
-        "pub(crate) const PLATFORMS: [(&str, &str); 2] = [",
+        "pub(crate) const PLATFORMS: [(&str, &str); ",
     )
     .iter()
     .map(|p| p.0.clone())

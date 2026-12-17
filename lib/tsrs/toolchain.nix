@@ -10,30 +10,14 @@
   pkgs,
 }:
 let
-  tsrsFor = pkgs.callPackage ./tsrs.nix { };
-  assertNative = import ../common/cross.nix { inherit lib pkgs; };
   releases = import ../common/releases.nix { inherit lib; };
-  pinned = lib.importJSON ../../data/tsrs/tsrs.json;
-
-  next = ''
-    Pass one of those, or a line such as "7.1". The pin keeps a window of recent
-    releases; to stay on one that has left it, keep the crucible revision your
-    flake.lock already has (`nix flake update nixpkgs` moves nixpkgs without
-    moving crucible).
-  '';
 in
 {
-  toolchain =
-    {
-      version ? "latest",
-    }:
-    assert (assertNative "tsrs" "");
-    tsrsFor (
-      releases.resolve {
-        name = "tsrs";
-        spec = version;
-        data = pinned;
-        inherit next;
-      }
-    );
+  toolchain = releases.windowToolchain {
+    inherit pkgs;
+    name = "tsrs";
+    data = lib.importJSON ../../data/tsrs/tsrs.json;
+    pkgFor = pkgs.callPackage ./tsrs.nix { };
+    exampleLine = "7.1";
+  };
 }
