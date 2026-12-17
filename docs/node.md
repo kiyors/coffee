@@ -66,7 +66,7 @@ Pinned in `data/node/package-managers.json` and wrapped to run on the toolchain'
 
 | Manager | Pin policy & verification                                                                                     | Notes                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `pnpm`  | Every line upstream still releases (10, 11 and 12) is pinned (`pnpm@12.29.0` today); GitHub asset attestation | Also installs `pn`, `pnx`, and `pnpx` aliases (needed on Node 25+)       |
+| `pnpm`  | Every line upstream still releases (10, 11 and 12) is pinned (`pnpm@12.30.0` today); GitHub asset attestation | Also installs `pn`, `pnx`, and `pnpx` aliases (needed on Node 25+)       |
 | `bun`   | Supported major (`bun@1`) from `oven-sh/bun`'s `SHASUMS256.txt`                                               | Needs no nixpkgs `bun`                                                   |
 | `yarn`  | Verified against npm registry integrity hashes; falls back to nixpkgs (`yarn`, `yarn-berry_4`) for ranges     | Exact versions neither has fail at eval time (pass a derivation instead) |
 | `npm`   | Ships inside Node.js                                                                                          | Needs no separate pin                                                    |
