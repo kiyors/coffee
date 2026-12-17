@@ -5,7 +5,7 @@
 # instead of /usr/include, /usr/lib or upstream's bundled libraries.
 {
   lib,
-  pkgs,
+  darwin,
   stdenv,
   fetchurl,
   zstd,
@@ -22,9 +22,9 @@
 release:
 let
   inherit (stdenv.hostPlatform) system isLinux isDarwin;
-  source =
-    release.platforms.${system}
-      or (throw "crucible: LLVM ${release.version} has no build for ${system}; upstream ships ${lib.concatStringsSep ", " (builtins.attrNames release.platforms)} only.");
+  releases = import ../common/releases.nix { inherit lib; };
+  unpack = import ../common/unpack.nix { };
+  source = releases.platformSource "LLVM" release system;
 
   raw = stdenv.mkDerivation {
     pname = "llvm-unwrapped";
@@ -52,20 +52,16 @@ let
     # multi-gigabyte tree under the build directory and lets tar drop the
     # LLVM-<version>-<platform>/ root instead of guessing it.
     dontUnpack = true;
-    installPhase = ''
-      runHook preInstall
-      mkdir -p $out
-      zstd -dc --long=31 --memory=1100MB "$src" | tar -xf - --strip-components=1 -C "$out"
-      ${lib.optionalString isDarwin ''
+    installPhase = unpack {
+      extraInstall = lib.optionalString isDarwin ''
         # The release archive bundles libc++, libc++abi and libunwind. On
         # macOS the system libc++ is the runtime (darwin.libcxx supplies the
         # tbd stubs), and leaving these libraries in lib/ would let Nix's
         # `-L<toolchain>/lib` shadow that stub and mix libc++ ABI tags with
         # Nix's hardening flags.
         rm -f $out/lib/libc++* $out/lib/libunwind*
-      ''}
-      runHook postInstall
-    '';
+      '';
+    };
 
     # Stripping invalidates the ad-hoc signatures on the macOS arm64 binaries
     # and gains little on an already release-built toolchain. The shipped
@@ -91,7 +87,7 @@ let
     isClang = true;
     libcxx = null;
     nixSupport = lib.optionalAttrs isDarwin {
-      cc-ldflags = "-L ${pkgs.darwin.libcxx}/lib";
+      cc-ldflags = "-L ${darwin.libcxx}/lib";
       libcxx-ldflags = "-stdlib=libc++";
     };
   };

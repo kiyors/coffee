@@ -1,4 +1,4 @@
-# Selecting one release from a pinned window.
+# Selecting one release from a pinned window, and wrapping windowed toolchains.
 #
 # A package that ships one archive per release has no version range to
 # satisfy: a project names the release it is on, and `crucible update` moves
@@ -61,15 +61,20 @@ let
       sort (releasedBefore data.latest) (attrValues data.releases)
     else
       malformed name;
-in
-{
-  releases = releasesOf;
+
+  # Look up the platform source for `system`, or throw an actionable error naming
+  # the systems upstream actually shipped for `release`.
+  platformSource =
+    name: release: system:
+    release.platforms.${system}
+      or (throw "crucible: ${name} ${release.version} has no build for ${system}; upstream ships ${concatStringsSep ", " (builtins.attrNames release.platforms)} only.");
 
   # The release `spec` names, or a `crucible:` error that lists the window and
   # ends with the caller's `next` advice. `where` narrows what "latest" and a
   # line may pick (forge uses it for the rustc releases a backend covers);
   # an exact release is still returned so the caller can explain why it does
-  # not fit instead of reporting it as missing.
+  # not fit instead of reporting it as missing. `noMatch` customizes the error
+  # when `where` filters out every release in the window.
   resolve =
     {
       name,
@@ -77,6 +82,7 @@ in
       data,
       next,
       where ? (_: true),
+      noMatch ? null,
     }:
     let
       all = releasesOf name data;
@@ -85,7 +91,18 @@ in
       exact = lib.findFirst (release: release.version == wanted) null all;
       line = filter (inLine wanted) candidates;
     in
-    if wanted == "latest" then
+    if candidates == [ ] then
+      throw (
+        if noMatch != null then
+          noMatch all
+        else
+          ''
+            crucible: no pinned ${name} release matches the environment.
+            The window is ${concatStringsSep ", " (map (release: release.version) all)}.
+            ${next}
+          ''
+      )
+    else if wanted == "latest" then
       elemAt candidates (length candidates - 1)
     else if exact != null then
       exact
@@ -98,4 +115,51 @@ in
         }).
         ${next}
       '';
+
+  # Shared `toolchain { version ? "latest" }` builder for windowed packages.
+  windowToolchain =
+    {
+      pkgs,
+      name,
+      data,
+      pkgFor,
+      exampleLine,
+      filterBySystem ? false,
+    }:
+    let
+      assertNative = import ./cross.nix { inherit lib pkgs; };
+      system = pkgs.stdenv.hostPlatform.system;
+      available = release: release.platforms ? ${system};
+      next = ''
+        Pass one of those, or a line such as "${exampleLine}". The pin keeps a window of
+        recent releases; to stay on one that has left it, keep the crucible revision
+        your flake.lock already has (`nix flake update nixpkgs` moves nixpkgs without
+        moving crucible).
+      '';
+      noMatch =
+        all:
+        let
+          knownSystems = lib.unique (lib.concatMap (release: builtins.attrNames release.platforms) all);
+        in
+        ''
+          crucible: no pinned ${name} release has a build for ${system}.
+          The window is ${concatStringsSep ", " (map (release: release.version) all)};
+          upstream ships ${concatStringsSep ", " knownSystems} only. Update crucible, or
+          build on one of those systems.
+        '';
+    in
+    {
+      version ? "latest",
+    }:
+    assert (assertNative name "");
+    pkgFor (resolve {
+      inherit name data next;
+      spec = version;
+      where = if filterBySystem then available else (_: true);
+      noMatch = if filterBySystem then noMatch else null;
+    });
+in
+{
+  releases = releasesOf;
+  inherit platformSource resolve windowToolchain;
 }

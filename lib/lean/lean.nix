@@ -15,9 +15,9 @@
 release:
 let
   inherit (stdenv.hostPlatform) system isLinux;
-  source =
-    release.platforms.${system}
-      or (throw "crucible: Lean ${release.version} has no build for ${system}; upstream ships ${lib.concatStringsSep ", " (builtins.attrNames release.platforms)} only.");
+  releases = import ../common/releases.nix { inherit lib; };
+  unpack = import ../common/unpack.nix { };
+  source = releases.platformSource "Lean" release system;
 
   # The Linux release is built for FHS hosts. patchelf points the executables
   # at Nix's loader while their $ORIGIN RUNPATHs keep finding the bundled
@@ -93,13 +93,9 @@ let
     # multi-gigabyte tree under the build directory and lets tar drop the
     # lean-<version>-<platform>/ root instead of guessing it.
     dontUnpack = true;
-    installPhase = ''
-      runHook preInstall
-      mkdir -p $out
-      zstd -dc --long=31 --memory=1100MB "$src" | tar -xf - --strip-components=1 -C "$out"
-      ${lib.optionalString isLinux linuxInstall}
-      runHook postInstall
-    '';
+    installPhase = unpack {
+      extraInstall = lib.optionalString isLinux linuxInstall;
+    };
 
     # Stripping invalidates the code signatures on the macOS arm64 binaries
     # and gains little on an already release-built toolchain. The shipped

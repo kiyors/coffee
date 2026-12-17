@@ -86,7 +86,13 @@ pub(crate) fn merge(
     ordered.sort_by(|a, b| order(a, b, &version));
 
     while ordered.len() > retain {
-        ordered.remove(0);
+        // Keep the release this run pinned when `--version` names one older
+        // than the current window, dropping the oldest other entry instead.
+        let drop_index = ordered
+            .iter()
+            .position(|(candidate, _)| candidate != &version)
+            .unwrap_or(0);
+        ordered.remove(drop_index);
     }
     let latest = ordered
         .last()
@@ -197,6 +203,19 @@ mod tests {
         let (latest, versions) = versions(&bytes);
         assert_eq!(latest, "0.2.0");
         assert_eq!(versions, ["0.1.0", "0.2.0"]);
+    }
+
+    #[test]
+    fn an_explicit_older_version_survives_pruning() {
+        let existing = window(vec![
+            release("0.2.0", "2026-02-01"),
+            release("0.3.0", "2026-03-01"),
+            release("0.4.0", "2026-04-01"),
+        ]);
+        let bytes = merge(existing, release("0.1.0", "2026-01-01"), 3).unwrap();
+        let (latest, versions) = versions(&bytes);
+        assert_eq!(latest, "0.4.0");
+        assert_eq!(versions, ["0.1.0", "0.3.0", "0.4.0"]);
     }
 
     #[test]
