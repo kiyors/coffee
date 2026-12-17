@@ -1,5 +1,5 @@
 {
-  description = "Language toolchains for Nix, straight from upstream releases: Rust with huacnlee/cargo, Node.js with Vite+, Deno, Elm, Python with uv, Go, Zig, tsrs and arm64-only blaze.";
+  description = "Language toolchains for Nix, straight from upstream releases: Rust with huacnlee/cargo, Node.js with Vite+, Deno, Elm, Python with uv, Go, Zig, tsrs, LLVM, Lean, the Laravel CLI and arm64-only blaze.";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -36,6 +36,8 @@
             zig
             tsrs
             laravel
+            llvm
+            lean
             cli
             cli-full
             ;
@@ -55,6 +57,8 @@
           tsrs = tsrs.toolchain { };
           laravel = laravel.toolchain { };
           elm = elm.toolchain { };
+          llvm = llvm.toolchain { };
+          lean = lean.toolchain { };
           crucible = cli;
           crucible-full = cli-full;
         }
@@ -114,6 +118,12 @@
         };
         laravel = {
           inherit (crucible.${system}.laravel) toolchain;
+        };
+        llvm = {
+          inherit (crucible.${system}.llvm) toolchain;
+        };
+        lean = {
+          inherit (crucible.${system}.lean) toolchain;
         };
         # blaze publishes arm64-only binaries; `toolchain` throws with a
         # clear message on other systems.

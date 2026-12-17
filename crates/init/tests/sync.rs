@@ -661,6 +661,14 @@ fn all_platform_tables_match_systems_nix() {
             "PLATFORMS: [(&str, &str); 3] = [",
         ),
         (
+            "crates/pins/src/update/llvm.rs",
+            "PLATFORMS: [(&str, &str); 3] = [",
+        ),
+        (
+            "crates/pins/src/update/lean.rs",
+            "PLATFORMS: [(&str, &str); 3] = [",
+        ),
+        (
             "crates/pins/src/update/forge.rs",
             "PLATFORMS: [(&str, &str); 3] = [",
         ),
@@ -780,6 +788,184 @@ fn elm_pin_shape_matches_the_data() {
                     .as_str()
                     .is_some_and(|h| h.starts_with("sha512-")),
                 "crucible: Elm pin {version} on {system} must carry an SRI hash; run `crucible update elm`"
+            );
+        }
+    }
+}
+
+#[test]
+fn llvm_pin_shape_matches_the_data() {
+    if !repo_available() {
+        eprintln!(
+            "crucible: skipping source sync check: repo-root sources are absent from this build"
+        );
+        return;
+    }
+    let file = "crates/pins/src/update/llvm.rs";
+    let source = text(file);
+    let repo = const_string(&source, file, "pub(crate) const REPO: &str = ");
+    let prefix = const_string(&source, file, "pub(crate) const TAG_PREFIX: &str = ");
+    assert_eq!(
+        repo, "llvm/llvm-project",
+        "crucible: LLVM's GitHub repository changed; edit {file} or data/llvm/llvm.json"
+    );
+    assert_eq!(
+        prefix, "llvmorg-",
+        "crucible: LLVM's release tag prefix changed; edit {file} or data/llvm/llvm.json"
+    );
+
+    let systems = strings(&text("lib/common/systems.nix"));
+    let pairs = rust_pairs(&source, file, "PLATFORMS: [(&str, &str); 3] = [");
+    assert_systems(
+        &pairs.iter().map(|pair| pair.0.clone()).collect::<Vec<_>>(),
+        &systems,
+        file,
+    );
+
+    let pins = data("data/llvm/llvm.json");
+    let latest = pins["latest"].as_str().unwrap_or_else(|| {
+        panic!("crucible: data/llvm/llvm.json has no latest; run `crucible update llvm`")
+    });
+    let window = pins["releases"].as_object().cloned().unwrap_or_default();
+    assert!(
+        window.contains_key(latest),
+        "crucible: data/llvm/llvm.json's latest {latest} is not in its releases window; \
+         run `crucible update llvm`"
+    );
+    for (version, pin) in &window {
+        assert_eq!(
+            pin["version"].as_str(),
+            Some(version.as_str()),
+            "crucible: LLVM {version} names another version; run `crucible update llvm`"
+        );
+        assert_eq!(
+            pin["date"].as_str().map(str::len),
+            Some(10),
+            "crucible: LLVM {version} needs a YYYY-MM-DD date; run `crucible update llvm`"
+        );
+        let platforms = pin["platforms"].as_object().unwrap_or_else(|| {
+            panic!(
+                "crucible: data/llvm/llvm.json's {version} has no platforms; run `crucible update llvm`"
+            )
+        });
+        assert!(
+            !platforms.is_empty(),
+            "crucible: data/llvm/llvm.json's {version} pins no platform; run `crucible update llvm`"
+        );
+        for (system, platform) in platforms {
+            let platform_token = pairs
+                .iter()
+                .find(|pair| pair.0 == *system)
+                .map(|pair| pair.1.as_str())
+                .unwrap_or_else(|| {
+                    panic!(
+                        "crucible: data/llvm/llvm.json's {version} uses system {system}, which \
+                         lib/common/systems.nix does not; run `crucible update llvm`"
+                    )
+                });
+            let expected = format!(
+                "https://github.com/{repo}/releases/download/{prefix}{version}/LLVM-{version}-{platform_token}.tar.zst"
+            );
+            assert_eq!(
+                platform["url"].as_str(),
+                Some(expected.as_str()),
+                "crucible: LLVM {version} on {system} does not use the archive name {file} builds; \
+                 edit {file} or run `crucible update llvm`"
+            );
+            assert!(
+                platform["hash"]
+                    .as_str()
+                    .is_some_and(|hash| hash.starts_with("sha256-")),
+                "crucible: LLVM {version} on {system} must carry an SRI hash; run `crucible update llvm`"
+            );
+        }
+    }
+}
+
+#[test]
+fn lean_pin_shape_matches_the_data() {
+    if !repo_available() {
+        eprintln!(
+            "crucible: skipping source sync check: repo-root sources are absent from this build"
+        );
+        return;
+    }
+    let file = "crates/pins/src/update/lean.rs";
+    let source = text(file);
+    let repo = const_string(&source, file, "pub(crate) const REPO: &str = ");
+    let prefix = const_string(&source, file, "pub(crate) const TAG_PREFIX: &str = ");
+    assert_eq!(
+        repo, "leanprover/lean4",
+        "crucible: Lean's GitHub repository changed; edit {file} or data/lean/lean.json"
+    );
+    assert_eq!(
+        prefix, "v",
+        "crucible: Lean's release tag prefix changed; edit {file} or data/lean/lean.json"
+    );
+
+    let systems = strings(&text("lib/common/systems.nix"));
+    let pairs = rust_pairs(&source, file, "PLATFORMS: [(&str, &str); 3] = [");
+    assert_systems(
+        &pairs.iter().map(|pair| pair.0.clone()).collect::<Vec<_>>(),
+        &systems,
+        file,
+    );
+
+    let pins = data("data/lean/lean.json");
+    let latest = pins["latest"].as_str().unwrap_or_else(|| {
+        panic!("crucible: data/lean/lean.json has no latest; run `crucible update lean`")
+    });
+    let window = pins["releases"].as_object().cloned().unwrap_or_default();
+    assert!(
+        window.contains_key(latest),
+        "crucible: data/lean/lean.json's latest {latest} is not in its releases window; \
+         run `crucible update lean`"
+    );
+    for (version, pin) in &window {
+        assert_eq!(
+            pin["version"].as_str(),
+            Some(version.as_str()),
+            "crucible: Lean {version} names another version; run `crucible update lean`"
+        );
+        assert_eq!(
+            pin["date"].as_str().map(str::len),
+            Some(10),
+            "crucible: Lean {version} needs a YYYY-MM-DD date; run `crucible update lean`"
+        );
+        let platforms = pin["platforms"].as_object().unwrap_or_else(|| {
+            panic!(
+                "crucible: data/lean/lean.json's {version} has no platforms; run `crucible update lean`"
+            )
+        });
+        assert!(
+            !platforms.is_empty(),
+            "crucible: data/lean/lean.json's {version} pins no platform; run `crucible update lean`"
+        );
+        for (system, platform) in platforms {
+            let platform_token = pairs
+                .iter()
+                .find(|pair| pair.0 == *system)
+                .map(|pair| pair.1.as_str())
+                .unwrap_or_else(|| {
+                    panic!(
+                        "crucible: data/lean/lean.json's {version} uses system {system}, which \
+                         lib/common/systems.nix does not; run `crucible update lean`"
+                    )
+                });
+            let expected = format!(
+                "https://github.com/{repo}/releases/download/{prefix}{version}/lean-{version}-{platform_token}.tar.zst"
+            );
+            assert_eq!(
+                platform["url"].as_str(),
+                Some(expected.as_str()),
+                "crucible: Lean {version} on {system} does not use the archive name {file} builds; \
+                 edit {file} or run `crucible update lean`"
+            );
+            assert!(
+                platform["hash"]
+                    .as_str()
+                    .is_some_and(|hash| hash.starts_with("sha256-")),
+                "crucible: Lean {version} on {system} must carry an SRI hash; run `crucible update lean`"
             );
         }
     }

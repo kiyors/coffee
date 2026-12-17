@@ -161,6 +161,14 @@
                         enable = true;
                         extraPackages = [ pkgs.elm2nix ];
                       };
+                      programs.crucible.llvm = {
+                        enable = true;
+                        extraPackages = [ pkgs.cmake ];
+                      };
+                      programs.crucible.lean = {
+                        enable = true;
+                        extraPackages = [ pkgs.jq ];
+                      };
                     }
                   ];
                 };
@@ -194,6 +202,14 @@
               assert (system == "x86_64-linux" || lib.elem pkgs.clang hm.config.home.packages);
               assert lib.any (package: package == inputs.crucible.packages.${system}.elm) hm.config.home.packages;
               assert lib.elem pkgs.elm2nix hm.config.home.packages;
+              assert lib.any (
+                package: package == inputs.crucible.packages.${system}.llvm
+              ) hm.config.home.packages;
+              assert lib.elem pkgs.cmake hm.config.home.packages;
+              assert lib.any (
+                package: package == inputs.crucible.packages.${system}.lean
+              ) hm.config.home.packages;
+              assert lib.elem pkgs.jq hm.config.home.packages;
               assert hm.config.home.file.".cargo/config.toml".source != null;
               assert lib.any (warning: builtins.match ".*VP_HOME.*" warning != null) hm.config.warnings;
               assert lib.any (warning: builtins.match ".*UV_PYTHON.*" warning != null) hm.config.warnings;

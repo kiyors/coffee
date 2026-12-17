@@ -11,6 +11,8 @@ rec {
   zig = import ./lib/zig { inherit pkgs; };
   tsrs = import ./lib/tsrs { inherit pkgs; };
   laravel = import ./lib/laravel { inherit pkgs; };
+  llvm = import ./lib/llvm { inherit pkgs; };
+  lean = import ./lib/lean { inherit pkgs; };
   blaze = import ./lib/blaze { inherit pkgs; };
 
   # `crucible init | add | doctor`, what users install and `nix run` starts.

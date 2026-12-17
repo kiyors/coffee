@@ -13,6 +13,8 @@ import ./rust { inherit pkgs crucible; }
 // import ./zig { inherit pkgs crucible; }
 // import ./tsrs { inherit pkgs crucible; }
 // import ./laravel { inherit pkgs crucible; }
+// import ./llvm { inherit pkgs crucible; }
+// import ./lean { inherit pkgs crucible; }
 // lib.optionalAttrs (lib.elem pkgs.stdenv.hostPlatform.system crucible.blaze.systems) (
   import ./blaze { inherit pkgs crucible; }
 )

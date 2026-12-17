@@ -25,6 +25,8 @@ let
   blazeCfg = config.programs.crucible.blaze;
   elmCfg = config.programs.crucible.elm;
   laravelCfg = config.programs.crucible.laravel;
+  llvmCfg = config.programs.crucible.llvm;
+  leanCfg = config.programs.crucible.lean;
   tomlFormat = pkgs.formats.toml { };
   cargoHome = "${config.home.homeDirectory}/${cfg.cargoHomeDir}";
   sessionVariables = config.home.sessionVariables;
@@ -372,6 +374,65 @@ in
     };
   };
 
+  options.programs.crucible.llvm = {
+    enable = mkEnableOption "an official LLVM toolchain (clang, lld, lldb and the LLVM tools)";
+
+    package = mkOption {
+      type = types.package;
+      default = self.packages.${pkgs.stdenv.hostPlatform.system}.llvm;
+      defaultText = literalExpression "crucible.packages.\${system}.llvm";
+      example = literalExpression ''
+        crucible.lib.''${system}.llvm.toolchain { version = "23.1"; }
+      '';
+      description = ''
+        The toolchain to install: one from crucible's `packages` or `lib.<system>.llvm`
+        (the newest pinned LLVM release with a build for this system by default), or
+        any package with a `bin/clang`. `latest` and a line skip releases upstream did
+        not build for the current system; an exact release that has no build fails at
+        evaluation time.
+      '';
+    };
+
+    extraPackages = mkOption {
+      type = types.listOf types.package;
+      default = [ ];
+      example = literalExpression "[ pkgs.cmake pkgs.ninja ]";
+      description = ''
+        Other tools installed next to the toolchain, such as CMake and Ninja for
+        C/C++ projects. A second clang here shadows the toolchain's.
+      '';
+    };
+  };
+
+  options.programs.crucible.lean = {
+    enable = mkEnableOption "a Lean 4 toolchain from lean-lang.org";
+
+    package = mkOption {
+      type = types.package;
+      default = self.packages.${pkgs.stdenv.hostPlatform.system}.lean;
+      defaultText = literalExpression "crucible.packages.\${system}.lean";
+      example = literalExpression ''
+        crucible.lib.''${system}.lean.toolchain { version = "4.37"; }
+      '';
+      description = ''
+        The toolchain to install: one from crucible's `packages` or `lib.<system>.lean`
+        (the newest pinned Lean release by default), or any package with a `bin/lean`.
+        It includes `lake` and `leanc`, the bundled clang/LLVM tools and the Lean
+        library tree. `latest` and a line skip releases upstream did not build for the
+        current system; an exact release that has no build fails at evaluation time.
+      '';
+    };
+
+    extraPackages = mkOption {
+      type = types.listOf types.package;
+      default = [ ];
+      description = ''
+        Other tools installed next to the toolchain, such as a Lean language server
+        built against this release. A second Lean here shadows the toolchain's.
+      '';
+    };
+  };
+
   config = mkMerge [
     (mkIf cfg.enable {
       warnings =
@@ -499,6 +560,14 @@ in
 
     (mkIf laravelCfg.enable {
       home.packages = [ laravelCfg.package ] ++ laravelCfg.extraPackages;
+    })
+
+    (mkIf llvmCfg.enable {
+      home.packages = [ llvmCfg.package ] ++ llvmCfg.extraPackages;
+    })
+
+    (mkIf leanCfg.enable {
+      home.packages = [ leanCfg.package ] ++ leanCfg.extraPackages;
     })
   ];
 }
