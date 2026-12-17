@@ -10,25 +10,12 @@
   };
 
   outputs =
-    { nixpkgs, crucible, ... }:
-    let
-      # npm publishes no darwin x64 @elm_binaries package, so follow the three
-      # systems crucible pins instead of nixpkgs' wider set.
-      systems = [
-        "x86_64-linux"
-        "aarch64-linux"
-        "aarch64-darwin"
-      ];
-      forAllSystems = nixpkgs.lib.genAttrs systems;
-      pkgsFor = system: nixpkgs.legacyPackages.${system};
-    in
+    { crucible, ... }:
     {
-      devShells = forAllSystems (system: {
-        default = (pkgsFor system).mkShellNoCC {
-          packages = [
-            (crucible.lib.${system}.elm.fromElmJson { file = ./elm.json; })
-            (pkgsFor system).elm2nix
-          ];
+      devShells = crucible.lib.forAllSystems (system: {
+        default = crucible.lib.${system}.toolchain {
+          elm.file = ./elm.json;
+          packages = pkgs: [ pkgs.elm2nix ];
         };
       });
     };

@@ -86,54 +86,60 @@
         };
       });
 
-      lib = forAllSystems (system: {
-        rust = {
-          inherit (crucible.${system}.rust)
-            toolchain
-            fromToolchainFile
-            defaultComponents
-            forge
-            forgeSupports
-            ;
+      lib =
+        (forAllSystems (system: {
+          inherit (crucible.${system}) toolchain;
+          rust = {
+            inherit (crucible.${system}.rust)
+              toolchain
+              fromToolchainFile
+              defaultComponents
+              forge
+              forgeSupports
+              ;
+          };
+          node = {
+            inherit (crucible.${system}.node) toolchain fromPackageJson;
+          };
+          # Deno 2 is the line with a pin today, so `toolchain { }` and
+          # `toolchain { version = "2"; }` give the same release.
+          deno = {
+            inherit (crucible.${system}.deno) toolchain;
+          };
+          python = {
+            inherit (crucible.${system}.python) toolchain fromPythonVersion fromPyprojectToml;
+          };
+          go = {
+            inherit (crucible.${system}.go) toolchain fromGoMod;
+          };
+          zig = {
+            inherit (crucible.${system}.zig) toolchain fromBuildZigZon;
+          };
+          tsrs = {
+            inherit (crucible.${system}.tsrs) toolchain;
+          };
+          laravel = {
+            inherit (crucible.${system}.laravel) toolchain;
+          };
+          llvm = {
+            inherit (crucible.${system}.llvm) toolchain;
+          };
+          lean = {
+            inherit (crucible.${system}.lean) toolchain;
+          };
+          # blaze publishes arm64-only binaries; `toolchain` throws with a
+          # clear message on other systems.
+          blaze = {
+            inherit (crucible.${system}.blaze) toolchain systems;
+          };
+          elm = {
+            inherit (crucible.${system}.elm) toolchain fromElmJson;
+          };
+        }))
+        // {
+          systems = import ./lib/common/systems.nix;
+          inherit forAllSystems;
         };
-        node = {
-          inherit (crucible.${system}.node) toolchain fromPackageJson;
-        };
-        # Deno 2 is the line with a pin today, so `toolchain { }` and
-        # `toolchain { version = "2"; }` give the same release.
-        deno = {
-          inherit (crucible.${system}.deno) toolchain;
-        };
-        python = {
-          inherit (crucible.${system}.python) toolchain fromPythonVersion fromPyprojectToml;
-        };
-        go = {
-          inherit (crucible.${system}.go) toolchain fromGoMod;
-        };
-        zig = {
-          inherit (crucible.${system}.zig) toolchain fromBuildZigZon;
-        };
-        tsrs = {
-          inherit (crucible.${system}.tsrs) toolchain;
-        };
-        laravel = {
-          inherit (crucible.${system}.laravel) toolchain;
-        };
-        llvm = {
-          inherit (crucible.${system}.llvm) toolchain;
-        };
-        lean = {
-          inherit (crucible.${system}.lean) toolchain;
-        };
-        # blaze publishes arm64-only binaries; `toolchain` throws with a
-        # clear message on other systems.
-        blaze = {
-          inherit (crucible.${system}.blaze) toolchain systems;
-        };
-        elm = {
-          inherit (crucible.${system}.elm) toolchain fromElmJson;
-        };
-      });
 
       checks = forAllSystems (
         system:

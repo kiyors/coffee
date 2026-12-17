@@ -10,37 +10,25 @@
   };
 
   outputs =
-    { nixpkgs, crucible, ... }:
-    let
-      systems = [
-        "x86_64-linux"
-        "aarch64-linux"
-        "aarch64-darwin"
-      ];
-      forAllSystems = nixpkgs.lib.genAttrs systems;
-    in
+    { crucible, ... }:
     {
-      devShells = forAllSystems (
-        system:
-        let
-          pkgs = nixpkgs.legacyPackages.${system};
-          # The sysroot includes rustc, cargo, rustfmt, clippy, rust-src and
-          # rust-analyzer. `blaze = true` adds the young, experimental blaze
-          # cargo-alternative on arm64 systems (skipped on x86_64-linux).
-          # `fromToolchainFile` reads a rust-toolchain.toml when the project
-          # pins a numbered channel instead.
-          rust = crucible.lib.${system}.rust.toolchain { blaze = true; };
-        in
-        {
-          default = pkgs.mkShell {
-            packages = [
-              rust
-              pkgs.openssl
-              pkgs.pkg-config
-            ]
-            ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isDarwin [ pkgs.libiconv ];
+      # Includes rustc, huacnlee/cargo, rustfmt, clippy, rust-src and
+      # rust-analyzer. `blaze = true` adds the experimental blaze on arm64
+      # systems (skipped on x86_64-linux).
+      devShells = crucible.lib.forAllSystems (system: {
+        default = crucible.lib.${system}.toolchain {
+          rust = {
+            blaze = true;
           };
-        }
-      );
+          packages =
+            pkgs:
+            with pkgs;
+            [
+              openssl
+              pkg-config
+            ]
+            ++ lib.optionals stdenv.hostPlatform.isDarwin [ libiconv ];
+        };
+      });
     };
 }

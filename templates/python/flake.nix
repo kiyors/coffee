@@ -10,24 +10,14 @@
   };
 
   outputs =
-    { nixpkgs, crucible, ... }:
-    let
-      systems = [
-        "x86_64-linux"
-        "aarch64-linux"
-        "aarch64-darwin"
-      ];
-      forAllSystems = nixpkgs.lib.genAttrs systems;
-
+    { crucible, ... }:
+    {
       # "3" is the newest supported CPython line. The toolchain includes pip
       # and uv; its setup hook points uv at this interpreter and stops it
       # downloading another one.
-      pythonFor = system: crucible.lib.${system}.python.toolchain { version = "3"; };
-    in
-    {
-      devShells = forAllSystems (system: {
-        default = nixpkgs.legacyPackages.${system}.mkShellNoCC {
-          packages = [ (pythonFor system) ];
+      devShells = crucible.lib.forAllSystems (system: {
+        default = crucible.lib.${system}.toolchain {
+          python.version = "3";
         };
       });
     };

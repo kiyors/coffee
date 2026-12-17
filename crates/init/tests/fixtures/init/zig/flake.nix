@@ -10,23 +10,12 @@
   };
 
   outputs =
-    { nixpkgs, crucible, ... }:
-    let
-      forAllSystems = nixpkgs.lib.genAttrs [
-        "x86_64-linux"
-        "aarch64-linux"
-        "aarch64-darwin"
-      ];
-
-      # .minimum_zig_version in build.zig.zon is the one place the Zig
-      # version lives, for zig itself as much as for Nix.
-      zigFor = system: crucible.lib.${system}.zig.fromBuildZigZon { file = ./build.zig.zon; };
-    in
+    { crucible, ... }:
     {
-      # The Zig toolchain is the official ziglang.org release, as it ships.
-      devShells = forAllSystems (system: {
-        default = nixpkgs.legacyPackages.${system}.mkShell {
-          packages = [ (zigFor system) ];
+      # Zig: build.zig.zon -> pinned ziglang.org release.
+      devShells = crucible.lib.forAllSystems (system: {
+        default = crucible.lib.${system}.toolchain {
+          dir = ./.;
         };
       });
     };

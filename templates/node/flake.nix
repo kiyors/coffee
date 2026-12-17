@@ -10,30 +10,17 @@
   };
 
   outputs =
-    { nixpkgs, crucible, ... }:
-    let
-      # crucible pins toolchains for these systems; x86_64-darwin is not one.
-      systems = [
-        "x86_64-linux"
-        "aarch64-linux"
-        "aarch64-darwin"
-      ];
-      forAllSystems = nixpkgs.lib.genAttrs systems;
-
+    { crucible, ... }:
+    {
       # pnpm comes from pnpm's GitHub releases, checked by crucible against
       # GitHub's artifact attestation, and runs on this toolchain's Node.js.
       # Vite+ is off; add `vitePlus = true` when the project uses it.
-      nodeFor =
-        system:
-        crucible.lib.${system}.node.toolchain {
-          vitePlus = false;
-          packageManager = "pnpm@12";
-        };
-    in
-    {
-      devShells = forAllSystems (system: {
-        default = nixpkgs.legacyPackages.${system}.mkShellNoCC {
-          packages = [ (nodeFor system) ];
+      devShells = crucible.lib.forAllSystems (system: {
+        default = crucible.lib.${system}.toolchain {
+          node = {
+            vitePlus = false;
+            packageManager = "pnpm@12";
+          };
         };
       });
     };

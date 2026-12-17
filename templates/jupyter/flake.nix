@@ -8,39 +8,23 @@
   };
 
   outputs =
-    { nixpkgs, crucible, ... }:
-    let
-      systems = [
-        "x86_64-linux"
-        "aarch64-linux"
-        "aarch64-darwin"
-      ];
-      forAllSystems = nixpkgs.lib.genAttrs systems;
-    in
+    { crucible, ... }:
     {
-      devShells = forAllSystems (
-        system:
-        let
-          pkgs = nixpkgs.legacyPackages.${system};
+      devShells = crucible.lib.forAllSystems (system: {
+        default = crucible.lib.${system}.toolchain {
           # Poetry's "^3.11" in pyproject.toml is resolved offline to a pinned
           # CPython; Poetry and ipykernel stay app-level nixpkgs packages.
-          python = crucible.lib.${system}.python.fromPyprojectToml {
-            file = ./pyproject.toml;
-          };
-        in
-        {
-          default = pkgs.mkShellNoCC {
-            venvDir = ".venv";
-            packages = [
-              python
-              pkgs.poetry
+          python.file = ./pyproject.toml;
+          shellAttrs.venvDir = ".venv";
+          packages =
+            pkgs: with pkgs; [
+              poetry
               # The python3.11 package set pulls a sphinx 9.1.0 that nixpkgs
               # marks broken for 3.11; the default python3Packages set works.
-              pkgs.python3Packages.ipykernel
-              pkgs.python3Packages.venvShellHook
+              python3Packages.ipykernel
+              python3Packages.venvShellHook
             ];
-          };
-        }
-      );
+        };
+      });
     };
 }

@@ -62,9 +62,10 @@ The design rests on two ideas:
 - `flake.nix`: the public surface. `packages`, `apps`, `lib`, `checks`, `overlays`,
   `homeManagerModules` and `templates`, for the systems in `lib/common/systems.nix`. It does no
   work of its own. Everything goes through `default.nix`.
-- `default.nix`: `{ pkgs } -> { rust, node, deno, elm, python, go, zig, tsrs, laravel, llvm, lean, blaze, cli, cli-full }`, everything crucible provides for one nixpkgs
+- `default.nix`: `{ pkgs } -> { rust, node, deno, elm, python, go, zig, tsrs, laravel, llvm, lean, blaze, toolchain, cli, cli-full }`, everything crucible provides for one nixpkgs
   instance. The flake, the overlay (`overlay.nix` → `pkgs.crucible`) and non-flake users all
-  call it, so there is exactly one place where the pieces are wired together.
+  call it, so there is exactly one place where the pieces are wired together. `lib/common/toolchain.nix`
+  implements `crucible.lib.${system}.toolchain` (the composable devShell builder with `dir` auto-detection).
 - `lib/common/systems.nix`: the supported systems (`x86_64-linux`, `aarch64-linux`,
   `aarch64-darwin`), meaning the ones that both nixpkgs and the fork's releases support. The
   CLI's `HOSTS` in `crates/upstream/src/manifest.rs` must list the same systems in the same
@@ -247,8 +248,7 @@ separate package ecosystem, the second builds from source.
     string form Zig writes since 0.13, or the tuple form before it) as a minimum: the pinned
     release of its line satisfies it when it is the same or newer. It never moves to another
     line, since Zig changes its language between 0.x lines.
-  - `assemble` joins the zig executable with a `symlinkJoin`; each toolchain carries
-    `.version` and `.zig`.
+  - `assemble` returns `zigFor release` directly, carrying `.version` and `.zig`.
 
 ### tsrs (`lib/tsrs/`)
 
@@ -257,7 +257,7 @@ separate package ecosystem, the second builds from source.
   (`@tsrs/linux-x64-gnu` and so on), not the `tsrs` package, whose bin is a Node.js launcher
   for the same executable. The package goes into `lib/tsrs` whole, because the executable reads
   the bundled `lib.*.d.ts` files from beside its real path; `bin/tsrs` links to it and
-  `bin/tsrs-lint` wraps `tsrs --lint`. On Linux `autoPatchelf` runs. tsrs is a TypeScript tool
+  `bin/tsrs-lint` wraps `tsrs --lint` with `makeBinaryWrapper`. On Linux `autoPatchelf` runs. tsrs is a TypeScript tool
   but needs no Node.js, so it is a tool of its own rather than part of the Node.js toolchain,
   with `lib.<system>.tsrs.toolchain`.
 - `toolchain.nix`: `toolchain { version }`: "latest" (the default), a line ("7.1") or any exact
@@ -399,18 +399,15 @@ compiles; the second follows the one layering the network code already has.
   package builds and tests with `--package`, so that build never compiles `pins` or `upstream`.
 - `crates/doctor`: `doctor` alone. It may not reach the network, and its dependencies
   (`serde_json`, `toml`) are all the user build adds to the binary.
-- `crates/init`: `init [--force]`, which writes a `flake.nix` with one dev shell from the
-  current directory's project files: `rust-toolchain(.toml)`, `package.json`,
-  `deno.json(c)`, `pyproject.toml` or `.python-version`, `go.mod` and `build.zig.zon`, each
-  through the matching `from<ProjectFile>` (Deno through `toolchain { }`, since `deno.json`
-  names no Deno version), with a `rust-manifest` input for channels the pins do not cover. It
-  reads only what it needs to pick a function and describe the result (the `go.mod` directive,
-  `.minimum_zig_version`, where Python's version comes from); the versions are resolved at
-  evaluation time against the pins, which init does not carry. Its text is a trimmed copy of `templates/*/flake.nix` (a test
-  checks the shared pieces still match), already nixfmt-formatted, and its `SYSTEMS` follow
-  `lib/common/systems.nix`. It needs no network, so it is in the user build. Its
-  `channel.rs` holds the rustup channel rules: `manifest_url` mirrors `manifestUrl` in
-  `toolchain.nix` and `pins`' `pin` uses it too, so there is one copy.
+- `crates/init`: `init [--force]`, which writes a `flake.nix` using `crucible.lib.forAllSystems`
+  and `crucible.lib.${system}.toolchain { dir = ./.; }` (plus `rust.manifest = rust-manifest` for
+  numbered Rust channels), letting `lib/common/toolchain.nix` resolve `rust-toolchain(.toml)`,
+  `package.json`, `deno.json(c)`, `pyproject.toml`, `.python-version`, `go.mod`, `build.zig.zon`,
+  and `elm.json` offline at evaluation time. Its text matches `crates/init/tests/fixtures/init/`
+  golden flakes, nixfmt-formatted, and its `SYSTEMS` match `lib/common/systems.nix`. It needs no
+  network, so it is in the user build. Its `channel.rs` holds the rustup channel rules:
+  `manifest_url` mirrors `manifestUrl` in `toolchain.nix` and `pins`' `pin` uses it too, so there
+  is one copy.
 - `crates/upstream`: downloading, verifying and parsing upstream release metadata. Its modules
   depend on nothing else in the workspace, and they hold the whole TLS, GPG and hashing stack.
 - `crates/pins`: `update` and `pin`, the two commands that turn that metadata into pins (in
@@ -517,44 +514,24 @@ against.
 
 ### Integration
 
-- `modules/home-manager.nix`: `programs.crucible.rust.*`. It installs a toolchain, sets
-  `CARGO_HOME`, writes `~/.cargo/config.toml` from `settings` and `gc` (the fork's
-  `[build.gc]`), and warns about settings that work against the fork. It deliberately sets no
-  `RUST_SRC_PATH`: rust-analyzer finds the sources through `rustc --print sysroot`, and a global
-  value would leak this release into every other project.
-- `modules/home-manager.nix`: `programs.crucible.node.*` installs a Node.js toolchain and,
-  with `npmPrefix`, gives `npm install --global` a writable prefix. It warns when `VP_HOME` is
-  set, since crucible's vp would then share another vp's config.
-- `modules/home-manager.nix`: `programs.crucible.python.*` installs a Python toolchain and puts
-  `~/.local/bin` (`uv tool install`'s commands) on PATH. It warns when `PYTHONHOME` is set, or a
-  `UV_PYTHON*`/`UV_MANAGED_PYTHON` session variable overrides what crucible's uv sets.
-- `modules/home-manager.nix`: `programs.crucible.go.*` installs a Go toolchain and sets
-  `GOPATH` (`~/go` by default) with its `bin` on PATH. It warns about `GOROOT` and a
-  `GOTOOLCHAIN` other than `local`.
-- `modules/home-manager.nix`: `programs.crucible.zig.*` installs a Zig toolchain; its
-  `extraPackages` slot fits nixpkgs' `zls`, the Zig Language Server, which does not track
-  crucible's pins.
-- `modules/home-manager.nix`: `programs.crucible.tsrs.*` installs tsrs and tsrs-lint, for
-  editors and checks outside projects that install their own.
-- `modules/home-manager.nix`: `programs.crucible.elm.*` installs the pinned Elm compiler and
-  its `extraPackages` (nixpkgs' `elm2nix` fits here); a project with its own `elm.json` gets
-  its compiler from a dev shell built with `fromElmJson`.
-- `modules/home-manager.nix`: `programs.crucible.llvm.*` installs an official LLVM toolchain
-  (clang/clang++, lld, LLVM tools) and `extraPackages` for tools such as CMake and Ninja.
-- `modules/home-manager.nix`: `programs.crucible.lean.*` installs a Lean 4 toolchain (lean,
-  lake, leanc and the bundled clang/LLVM tools) and `extraPackages` for tools such as a language
-  server.
-- `templates/default`: a Rust project whose toolchain comes from `rust-toolchain.toml`, with a
-  `buildRustPackage` package. It is the only template with a package output; all templates are
-  otherwise dev-shell-only.
+- `modules/home-manager.nix`: `programs.crucible.{cli,rust,node,python,go,zig,deno,elm,laravel,llvm,lean,tsrs,blaze}`.
+  Each language option exposes its `toolchain` arguments directly (`version`, `channel`, `targets`,
+  `exclude`, `blaze`, `packageManager`, `vitePlus`, `tsrs`, `uv`), while keeping `package` and
+  `extraPackages` overrides. `rust` sets `CARGO_HOME`, writes `$CARGO_HOME/config.toml` from
+  `settings` and `gc`, and warns about `CARGO_INCREMENTAL=0`, `CARGO_TARGET_DIR`, `RUSTC_WRAPPER`,
+  and global `RUST_SRC_PATH`. `node` configures `npmPrefix`, `pnpmHome`, and `pnpmSettings`
+  (`$XDG_CONFIG_HOME/pnpm/config.yaml`), creates writable bin directories on activation, and warns
+  on `VP_HOME`, `VP_ENV_FORBIDDEN != 1`, and `NODE_PATH`. `python` adds `~/.local/bin` (`uvBinPath`),
+  writes `uvSettings` (`$XDG_CONFIG_HOME/uv/uv.toml`), and warns on `PYTHONHOME`/`UV_*`. `go`
+  configures `GOPATH` (creating `$GOPATH/bin` on activation) and warns on `GOROOT`/`GOTOOLCHAIN`.
+- `templates/default`: a Rust project whose toolchain comes from `rust-toolchain.toml` via
+  `crucible.lib.${system}.toolchain`, with a `buildRustPackage` package. It is the only template
+  with a package output; all templates are otherwise dev-shell-only.
 - `templates/node`, `templates/python`, `templates/go`, `templates/zig`, `templates/deno`,
-  `templates/rust`, `templates/bun`, `templates/uv`, `templates/elm`: dev shells whose
-  toolchains come from the matching `crucible.lib` module. Node pins pnpm from GitHub, Python
-  pins uv with CPython, Bun is the Node toolchain's pinned package manager, and Elm reads
-  `elm-version` from its `elm.json`; the rest take the newest supported line. Together with
-  `default`, these are the ten "supported templates": the intersection of the flake's attrs,
-  the toolchains crucible pins in `data/`, and dev shells that call the matching `crucible.lib`
-  function.
+  `templates/rust`, `templates/bun`, `templates/uv`, `templates/elm`, `templates/jupyter`,
+  `templates/laravel-php`, `templates/laravel-go`, `templates/laravel-rust`: dev shells built with
+  `crucible.lib.forAllSystems` and `crucible.lib.${system}.toolchain` (including `python.venv` on
+  `uv` and standalone `bun` on `bun`).
 - The other templates take packages straight from nixpkgs by policy, not as a temporary stand-in:
   C/C++, the JVM family, PHP/Laravel, Nim, Odin, Nix tooling, shell, `empty`, HashiCorp, Jupyter,
   Swift and Elixir have no per-system release index, no project version file or no complete

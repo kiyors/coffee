@@ -9,8 +9,6 @@ let
   inherit (pkgs.stdenv.hostPlatform) system;
   systems = import ../lib/common/systems.nix;
   fixtures = ../crates/init/tests/fixtures/init;
-  # The systems as init writes them, one per line of the genAttrs list.
-  listed = lib.concatMapStrings (s: "        \"${s}\"\n") systems;
 
   # The numbered channel's real manifest is a download, so the check only
   # makes sure the flake hands its rust-manifest input to fromToolchainFile.
@@ -28,6 +26,13 @@ let
         crucible.rust.fromToolchainFile args;
   };
 
+  stubToolchain = import ../lib/common/toolchain.nix {
+    inherit pkgs;
+    crucible = crucible // {
+      inherit rust;
+    };
+  };
+
   # A flake's outputs, called with crucible's lib as the flake exposes it.
   outputsOf =
     dir:
@@ -37,16 +42,21 @@ let
           inherit lib;
           legacyPackages.${system} = pkgs;
         };
-        crucible.lib.${system} = {
-          inherit rust;
-          inherit (crucible)
-            node
-            deno
-            python
-            go
-            zig
-            elm
-            ;
+        crucible.lib = {
+          inherit systems;
+          forAllSystems = lib.genAttrs systems;
+          ${system} = {
+            toolchain = stubToolchain;
+            inherit rust;
+            inherit (crucible)
+              node
+              deno
+              python
+              go
+              zig
+              elm
+              ;
+          };
         };
         rust-manifest = rustManifest;
       }
@@ -68,14 +78,10 @@ let
       dir = fixtures + "/${name}";
       flake = import (dir + "/flake.nix");
       outputs = outputsOf dir;
-      text = builtins.readFile (dir + "/flake.nix");
     in
     assert lib.assertMsg (
       builtins.attrNames outputs.devShells == lib.sort lib.lessThan systems
     ) "crucible: init's ${name} flake must cover lib/common/systems.nix";
-    # The same order, too: SYSTEMS in crates/init/src/lib.rs follows systems.nix.
-    assert lib.assertMsg (lib.hasInfix listed text)
-      "crucible: init's ${name} flake lists the systems out of order";
     assert (flake.inputs ? rust-manifest) == (name == "rust-numbered");
     # Only the derivation path: evaluating the shell is the point, building
     # its toolchains is what the other checks do.
@@ -171,7 +177,10 @@ in
       # Templates call `crucible.lib.${system}.<lang>.<function>`; build that
       # public surface from default.nix for every system, as flake.nix does.
       crucibleStub = {
-        lib = lib.genAttrs systems (s: import ../. { pkgs = pkgsFor s; });
+        lib = (lib.genAttrs systems (s: import ../. { pkgs = pkgsFor s; })) // {
+          inherit systems;
+          forAllSystems = lib.genAttrs systems;
+        };
       };
       # Some templates apply their own overlay through `self`. A no-op overlay
       # lets those dev shells evaluate without recursing into their outputs.

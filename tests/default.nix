@@ -15,6 +15,7 @@ import ./rust { inherit pkgs crucible; }
 // import ./laravel { inherit pkgs crucible; }
 // import ./llvm { inherit pkgs crucible; }
 // import ./lean { inherit pkgs crucible; }
+// import ./toolchain.nix { inherit pkgs crucible; }
 // lib.optionalAttrs (lib.elem pkgs.stdenv.hostPlatform.system crucible.blaze.systems) (
   import ./blaze { inherit pkgs crucible; }
 )
@@ -57,13 +58,22 @@ import ./rust { inherit pkgs crucible; }
             crucible: the node template's dev shell must request a pinned pnpm package manager
           '';
         marker;
-      outputs = (import ../templates/node/flake.nix).outputs {
-        nixpkgs = {
-          inherit lib;
-          legacyPackages.${system} = pkgs;
+      stubCrucible = crucible // {
+        node = crucible.node // {
+          toolchain = nodeToolchain;
         };
+      };
+      outputs = (import ../templates/node/flake.nix).outputs {
         crucible = {
-          lib.${system}.node.toolchain = nodeToolchain;
+          lib = {
+            forAllSystems = lib.genAttrs [ system ];
+            ${system} = {
+              toolchain = import ../lib/common/toolchain.nix {
+                inherit pkgs;
+                crucible = stubCrucible;
+              };
+            };
+          };
         };
       };
       shell = outputs.devShells.${system}.default;

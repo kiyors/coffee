@@ -10,29 +10,12 @@
   };
 
   outputs =
-    { nixpkgs, crucible, ... }:
-    let
-      systems = [
-        "x86_64-linux"
-        "aarch64-linux"
-        "aarch64-darwin"
-      ];
-      forAllSystems = nixpkgs.lib.genAttrs systems;
-
-      # Bun is one of the package managers the Node toolchain can carry.
-      # `packageManager` is the bun derivation on its own, without Node.js;
-      # its hash comes from oven-sh/bun's SHASUMS256.txt.
-      bunFor =
-        system:
-        (crucible.lib.${system}.node.toolchain {
-          vitePlus = false;
-          packageManager = "bun@1";
-        }).packageManager;
-    in
+    { crucible, ... }:
     {
-      devShells = forAllSystems (system: {
-        default = nixpkgs.legacyPackages.${system}.mkShellNoCC {
-          packages = [ (bunFor system) ];
+      # Standalone bun from oven-sh/bun's SHASUMS256.txt, without Node.js.
+      devShells = crucible.lib.forAllSystems (system: {
+        default = crucible.lib.${system}.toolchain {
+          bun = "1";
         };
       });
     };

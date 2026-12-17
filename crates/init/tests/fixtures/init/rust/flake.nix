@@ -10,26 +10,12 @@
   };
 
   outputs =
-    { nixpkgs, crucible, ... }:
-    let
-      forAllSystems = nixpkgs.lib.genAttrs [
-        "x86_64-linux"
-        "aarch64-linux"
-        "aarch64-darwin"
-      ];
-
-      # rust-toolchain.toml is the one place the Rust version lives, for rustup
-      # and CI as much as for Nix. To pin a numbered channel ("1.99"), add its
-      # manifest as an input and pass it here; `crucible pin rust 1.99` prints both.
-      rustFor = system: crucible.lib.${system}.rust.fromToolchainFile { file = ./rust-toolchain.toml; };
-    in
+    { crucible, ... }:
     {
-      # The toolchain's cargo is huacnlee/cargo: every project and worktree
-      # shares one build directory under ~/.cargo/targets. Its setup hook sets
-      # RUST_SRC_PATH, and rust-analyzer is part of it.
-      devShells = forAllSystems (system: {
-        default = nixpkgs.legacyPackages.${system}.mkShell {
-          packages = [ (rustFor system) ];
+      # Rust: rust-toolchain(.toml) -> rustc, huacnlee/cargo, rust-analyzer, RUST_SRC_PATH.
+      devShells = crucible.lib.forAllSystems (system: {
+        default = crucible.lib.${system}.toolchain {
+          dir = ./.;
         };
       });
     };

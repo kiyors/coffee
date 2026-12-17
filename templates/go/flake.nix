@@ -10,22 +10,11 @@
   };
 
   outputs =
-    { nixpkgs, crucible, ... }:
-    let
-      systems = [
-        "x86_64-linux"
-        "aarch64-linux"
-        "aarch64-darwin"
-      ];
-      forAllSystems = nixpkgs.lib.genAttrs systems;
-
-      # The newest supported line by default; pass an exact release to pin one.
-      goFor = system: crucible.lib.${system}.go.toolchain { };
-    in
+    { crucible, ... }:
     {
-      devShells = forAllSystems (system: {
-        default = nixpkgs.legacyPackages.${system}.mkShellNoCC {
-          packages = [ (goFor system) ];
+      devShells = crucible.lib.forAllSystems (system: {
+        default = crucible.lib.${system}.toolchain {
+          go = true;
         };
       });
     };

@@ -57,7 +57,7 @@ nix run github:kiyors/crucible -- init          # write flake.nix from detected 
 nix run github:kiyors/crucible -- init --force  # overwrite an existing flake.nix
 ```
 
-`crucible init` scans the current directory (offline) and builds one multi-system dev shell from every language file it finds:
+`crucible init` scans the current directory (offline) and writes a `flake.nix` backed by `crucible.lib.${system}.toolchain { dir = ./.; }` (with `rust.manifest = rust-manifest` for unpinned Rust channels), which resolves every detected language file:
 
 | Project file                            | Toolchain generated                                                                 |
 | --------------------------------------- | ----------------------------------------------------------------------------------- |

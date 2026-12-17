@@ -10,23 +10,13 @@
   };
 
   outputs =
-    { nixpkgs, crucible, ... }:
-    let
-      systems = [
-        "x86_64-linux"
-        "aarch64-linux"
-        "aarch64-darwin"
-      ];
-      forAllSystems = nixpkgs.lib.genAttrs systems;
-
-      # The newest stable release by default; a build.zig.zon's minimum
-      # version can be read with crucible.lib.${system}.zig.fromBuildZigZon.
-      zigFor = system: crucible.lib.${system}.zig.toolchain { };
-    in
+    { crucible, ... }:
     {
-      devShells = forAllSystems (system: {
-        default = nixpkgs.legacyPackages.${system}.mkShellNoCC {
-          packages = [ (zigFor system) ];
+      # The newest stable release by default; pass `zig.file = ./build.zig.zon;`
+      # or `dir = ./.;` to resolve `.minimum_zig_version`.
+      devShells = crucible.lib.forAllSystems (system: {
+        default = crucible.lib.${system}.toolchain {
+          zig = true;
         };
       });
     };

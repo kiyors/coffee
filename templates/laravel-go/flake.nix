@@ -10,32 +10,14 @@
   };
 
   outputs =
-    { nixpkgs, crucible, ... }:
-    let
-      # crucible pins toolchains for these systems; x86_64-darwin is not one.
-      systems = [
-        "x86_64-linux"
-        "aarch64-linux"
-        "aarch64-darwin"
-      ];
-      forAllSystems = nixpkgs.lib.genAttrs systems;
-    in
+    { crucible, ... }:
     {
-      devShells = forAllSystems (
-        system:
-        let
-          pkgs = nixpkgs.legacyPackages.${system};
-        in
-        {
-          # `laravel new --go`, `laravel dev`, and `laravel <command>` need Go and Node.js.
-          default = pkgs.mkShell {
-            packages = [
-              (crucible.lib.${system}.laravel.toolchain { })
-              (crucible.lib.${system}.go.toolchain { })
-              (crucible.lib.${system}.node.toolchain { vitePlus = false; })
-            ];
-          };
-        }
-      );
+      devShells = crucible.lib.forAllSystems (system: {
+        default = crucible.lib.${system}.toolchain {
+          laravel = true;
+          go = true;
+          node.vitePlus = false;
+        };
+      });
     };
 }

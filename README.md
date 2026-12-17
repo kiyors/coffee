@@ -41,19 +41,22 @@ nix flake init -t github:kiyors/crucible#laravel-php   # or #laravel-go, #larave
 ### 2. Wire toolchains in a `devShell`
 
 ```nix
-devShells.default = pkgs.mkShell {
-  packages = [
-    (crucible.lib.${system}.rust.fromToolchainFile {
-      file = ./rust-toolchain.toml;
-      blaze = true;
-    })
-    (crucible.lib.${system}.node.fromPackageJson {
-      file = ./package.json;
-      tsrs = true;
-    })
-  ];
-};
+outputs =
+  { crucible, ... }:
+  {
+    devShells = crucible.lib.forAllSystems (system: {
+      default = crucible.lib.${system}.toolchain {
+        dir = ./.; # resolves rust-toolchain.toml, package.json, go.mod, pyproject.toml, ...
+        rust.blaze = true;
+        node.tsrs = true;
+      };
+    });
+  };
 ```
+
+Individual language builders (`crucible.lib.${system}.node.toolchain { ... }`,
+`crucible.lib.${system}.rust.fromToolchainFile { ... }`, etc.) also work on their
+own inside `pkgs.mkShell` or `packages`.
 
 ### 3. Install user-wide with Home Manager
 
@@ -63,8 +66,15 @@ devShells.default = pkgs.mkShell {
   imports = [ inputs.crucible.homeManagerModules.default ];
 
   programs.crucible = {
-    rust.enable = true;
-    node.enable = true;
+    cli.enable = true;
+    rust = {
+      enable = true;
+      targets = [ "wasm32-unknown-unknown" ];
+    };
+    node = {
+      enable = true;
+      packageManager = "pnpm@12";
+    };
     python.enable = true;
     laravel.enable = true;
   };
@@ -97,24 +107,26 @@ devShells.default = pkgs.mkShell {
 
 ### Library & modules
 
-| Output                                                                | Description                                                                    |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `lib.<system>.rust.{toolchain,fromToolchainFile}`                     | Rust toolchains                                                                |
-| `lib.<system>.node.{toolchain,fromPackageJson}`                       | Node.js toolchains (with optional `vitePlus`, `packageManager`, `tsrs`)        |
-| `lib.<system>.python.{toolchain,fromPythonVersion,fromPyprojectToml}` | Python toolchains (with optional `uv`)                                         |
-| `lib.<system>.go.{toolchain,fromGoMod}`                               | Go toolchains                                                                  |
-| `lib.<system>.zig.{toolchain,fromBuildZigZon}`                        | Zig toolchains                                                                 |
-| `lib.<system>.deno.toolchain`                                         | Deno toolchains                                                                |
-| `lib.<system>.elm.{toolchain,fromElmJson}`                            | Elm compilers                                                                  |
-| `lib.<system>.laravel.toolchain`                                      | Laravel CLI                                                                    |
-| `lib.<system>.llvm.toolchain`                                         | LLVM toolchains                                                                |
-| `lib.<system>.lean.toolchain`                                         | Lean 4 toolchains                                                              |
-| `lib.<system>.tsrs.toolchain`                                         | Standalone `tsrs`                                                              |
-| `lib.<system>.blaze.{toolchain,systems}`                              | Standalone `blaze` and supported systems                                       |
-| `lib.<system>.rust.{forge,forgeSupports}`                             | Forge wrapped around a Rust toolchain, and backend coverage                    |
-| `overlays.default`                                                    | `pkgs.crucible.*` overlay                                                      |
-| `homeManagerModules.default`                                          | `programs.crucible.{rust,node,python,go,zig,tsrs,laravel,blaze,elm,llvm,lean}` |
-| `templates.<name>`                                                    | Starter flakes ([docs/templates.md](docs/templates.md))                        |
+| Output                                                                | Description                                                                             |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `lib.systems`, `lib.forAllSystems`                                    | Supported systems and helper for `devShells` / `packages`                               |
+| `lib.<system>.toolchain`                                              | Composable devShell builder (auto-detects `dir`, supports per-language overrides)       |
+| `lib.<system>.rust.{toolchain,fromToolchainFile}`                     | Rust toolchains                                                                         |
+| `lib.<system>.node.{toolchain,fromPackageJson}`                       | Node.js toolchains (with optional `vitePlus`, `packageManager`, `tsrs`)                 |
+| `lib.<system>.python.{toolchain,fromPythonVersion,fromPyprojectToml}` | Python toolchains (with optional `uv`)                                                  |
+| `lib.<system>.go.{toolchain,fromGoMod}`                               | Go toolchains                                                                           |
+| `lib.<system>.zig.{toolchain,fromBuildZigZon}`                        | Zig toolchains                                                                          |
+| `lib.<system>.deno.toolchain`                                         | Deno toolchains                                                                         |
+| `lib.<system>.elm.{toolchain,fromElmJson}`                            | Elm compilers                                                                           |
+| `lib.<system>.laravel.toolchain`                                      | Laravel CLI                                                                             |
+| `lib.<system>.llvm.toolchain`                                         | LLVM toolchains                                                                         |
+| `lib.<system>.lean.toolchain`                                         | Lean 4 toolchains                                                                       |
+| `lib.<system>.tsrs.toolchain`                                         | Standalone `tsrs`                                                                       |
+| `lib.<system>.blaze.{toolchain,systems}`                              | Standalone `blaze` and supported systems                                                |
+| `lib.<system>.rust.{forge,forgeSupports}`                             | Forge wrapped around a Rust toolchain, and backend coverage                             |
+| `overlays.default`                                                    | `pkgs.crucible.*` overlay                                                               |
+| `homeManagerModules.default`                                          | `programs.crucible.{cli,rust,node,python,go,zig,deno,tsrs,laravel,blaze,elm,llvm,lean}` |
+| `templates.<name>`                                                    | Starter flakes ([docs/templates.md](docs/templates.md))                                 |
 
 ## Documentation
 

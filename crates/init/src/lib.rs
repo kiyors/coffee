@@ -373,209 +373,82 @@ pub fn render(project: &Project) -> String {
     }
     out.push_str("  };\n\n  outputs =\n");
     if manifest.is_some() {
-        out.push_str(
-            "    {\n      nixpkgs,\n      crucible,\n      rust-manifest,\n      ...\n    }:\n",
-        );
+        out.push_str("    { crucible, rust-manifest, ... }:\n");
     } else {
-        out.push_str("    { nixpkgs, crucible, ... }:\n");
+        out.push_str("    { crucible, ... }:\n");
     }
-    out.push_str("    let\n      forAllSystems = nixpkgs.lib.genAttrs [\n");
-    for system in SYSTEMS {
-        let _ = writeln!(out, "        \"{system}\"");
-    }
-    out.push_str("      ];\n");
+    out.push_str("    {\n");
     for shell in &shells {
-        out.push('\n');
-        out.push_str(&shell.binding);
-    }
-
-    out.push_str("    in\n    {\n");
-    for (i, shell) in shells.iter().enumerate() {
-        if i > 0 {
-            out.push_str("      #\n");
-        }
         out.push_str(shell.comment);
     }
     out.push_str(
-        "      devShells = forAllSystems (system: {\n        default = nixpkgs.legacyPackages.${system}.mkShell {\n",
+        "      devShells = crucible.lib.forAllSystems (system: {\n        default = crucible.lib.${system}.toolchain {\n          dir = ./.;\n",
     );
-    match shells.as_slice() {
-        [] => out.push_str("          packages = [ ];\n"),
-        [shell] => {
-            let _ = writeln!(out, "          packages = [ ({}For system) ];", shell.var);
-        }
-        shells => {
-            out.push_str("          packages = [\n");
-            for shell in shells {
-                let _ = writeln!(out, "            ({}For system)", shell.var);
-            }
-            out.push_str("          ];\n");
-        }
+    if manifest.is_some() {
+        out.push_str("          rust.manifest = rust-manifest;\n");
     }
     out.push_str("        };\n      });\n    };\n}\n");
     out
 }
 
-/// One language in the dev shell: its `<var>For` binding in the `let`, with
-/// the comment above it, and what the shell gets from it.
+/// One detected language in the dev shell and the comment describing its file
+/// resolution.
 struct Shell {
-    /// For the description.
     name: &'static str,
-    var: &'static str,
-    binding: String,
     comment: &'static str,
 }
 
-/// The project's languages in the README's order, each written the way
-/// templates/*/flake.nix writes it.
+/// The project's languages in the README's order, describing what
+/// `crucible.lib.${system}.toolchain { dir = ./.; }` picks up offline.
 fn shells(project: &Project) -> Vec<Shell> {
     let mut shells = Vec::new();
 
-    if let Some(rust) = &project.rust {
-        let file = rust.file;
-        let mut binding = format!(
-            "      # {file} is the one place the Rust version lives, for rustup\n      # and CI as much as for Nix."
-        );
-        if rust.manifest_url.is_some() {
-            let _ = write!(
-                binding,
-                r#"
-      rustFor =
-        system:
-        crucible.lib.${{system}}.rust.fromToolchainFile {{
-          file = ./{file};
-          manifest = rust-manifest;
-        }};
-"#
-            );
-        } else {
-            let _ = write!(
-                binding,
-                r#" To pin a numbered channel ("1.99"), add its
-      # manifest as an input and pass it here; `crucible pin rust 1.99` prints both.
-      rustFor = system: crucible.lib.${{system}}.rust.fromToolchainFile {{ file = ./{file}; }};
-"#
-            );
-        }
+    if project.rust.is_some() {
         shells.push(Shell {
             name: "Rust",
-            var: "rust",
-            binding,
-            comment: r#"      # The toolchain's cargo is huacnlee/cargo: every project and worktree
-      # shares one build directory under ~/.cargo/targets. Its setup hook sets
-      # RUST_SRC_PATH, and rust-analyzer is part of it.
-"#,
+            comment: "      # Rust: rust-toolchain(.toml) -> rustc, huacnlee/cargo, rust-analyzer, RUST_SRC_PATH.\n",
         });
     }
 
     if project.node.is_some() {
         shells.push(Shell {
             name: "Node.js",
-            var: "node",
-            binding:
-                r#"      # package.json, .node-version and packageManager stay the single source
-      # of truth for nvm/corepack, CI and Nix. Nothing here touches the network
-      # at evaluation time: the versions are resolved against crucible's pins.
-      nodeFor = system: crucible.lib.${system}.node.fromPackageJson { file = ./package.json; };
-"#
-                .to_string(),
-            comment: r#"      # The Node.js toolchain carries node, npm, vp and the package manager,
-      # all running on its own Node.js. Its setup hook keeps vp from
-      # downloading a Node.js of its own.
-"#,
+            comment: "      # Node.js: package.json / .node-version / .nvmrc -> node, npm, vp, packageManager.\n",
         });
     }
 
-    if let Some(deno) = &project.deno {
+    if project.deno.is_some() {
         shells.push(Shell {
             name: "Deno",
-            var: "deno",
-            binding: format!(
-                r#"      # {file} has no field for the Deno version, so this is the newest
-      # pinned release; `version = "2";` keeps the shell on one major line.
-      denoFor = system: crucible.lib.${{system}}.deno.toolchain {{ }};
-"#,
-                file = deno.file
-            ),
-            comment: r#"      # The Deno toolchain is the official deno executable, from the release
-      # zip Deno itself publishes.
-"#,
+            comment: "      # Deno: deno.json(c) -> newest pinned Deno release.\n",
         });
     }
 
-    if let Some(python) = &project.python {
-        let binding = if python.file == "pyproject.toml" {
-            r#"      # pyproject.toml's requires-python and .python-version stay the single
-      # source of truth for uv, CI and Nix, resolved against crucible's pins
-      # without the network.
-      pythonFor = system: crucible.lib.${system}.python.fromPyprojectToml { file = ./pyproject.toml; };
-"#
-        } else {
-            r#"      # .python-version is the one place the Python version lives, for uv
-      # and pyenv as much as for Nix.
-      pythonFor = system: crucible.lib.${system}.python.fromPythonVersion { file = ./.python-version; };
-"#
-        };
+    if project.python.is_some() {
         shells.push(Shell {
             name: "Python",
-            var: "python",
-            binding: binding.to_string(),
-            comment: r#"      # The Python toolchain carries python3, pip and uv. Its setup hook
-      # keeps uv on this Python and stops it downloading one of its own.
-"#,
+            comment: "      # Python: pyproject.toml / .python-version -> CPython and uv.\n",
         });
     }
 
     if project.go.is_some() {
         shells.push(Shell {
             name: "Go",
-            var: "go",
-            binding:
-                r#"      # go.mod's toolchain or go directive names the oldest Go that will do,
-      # as the go command reads it, and the pinned release of that line
-      # satisfies it as the pins move to newer patch releases.
-      goFor = system: crucible.lib.${system}.go.fromGoMod { file = ./go.mod; };
-"#
-                .to_string(),
-            comment: r#"      # The Go toolchain is the official go.dev release. Its setup hook sets
-      # GOTOOLCHAIN=local, so go never downloads a toolchain of its own.
-"#,
+            comment: "      # Go: go.mod -> go.dev release with GOTOOLCHAIN=local.\n",
         });
     }
 
-    if let Some(zig) = &project.zig {
-        let binding = if zig.minimum.is_some() {
-            r#"      # .minimum_zig_version in build.zig.zon is the one place the Zig
-      # version lives, for zig itself as much as for Nix.
-      zigFor = system: crucible.lib.${system}.zig.fromBuildZigZon { file = ./build.zig.zon; };
-"#
-        } else {
-            r#"      # build.zig.zon has no .minimum_zig_version, so this is the newest
-      # pinned release. Once it has one, fromBuildZigZon resolves it.
-      zigFor = system: crucible.lib.${system}.zig.toolchain { };
-"#
-        };
+    if project.zig.is_some() {
         shells.push(Shell {
             name: "Zig",
-            var: "zig",
-            binding: binding.to_string(),
-            comment:
-                "      # The Zig toolchain is the official ziglang.org release, as it ships.\n",
+            comment: "      # Zig: build.zig.zon -> pinned ziglang.org release.\n",
         });
     }
 
     if project.elm.is_some() {
         shells.push(Shell {
             name: "Elm",
-            var: "elm",
-            binding:
-                r#"      # elm.json's elm-version names the compiler the project uses, resolved
-      # against crucible's pins without the network.
-      elmFor = system: crucible.lib.${system}.elm.fromElmJson { file = ./elm.json; };
-"#
-                .to_string(),
-            comment:
-                "      # The Elm toolchain is the official compiler from npm's signed\n      # @elm_binaries packages.\n",
+            comment: "      # Elm: elm.json -> compiler from signed @elm_binaries npm packages.\n",
         });
     }
 
@@ -942,9 +815,9 @@ mod tests {
         assert_eq!(fs::read_to_string(dir.join("flake.nix")).unwrap(), "{ }\n");
 
         run(&dir, true).unwrap();
-        assert!(fs::read_to_string(dir.join("flake.nix"))
-            .unwrap()
-            .contains("fromToolchainFile { file = ./rust-toolchain.toml; }"));
+        let written = fs::read_to_string(dir.join("flake.nix")).unwrap();
+        assert!(written.contains("crucible.lib.${system}.toolchain"));
+        assert!(written.contains("dir = ./.;"));
 
         fs::remove_dir_all(&dir).unwrap();
     }

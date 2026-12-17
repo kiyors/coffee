@@ -10,22 +10,11 @@
   };
 
   outputs =
-    { nixpkgs, crucible, ... }:
-    let
-      systems = [
-        "x86_64-linux"
-        "aarch64-linux"
-        "aarch64-darwin"
-      ];
-      forAllSystems = nixpkgs.lib.genAttrs systems;
-
-      # Deno 2 is the pinned line; `toolchain { }` selects its newest release.
-      denoFor = system: crucible.lib.${system}.deno.toolchain { };
-    in
+    { crucible, ... }:
     {
-      devShells = forAllSystems (system: {
-        default = nixpkgs.legacyPackages.${system}.mkShellNoCC {
-          packages = [ (denoFor system) ];
+      devShells = crucible.lib.forAllSystems (system: {
+        default = crucible.lib.${system}.toolchain {
+          deno = true;
         };
       });
     };
