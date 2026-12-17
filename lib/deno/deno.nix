@@ -36,10 +36,22 @@ let
 
     installPhase = ''
       runHook preInstall
-      mkdir -p $out/bin $out/deno
-      unzip -qq $src -d $out/deno
-      install -m 0755 $out/deno/deno $out/bin/deno
+      unpack=$(mktemp -d)
+      unzip -qq $src -d "$unpack"
+      install -Dm755 "$unpack/deno" $out/bin/deno
       runHook postInstall
+    '';
+
+    # Stripping would invalidate the macOS binary's signature, which arm64
+    # refuses to run, and gains little on an already release-built deno.
+    dontStrip = true;
+
+    doInstallCheck = true;
+    installCheckPhase = ''
+      runHook preInstallCheck
+      export HOME=$TMPDIR DENO_DIR=$TMPDIR/deno
+      $out/bin/deno --version | grep -qF "deno ${release.version}"
+      runHook postInstallCheck
     '';
 
     passthru = {

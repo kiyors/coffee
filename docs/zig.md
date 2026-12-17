@@ -58,8 +58,7 @@ programs.crucible.zig = {
 ## How a toolchain is built
 
 1. `lib/zig/toolchain.nix` resolves the version against `data/zig/zig.json`.
-2. `lib/zig/zig.nix` unpacks the official tarball as shipped (with `lib/` beside `bin/zig` so std resolves automatically).
-3. `symlinkJoin` wraps the toolchain.
+2. `lib/zig/zig.nix` unpacks the official tarball directly into `$out/bin` (with `lib/` beside `bin/zig` so std resolves automatically).
 
 ## Why `master` is not pinned
 

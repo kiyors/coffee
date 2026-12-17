@@ -8,7 +8,7 @@
   fetchurl,
   zstd,
   patchelf,
-  runtimeShell,
+  makeBinaryWrapper,
 }:
 # { version, platforms.<system> = { url, hash }, ... }: an entry of
 # data/lean/lean.json.
@@ -54,21 +54,8 @@ let
     ${lib.concatMapStrings (name: ''
       ln -s ../${name} $out/lib/lean/${name}
     '') bundledLibs}
-    mv $out/bin/lake $out/bin/.lake.orig
-    cat > $out/bin/lake <<WRAPPER
-    #!${runtimeShell}
-    export LEAN_CC="\''${LEAN_CC:-${cc}}"
-    exec "$out/bin/.lake.orig" "\$@"
-    WRAPPER
-    chmod 0755 $out/bin/lake
-
-    mv $out/bin/leanc $out/bin/.leanc.orig
-    cat > $out/bin/leanc <<WRAPPER
-    #!${runtimeShell}
-    export LEAN_CC="\''${LEAN_CC:-${cc}}"
-    exec "$out/bin/.leanc.orig" "\$@"
-    WRAPPER
-    chmod 0755 $out/bin/leanc
+    wrapProgram $out/bin/lake --set-default LEAN_CC ${cc}
+    wrapProgram $out/bin/leanc --set-default LEAN_CC ${cc}
 
     rm -f $out/bin/llvm-ar
     ln -s ${ar} $out/bin/llvm-ar
@@ -83,7 +70,13 @@ let
 
     src = fetchurl { inherit (source) url hash; };
 
-    nativeBuildInputs = [ zstd ] ++ lib.optionals isLinux [ patchelf ];
+    nativeBuildInputs = [
+      zstd
+    ]
+    ++ lib.optionals isLinux [
+      patchelf
+      makeBinaryWrapper
+    ];
 
     dontConfigure = true;
     dontBuild = true;

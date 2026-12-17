@@ -163,7 +163,7 @@ in
         makeWrapper ${unwrapped}/bin/vp $out/bin/vp \
           --set-default VP_ENV_FORBIDDEN 1 \
           --run 'export VP_HOME="''${VP_HOME:-''${XDG_DATA_HOME:-$HOME/.local/share}/crucible/vite-plus}"' \
-          --run '[ -e "$VP_HOME/config.json" ] || { ${coreutils}/bin/mkdir -p "$VP_HOME" && ${coreutils}/bin/cat ${systemFirst} > "$VP_HOME/config.json"; } 2>/dev/null || true' \
+          --run '[ -e "$VP_HOME/config.json" ] || ${coreutils}/bin/install -Dm644 ${systemFirst} "$VP_HOME/config.json" 2>/dev/null || true' \
           --suffix PATH : ${lib.makeBinPath [ node ]}
         # vpr and vpx are vp under another name; the wrapper keeps argv[0].
         ln -s vp $out/bin/vpr

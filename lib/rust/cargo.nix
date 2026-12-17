@@ -3,7 +3,7 @@
   stdenv,
   autoPatchelfHook,
   fetchurl,
-  makeWrapper,
+  makeBinaryWrapper,
   zlib,
 }:
 let
@@ -30,7 +30,7 @@ stdenv.mkDerivation {
   dontUnpack = true;
 
   nativeBuildInputs = [
-    makeWrapper
+    makeBinaryWrapper
   ]
   ++ lib.optionals stdenv.hostPlatform.isLinux [
     autoPatchelfHook

@@ -9,6 +9,7 @@
   fetchurl,
   autoPatchelfHook,
   makeWrapper,
+  makeBinaryWrapper,
   nodejs, # the toolchain's Node.js, passed by toolchain.nix
   unzip,
   name, # pnpm | bun | yarn
@@ -45,9 +46,12 @@ stdenv.mkDerivation {
   # directly, instead of letting mkDerivation cd into a single top directory.
   sourceRoot = ".";
 
+  # yarn runs on node via a shell wrapper that `crucible doctor` parses to
+  # verify which Node.js it executes; pnpm and bun are native binaries, so
+  # makeBinaryWrapper avoids pulling bash into their runtime closures.
   nativeBuildInputs = [
-    makeWrapper
     unzip
+    (if name == "yarn" then makeWrapper else makeBinaryWrapper)
   ]
   # pnpm 10's asset is a statically linked (macOS: Mach-O) executable: the
   # Linux builds are `pkg` snapshots that patchelf corrupts, so they must
@@ -106,9 +110,9 @@ stdenv.mkDerivation {
       # bun is not an npm package: GitHub's release ships a zip per platform,
       # holding the executable as bun-<platform>/bun.
       ''
-        mkdir -p $out/bun
-        unzip -qq $src -d $out/bun
-        install -m 0755 $out/bun/bun-*/bun $out/bin/bun
+        bun_dir=$(mktemp -d)
+        unzip -qq $src -d "$bun_dir"
+        install -m 0755 "$bun_dir"/bun-*/bun $out/bin/bun
         wrapProgram $out/bin/bun --prefix PATH : ${lib.makeBinPath [ nodejs ]}
       ''
     else

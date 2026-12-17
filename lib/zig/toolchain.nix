@@ -70,30 +70,12 @@ let
     else if tupleVersion != null then
       lib.concatStringsSep "." tupleVersion
     else
-      throw ''
-        crucible: ${toString file} has no .minimum_zig_version, so there is no version to
-        resolve. Pass the version your project needs to `toolchain { version = ...; }` instead.
-      '';
+      null;
 
   assemble =
     { release }:
     assert (assertNative "Zig" "");
-    let
-      zig = zigFor release;
-    in
-    pkgs.symlinkJoin {
-      name = "zig-toolchain-${release.version}";
-      paths = [ zig ];
-      passthru = {
-        inherit (release) version;
-        zig = zigFor release;
-      };
-      meta = {
-        description = "Zig ${release.version}";
-        mainProgram = "zig";
-        inherit (zig.meta) platforms;
-      };
-    };
+    zigFor release;
 
   toolchain =
     {
@@ -107,13 +89,24 @@ let
   # a build.zig.zon keeps working as the update moves the pin to each new
   # patch. Another line does not: Zig changes its language between 0.x lines.
   fromBuildZigZon =
-    { file }:
+    {
+      file,
+      fallback ? false,
+    }:
     let
       minimum = minimumZigVersion file;
       line = lib.versions.majorMinor minimum;
       pinnedLine = pinned.releases.${line} or null;
     in
-    if pinnedLine == null then
+    if minimum == null then
+      if fallback then
+        toolchain { }
+      else
+        throw ''
+          crucible: ${toString file} has no .minimum_zig_version, so there is no version to
+          resolve. Pass the version your project needs to `toolchain { version = ...; }` instead.
+        ''
+    else if pinnedLine == null then
       throw (notPinned minimum)
     else if compareVersions pinnedLine.version minimum < 0 then
       throw ''

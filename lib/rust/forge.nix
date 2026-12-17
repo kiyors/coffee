@@ -14,7 +14,7 @@
   stdenv,
   fetchurl,
   autoPatchelfHook,
-  runtimeShell,
+  makeBinaryWrapper,
 }:
 # { version, rustc_toolchain, rustc_toolchains, platforms.<system> = { url, hash } }:
 # data/rust/forge.json.
@@ -74,7 +74,7 @@ else
 
     # On Linux the binary asks for the system's loader, libc and libgcc_s, and
     # the codegen backend plugin links the wrapped rustc's librustc_driver.
-    nativeBuildInputs = lib.optionals isLinux [ autoPatchelfHook ];
+    nativeBuildInputs = [ makeBinaryWrapper ] ++ lib.optionals isLinux [ autoPatchelfHook ];
     buildInputs = lib.optionals isLinux [
       stdenv.cc.cc.lib
       toolchain.base
@@ -105,16 +105,12 @@ else
         echo "toolchain: ${rustc}"
       } > $out/backend/${marker}
 
-      cat > $out/bin/forge <<EOF
-      #!${runtimeShell}
       # These are the cargo and rustc this package was built around, not
       # whatever the shell has on PATH.
-      export FORGE_CARGO='${toolchain.stock}/bin/cargo'
-      export FORGE_RUSTC='${toolchain.stock}/bin/rustc'
-      export FORGE_BACKEND='$out/backend/${plugin}'
-      exec $out/libexec/forge "\$@"
-      EOF
-      chmod 755 $out/bin/forge
+      makeWrapper $out/libexec/forge $out/bin/forge \
+        --set FORGE_CARGO "${toolchain.stock}/bin/cargo" \
+        --set FORGE_RUSTC "${toolchain.stock}/bin/rustc" \
+        --set FORGE_BACKEND "$out/backend/${plugin}"
       runHook postInstall
     '';
 
