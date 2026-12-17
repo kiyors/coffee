@@ -55,10 +55,13 @@ permissions:
 jobs:
   determine:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       heavy: ${{ steps.determine.outputs.heavy }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
       - id: determine
         run: |
           heavy=false
@@ -76,6 +79,7 @@ jobs:
 
   fmt-check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-nix
@@ -83,6 +87,10 @@ jobs:
         run: cd dev && nix fmt -- --fail-on-change
       - name: Run git-hooks checks
         run: cd dev && nix flake check -L
+      - name: Check workflows and scripts
+        run: nix develop ./dev -c sh -c 'actionlint && shellcheck scripts/linux-from-macos.sh'
+      - name: Run source sync checks
+        run: nix shell .#rust.stock -c cargo test -p init --test sync --locked
 
   build-and-test:
     needs: determine
@@ -94,27 +102,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-nix
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: ./.github/actions/run-checks
         with:
-          # setup-nix's Hestia cache is the persistent one; this warms the
-          # per-run evaluation cache between runs.
-          path: ${{ runner.os == 'macOS' && '/Users/runner/.cache/nix' || '/home/runner/.cache/nix' }}
-          key: nix-${{ matrix.os }}-${{ hashFiles('flake.lock') }}
-      - name: Build cargo
-        run: nix build -L .#cargo
-      - name: Check version
-        run: |
-          version=$(jq -r .version data/rust/cargo.json)
-          output=$(./result/bin/cargo -V)
-          echo "Detected version: $output"
-          if ! echo "$output" | grep -F "huacnlee/cargo $version"; then
-            echo "Error: expected huacnlee/cargo $version"
-            exit 1
-          fi
-      - name: Build toolchains and run checks
-        # Builds a crate with the stable, nightly, wasm32 and rust-toolchain.toml
-        # toolchains, and with the stock-cargo rustPlatform.
-        run: nix flake check -L
+          os: ${{ matrix.os }}

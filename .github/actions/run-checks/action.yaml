@@ -1,0 +1,34 @@
+name: Run Nix checks
+description: Set up Nix, warm evaluation cache, verify cargo, and run flake checks
+inputs:
+  os:
+    description: Runner OS name for cache keying
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup-nix
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        # setup-nix's Hestia cache is the persistent one; this warms the
+        # per-run evaluation cache between runs.
+        path: ${{ runner.os == 'macOS' && '/Users/runner/.cache/nix' || '/home/runner/.cache/nix' }}
+        key: nix-${{ inputs.os }}-${{ hashFiles('flake.lock') }}
+        restore-keys: |
+          nix-${{ inputs.os }}-
+    - name: Build cargo
+      shell: bash
+      run: nix build -L .#cargo
+    - name: Check version
+      shell: bash
+      run: |
+        version=$(jq -r .version data/rust/cargo.json)
+        output=$(./result/bin/cargo -V)
+        echo "Detected version: $output"
+        if ! echo "$output" | grep -F "huacnlee/cargo $version"; then
+          echo "Error: expected huacnlee/cargo $version"
+          exit 1
+        fi
+    - name: Build toolchains and run checks
+      shell: bash
+      run: nix flake check -L --keep-going

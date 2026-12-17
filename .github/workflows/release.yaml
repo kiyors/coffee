@@ -9,11 +9,7 @@ on:
       - "v*"
   workflow_dispatch:
 
-permissions:
-  contents: write
-  id-token: write
-  attestations: write
-  actions: read
+permissions: {}
 
 jobs:
   build:
@@ -21,7 +17,6 @@ jobs:
     # the job needs the token.
     permissions:
       contents: read
-      actions: write
     strategy:
       fail-fast: false
       matrix:

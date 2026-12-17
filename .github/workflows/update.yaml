@@ -153,35 +153,18 @@ jobs:
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-nix
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          # setup-nix's Hestia cache is the persistent one; this warms the
-          # per-run evaluation cache between runs.
-          path: ${{ runner.os == 'macOS' && '/Users/runner/.cache/nix' || '/home/runner/.cache/nix' }}
-          key: nix-${{ matrix.os }}-${{ hashFiles('flake.lock') }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: data
           path: ${{ runner.temp }}/data
       - name: Apply the data refresh
         run: git apply "$RUNNER_TEMP/data/data.patch"
-      - name: Build cargo
-        run: nix build -L .#cargo
-      - name: Check version
-        run: |
-          version=$(jq -r .version data/rust/cargo.json)
-          output=$(./result/bin/cargo -V)
-          echo "Detected version: $output"
-          if ! echo "$output" | grep -F "huacnlee/cargo $version"; then
-            echo "Error: expected huacnlee/cargo $version"
-            exit 1
-          fi
-      - name: Build toolchains and run checks
-        run: nix flake check -L
+      - uses: ./.github/actions/run-checks
+        with:
+          os: ${{ matrix.os }}
 
   provenance:
     # Re-verify the provenance of the freshly written pins with the CLI built
@@ -262,15 +245,12 @@ jobs:
               printf 'uv\t%s\n' "$(jq -r .version "$dir/python/uv.json")"
               jq -r '.releases|to_entries[]|"go \(.key)\t\(.value.version)"' "$dir/go/go.json"
               jq -r '.releases|to_entries[]|"zig \(.key)\t\(.value.version)"' "$dir/zig/zig.json"
-              printf 'tsrs\t%s\n' "$(jq -r .latest "$dir/tsrs/tsrs.json")"
-              printf 'laravel\t%s\n' "$(jq -r .latest "$dir/laravel/laravel.json")"
-              printf 'forge\t%s\n' "$(jq -r .latest "$dir/rust/forge.json")"
-              if [ -f "$dir/llvm/llvm.json" ]; then
-                printf 'llvm\t%s\n' "$(jq -r .latest "$dir/llvm/llvm.json")"
-              fi
-              if [ -f "$dir/lean/lean.json" ]; then
-                printf 'lean\t%s\n' "$(jq -r .latest "$dir/lean/lean.json")"
-              fi
+              while IFS= read -r file; do
+                if jq -e 'has("latest") and has("releases")' "$file" >/dev/null; then
+                  label=$(basename "$file" .json)
+                  printf '%s\t%s\n' "$label" "$(jq -r .latest "$file")"
+                fi
+              done < <(find "$dir" -mindepth 2 -maxdepth 2 -name '*.json' | sort)
               if [ -f "$dir/elm/elm.json" ]; then
                 jq -r 'to_entries[]|"elm\t\(.key)"' "$dir/elm/elm.json"
               fi
@@ -307,7 +287,8 @@ jobs:
             manifest data > "$RUNNER_TEMP/pins.after"
             awk -F '\t' '
               NR == FNR { old[$1] = $2; next }
-              ($1 in old) && old[$1] != $2 { printf "%s\t%s\t%s\n", $1, old[$1], $2 }
+              !($1 in old) { printf "%s\t(new)\t%s\n", $1, $2; next }
+              old[$1] != $2 { printf "%s\t%s\t%s\n", $1, old[$1], $2 }
             ' "$RUNNER_TEMP/pins.before" "$RUNNER_TEMP/pins.after" > "$RUNNER_TEMP/changed"
 
             {
