@@ -47,7 +47,7 @@ enum Command {
         what: String,
         /// Pin one release instead of upstream's latest: a huacnlee/cargo
         /// version (with `cargo` or the default `all` scope), or a tsrs,
-        /// Laravel CLI, blaze or forge release with that scope
+        /// Laravel CLI, LLVM, Lean, blaze or forge release with that scope
         #[arg(long)]
         version: Option<String>,
         /// Re-verify the provenance of the already pinned data without

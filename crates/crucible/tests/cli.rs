@@ -13,9 +13,9 @@ use clap::{CommandFactory, Parser, Subcommand};
 
 const SOURCE: &str = include_str!("../src/main.rs");
 const PINS_UPDATE: &str = include_str!("../../pins/src/update/mod.rs");
-const SCOPES: [&str; 15] = [
+const SCOPES: [&str; 18] = [
     "all", "cargo", "rust", "node", "deno", "elm", "python", "go", "zig", "tsrs", "laravel",
-    "blaze", "swift", "elixir", "hashi",
+    "llvm", "lean", "blaze", "forge", "swift", "elixir", "hashi",
 ];
 
 #[track_caller]
@@ -55,7 +55,7 @@ enum FullCommand {
         what: String,
         /// Pin one release instead of upstream's latest: a huacnlee/cargo
         /// version (with `cargo` or the default `all` scope), or a tsrs,
-        /// Laravel CLI, blaze or forge release with that scope
+        /// Laravel CLI, LLVM, Lean, blaze or forge release with that scope
         #[arg(long)]
         version: Option<String>,
         /// Re-verify the provenance of the already pinned data without
@@ -321,7 +321,7 @@ fn the_mirror_still_matches_the_real_cli() {
     has("value_parser = clap::builder::PossibleValuesParser::new(pins::update::SCOPES)");
     assert!(
         PINS_UPDATE.contains(
-            "SCOPES: [&str; 16] = [\n    \"all\", \"cargo\", \"rust\", \"node\", \"deno\", \"elm\", \"python\", \"go\", \"zig\", \"tsrs\", \"laravel\",\n    \"blaze\", \"forge\", \"swift\", \"elixir\", \"hashi\",\n];"
+            "SCOPES: [&str; 18] = [\n    \"all\", \"cargo\", \"rust\", \"node\", \"deno\", \"elm\", \"python\", \"go\", \"zig\", \"tsrs\", \"laravel\",\n    \"llvm\", \"lean\", \"blaze\", \"forge\", \"swift\", \"elixir\", \"hashi\",\n];"
         ),
         "crucible: the mirror's scope list drifted from pins::update::SCOPES"
     );

@@ -1,0 +1,83 @@
+{
+  "latest": "23.1.8",
+  "releases": {
+    "23.1.4": {
+      "version": "23.1.4",
+      "date": "2026-10-20",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.4/LLVM-23.1.4-Linux-X64.tar.zst",
+          "hash": "sha256-790dvQibmb/Pzee46xI2Fj8uiN9amBzKT3g+ycteA3g="
+        },
+        "aarch64-linux": {
+          "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.4/LLVM-23.1.4-Linux-ARM64.tar.zst",
+          "hash": "sha256-CXX3U+D5tfgxRqei9GeLwUPnE0lrVlIHFqTeBHpj+Z8="
+        },
+        "aarch64-darwin": {
+          "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.4/LLVM-23.1.4-macOS-ARM64.tar.zst",
+          "hash": "sha256-D4sNuSWrVKYwKNeI6FsUq6olSS6WCIGXKMF/Z4aUjaQ="
+        }
+      }
+    },
+    "23.1.5": {
+      "version": "23.1.5",
+      "date": "2026-11-03",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.5/LLVM-23.1.5-Linux-X64.tar.zst",
+          "hash": "sha256-wxBzhINfeIdo9hTbYQ6H+6cHfxJcqVDrAqeLqwowgGU="
+        },
+        "aarch64-linux": {
+          "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.5/LLVM-23.1.5-Linux-ARM64.tar.zst",
+          "hash": "sha256-gwzrcO32OEnOZul7+FMQo78r3QTIYKny+k7xVg4pDO8="
+        },
+        "aarch64-darwin": {
+          "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.5/LLVM-23.1.5-macOS-ARM64.tar.zst",
+          "hash": "sha256-UD3jDvkDEeCxQ2I4AbGa8iUK2sbWn67WWtAFEXAgLjs="
+        }
+      }
+    },
+    "23.1.6": {
+      "version": "23.1.6",
+      "date": "2026-11-17",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/LLVM-23.1.6-Linux-X64.tar.zst",
+          "hash": "sha256-WeFCNPFFkn+YK1Bifouvry/KUBUbfZc9agtAeW3c/po="
+        },
+        "aarch64-linux": {
+          "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/LLVM-23.1.6-Linux-ARM64.tar.zst",
+          "hash": "sha256-vpznhAqPUnPLIjBcxiJ/c38Fc12E34idrQ4SNmCQJpg="
+        }
+      }
+    },
+    "23.1.7": {
+      "version": "23.1.7",
+      "date": "2026-12-02",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/LLVM-23.1.7-Linux-X64.tar.zst",
+          "hash": "sha256-v+4q5sUEollZIU9K97+qfim0qu9U+Y9Z2qM4VEnFuvA="
+        },
+        "aarch64-linux": {
+          "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/LLVM-23.1.7-Linux-ARM64.tar.zst",
+          "hash": "sha256-yFfRT8hVKaJ183KZWSiGtuFQVCAMM2lFJ6B/NPwhYmA="
+        }
+      }
+    },
+    "23.1.8": {
+      "version": "23.1.8",
+      "date": "2026-12-15",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/LLVM-23.1.8-Linux-X64.tar.zst",
+          "hash": "sha256-0U07GkqneBPUieeeonyd2PnVYPa+QW7OMH3/r446TAs="
+        },
+        "aarch64-linux": {
+          "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/LLVM-23.1.8-Linux-ARM64.tar.zst",
+          "hash": "sha256-eIulZQZUTZi7WinlmsHIAFXYefrrWxxsdMGZo5rWjzg="
+        }
+      }
+    }
+  }
+}

@@ -1,5 +1,5 @@
 //! The pinned window shared by the packages that keep more than their newest
-//! release: tsrs, the Laravel CLI, blaze and forge.
+//! release: tsrs, the Laravel CLI, LLVM, Lean, blaze and forge.
 //!
 //! `crucible update` learns about one release per run, so pinning only that
 //! one meant every scheduled run evicted the release a project was still
@@ -32,8 +32,12 @@ pub(crate) const RETAIN: usize = 5;
 
 /// The window already pinned at `path`, oldest first. A file without
 /// `releases` predates the window and starts empty; the run that reads it
-/// pins the newest release into it.
+/// pins the newest release into it. A missing file also starts empty, so the
+/// first run of a new scope creates it instead of failing.
 pub(crate) fn existing(root: &Path, path: &str) -> Result<IndexMap<String, Value>> {
+    if !root.join(path).exists() {
+        return Ok(IndexMap::new());
+    }
     let pins = source::read_json(root, path)?;
     let mut releases: Vec<(String, Value)> = pins
         .get("releases")

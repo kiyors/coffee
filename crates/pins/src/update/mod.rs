@@ -18,6 +18,8 @@ pub(crate) mod forge;
 pub(crate) mod go;
 pub(crate) mod history;
 pub(crate) mod laravel;
+pub(crate) mod lean;
+pub(crate) mod llvm;
 pub(crate) mod node;
 pub(crate) mod package_managers;
 pub(crate) mod python;
@@ -60,6 +62,10 @@ pub enum Scope {
     Tsrs,
     /// Laravel CLI, for PHP, Rust, and Go Laravel applications
     Laravel,
+    /// LLVM releases: clang, lld, lldb and the rest of the official toolchain
+    Llvm,
+    /// Lean 4 releases: the theorem prover, Lake and its tools
+    Lean,
     /// blaze, a young cargo replacement; not part of `all`, pinned on request
     Blaze,
     /// Forge, the Rust codegen backend and shared build cache
@@ -73,9 +79,9 @@ pub enum Scope {
 /// value parser so its help and invalid-value errors stay the same now that
 /// `pins` no longer depends on clap. The last three are nixpkgs-only: they are
 /// listed so `parse_scope` can explain them, never to update pins.
-pub const SCOPES: [&str; 16] = [
+pub const SCOPES: [&str; 18] = [
     "all", "cargo", "rust", "node", "deno", "elm", "python", "go", "zig", "tsrs", "laravel",
-    "blaze", "forge", "swift", "elixir", "hashi",
+    "llvm", "lean", "blaze", "forge", "swift", "elixir", "hashi",
 ];
 
 /// Turn a `--what` value into a scope. Clap rejects values outside `SCOPES`
@@ -93,6 +99,8 @@ pub fn parse_scope(value: &str) -> Result<Scope> {
         "zig" => Ok(Scope::Zig),
         "tsrs" => Ok(Scope::Tsrs),
         "laravel" => Ok(Scope::Laravel),
+        "llvm" => Ok(Scope::Llvm),
+        "lean" => Ok(Scope::Lean),
         "blaze" => Ok(Scope::Blaze),
         "forge" => Ok(Scope::Forge),
         "swift" => Ok(Scope::Unsupported("swift")),
@@ -117,8 +125,8 @@ pub fn run(scope: Scope, version: Option<String>, root: &Path) -> Result<()> {
 
     // Plan everything first: the cargo pin, then stable, beta, nightly and
     // forge, then Node, Vite+, the package managers and Deno, then Python and
-    // uv, then Go, Zig and tsrs, then Elm, so a fetch failure anywhere aborts
-    // before any pin changes.
+    // uv, then Go, Zig and tsrs, then Elm, the Laravel CLI, LLVM and Lean, so
+    // a fetch failure anywhere aborts before any pin changes.
     let plan = match scope {
         // These scopes exist only to produce a useful error; there is no pin
         // pipeline to plan and no lock to take for a language in nixpkgs.
@@ -136,6 +144,8 @@ pub fn run(scope: Scope, version: Option<String>, root: &Path) -> Result<()> {
             plan.extend(tsrs::plan(&http, None, root)?);
             plan.extend(elm::plan(&http, root)?);
             plan.extend(laravel::plan(&http, None, root)?);
+            plan.extend(llvm::plan(&http, None, root)?);
+            plan.extend(lean::plan(&http, None, root)?);
             plan
         }
         Scope::Cargo => cargo::plan(&http, version, root)?,
@@ -148,6 +158,8 @@ pub fn run(scope: Scope, version: Option<String>, root: &Path) -> Result<()> {
         Scope::Zig => zig::plan(&http, root)?,
         Scope::Tsrs => tsrs::plan(&http, version, root)?,
         Scope::Laravel => laravel::plan(&http, version, root)?,
+        Scope::Llvm => llvm::plan(&http, version, root)?,
+        Scope::Lean => lean::plan(&http, version, root)?,
         Scope::Blaze => blaze::plan(&http, version, root)?,
         Scope::Forge => forge::plan(&http, version, root)?,
     };
@@ -202,6 +214,8 @@ fn check_with<F: Fetch>(scope: Scope, root: &Path, http: &F) -> Result<()> {
             record("tsrs", tsrs::verify(http, root), &mut failures);
             record("elm", elm::verify(http, root), &mut failures);
             record("laravel", laravel::verify(http, root), &mut failures);
+            record("llvm", llvm::verify(http, root), &mut failures);
+            record("lean", lean::verify(http, root), &mut failures);
         }
         Scope::Cargo => record("cargo", cargo::verify(http, root), &mut failures),
         Scope::Rust => record("rust manifests", rust::verify(http, root), &mut failures),
@@ -221,6 +235,8 @@ fn check_with<F: Fetch>(scope: Scope, root: &Path, http: &F) -> Result<()> {
         Scope::Zig => record("zig", zig::verify(http, root), &mut failures),
         Scope::Tsrs => record("tsrs", tsrs::verify(http, root), &mut failures),
         Scope::Laravel => record("laravel", laravel::verify(http, root), &mut failures),
+        Scope::Llvm => record("llvm", llvm::verify(http, root), &mut failures),
+        Scope::Lean => record("lean", lean::verify(http, root), &mut failures),
         Scope::Blaze => record("blaze", blaze::verify(http, root), &mut failures),
         Scope::Forge => record("forge", forge::verify(http, root), &mut failures),
     }

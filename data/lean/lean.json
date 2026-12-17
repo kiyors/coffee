@@ -1,0 +1,95 @@
+{
+  "latest": "4.37.0",
+  "releases": {
+    "4.34.0": {
+      "version": "4.34.0",
+      "date": "2026-09-14",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://github.com/leanprover/lean4/releases/download/v4.34.0/lean-4.34.0-linux.tar.zst",
+          "hash": "sha256-yqqYNWCYyF3A/LvSjh7GbznrZVGCmXK3Uv8g4ShrZGs="
+        },
+        "aarch64-linux": {
+          "url": "https://github.com/leanprover/lean4/releases/download/v4.34.0/lean-4.34.0-linux_aarch64.tar.zst",
+          "hash": "sha256-QLBP23+4SdPIDhDDu+68e3NUttPwdFC5FowhSbQNKoI="
+        },
+        "aarch64-darwin": {
+          "url": "https://github.com/leanprover/lean4/releases/download/v4.34.0/lean-4.34.0-darwin_aarch64.tar.zst",
+          "hash": "sha256-afJj+m4hu8JGa7+xr/zZJHnuJxTIg6B95UjgmaWSKTI="
+        }
+      }
+    },
+    "4.34.1": {
+      "version": "4.34.1",
+      "date": "2026-09-24",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://github.com/leanprover/lean4/releases/download/v4.34.1/lean-4.34.1-linux.tar.zst",
+          "hash": "sha256-R79LvXj3DC6WcFmKtxJNkrbvtzMP8z5fu0Aw9v1y5OQ="
+        },
+        "aarch64-linux": {
+          "url": "https://github.com/leanprover/lean4/releases/download/v4.34.1/lean-4.34.1-linux_aarch64.tar.zst",
+          "hash": "sha256-/bl0ws20Yn4JDV1AB7kT4J0TxIaHIPtVlOIoCLPenjc="
+        },
+        "aarch64-darwin": {
+          "url": "https://github.com/leanprover/lean4/releases/download/v4.34.1/lean-4.34.1-darwin_aarch64.tar.zst",
+          "hash": "sha256-ZfIqTwR3OOx0JmezJH6Daobr8G6rwSZVw97gBjfjeGY="
+        }
+      }
+    },
+    "4.35.0": {
+      "version": "4.35.0",
+      "date": "2026-10-12",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://github.com/leanprover/lean4/releases/download/v4.35.0/lean-4.35.0-linux.tar.zst",
+          "hash": "sha256-colZekRUMkbJInuMrlAXZ+CVzhf21Ei5X8So3Jcmj20="
+        },
+        "aarch64-linux": {
+          "url": "https://github.com/leanprover/lean4/releases/download/v4.35.0/lean-4.35.0-linux_aarch64.tar.zst",
+          "hash": "sha256-yPD4o5IOg5cYsTQ+Z4H9gKPpsQJPvNcHjrMPVOgGsCg="
+        },
+        "aarch64-darwin": {
+          "url": "https://github.com/leanprover/lean4/releases/download/v4.35.0/lean-4.35.0-darwin_aarch64.tar.zst",
+          "hash": "sha256-wMbzTzW6HcxcSl/RBv76uetehGlxJiTdLIaNUbYxd8I="
+        }
+      }
+    },
+    "4.36.0": {
+      "version": "4.36.0",
+      "date": "2026-11-16",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst",
+          "hash": "sha256-K3qx7YuS0uar+vQTRII7UQBk28nAJgysc+tJarLepus="
+        },
+        "aarch64-linux": {
+          "url": "https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux_aarch64.tar.zst",
+          "hash": "sha256-NUcZmBUhke+AlBjOW/Yfj8XyCeXjvgW0i9xJSf2z5yY="
+        },
+        "aarch64-darwin": {
+          "url": "https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-darwin_aarch64.tar.zst",
+          "hash": "sha256-SaytqHSa0TQ+/xIko9JRCsYe1TNj03tec46MWH596r0="
+        }
+      }
+    },
+    "4.37.0": {
+      "version": "4.37.0",
+      "date": "2026-12-14",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://github.com/leanprover/lean4/releases/download/v4.37.0/lean-4.37.0-linux.tar.zst",
+          "hash": "sha256-e4CN9gmFkafzzh1HPnptVQQ2g/yfs1JC23RM6HHyWkM="
+        },
+        "aarch64-linux": {
+          "url": "https://github.com/leanprover/lean4/releases/download/v4.37.0/lean-4.37.0-linux_aarch64.tar.zst",
+          "hash": "sha256-+gmaqlGAo/5e6XZerKsNuI9MfFELOf4B0DCVZD/vBIM="
+        },
+        "aarch64-darwin": {
+          "url": "https://github.com/leanprover/lean4/releases/download/v4.37.0/lean-4.37.0-darwin_aarch64.tar.zst",
+          "hash": "sha256-woc++fLDQyzleuM6Whd8xbs6Hn1WbBVLo69bhfDGhnY="
+        }
+      }
+    }
+  }
+}
