@@ -73,9 +73,13 @@ else
     unpackPhase = "tar xzf $src";
     sourceRoot = ".";
 
-    # On Linux the binary asks for the system's loader, libc and libgcc_s.
+    # On Linux the binary asks for the system's loader, libc and libgcc_s, and
+    # the codegen backend plugin links the wrapped rustc's librustc_driver.
     nativeBuildInputs = lib.optionals isLinux [ autoPatchelfHook ];
-    buildInputs = lib.optionals isLinux [ stdenv.cc.cc.lib ];
+    buildInputs = lib.optionals isLinux [
+      stdenv.cc.cc.lib
+      toolchain.base
+    ];
 
     dontConfigure = true;
     dontBuild = true;
