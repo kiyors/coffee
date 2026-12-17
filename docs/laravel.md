@@ -26,12 +26,12 @@ nix flake init -t github:kiyors/crucible#laravel-rust
 
 ```nix
 crucible.lib.${system}.laravel.toolchain {
-  version ? "latest";  # "latest" or the exact version pinned in data/laravel/laravel.json
+  version ? "latest";  # "latest", a line ("0.5"), or an exact release in the window
 }
 ```
 
 - `packages.${system}.laravel` exposes `laravel.toolchain { }` ready-made.
-- Passing any unpinned version fails at evaluation time; refresh pins with `crucible update laravel` (included in `crucible update all`).
+- The pin keeps a window of recent releases: `latest` and a line pick the newest, and any exact release still in the window resolves as written. Refresh it with `crucible update laravel` (included in `crucible update all`), or pin one explicitly with `--version`. A release that leaves the window fails at evaluation time with the ones that remain; see [Pinned versions](versions.md).
 
 ## Usage in `devShell`
 
@@ -88,5 +88,5 @@ programs.crucible.laravel = {
 
 ## How the package is built
 
-1. `crates/pins/src/update/laravel.rs` fetches the latest release from `laravel/cli-releases`, verifies `sha256.sum` against the asset digest GitHub recorded, and writes `data/laravel/laravel.json`.
+1. `crates/pins/src/update/laravel.rs` fetches the latest release from `laravel/cli-releases`, verifies `sha256.sum` against the asset digest GitHub recorded, and merges it into the window in `data/laravel/laravel.json` (ordered by publish date, up to five kept).
 2. `lib/laravel/laravel.nix` unpacks `laravel-cli-<triple>.tar.xz` and installs `bin/laravel`. On Linux, `autoPatchelf` points it at the store's `glibc` and `libgcc_s`.

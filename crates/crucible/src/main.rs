@@ -45,9 +45,9 @@ enum Command {
             value_parser = clap::builder::PossibleValuesParser::new(pins::update::SCOPES)
         )]
         what: String,
-        /// Use this huacnlee/cargo version instead of the latest release
-        /// (with `cargo` or the default `all` scope), or this blaze or forge
-        /// release instead of upstream's latest (with `blaze` or `forge`)
+        /// Pin one release instead of upstream's latest: a huacnlee/cargo
+        /// version (with `cargo` or the default `all` scope), or a tsrs,
+        /// Laravel CLI, blaze or forge release with that scope
         #[arg(long)]
         version: Option<String>,
         /// Re-verify the provenance of the already pinned data without

@@ -2,7 +2,7 @@
 
 # Rust
 
-Crucible builds Rust toolchains straight from official `static.rust-lang.org` channel manifests with [huacnlee/cargo](https://github.com/huacnlee/cargo) as `cargo` (a Cargo fork whose projects and git worktrees share one size-bounded build directory under `~/.cargo/targets`, with `CARGO_FORK_AUTO_UPDATE=0` inside the read-only store).
+Crucible builds Rust toolchains straight from official `static.rust-lang.org` channel manifests with [huacnlee/cargo](https://github.com/huacnlee/cargo) as `cargo` (a Cargo fork whose projects and git worktrees share one size-bounded build directory under `~/.cargo/targets`, with `CARGO_FORK_AUTO_UPDATE=0` inside the read-only store). The fork is pinned once in `data/rust/cargo.json` and is not a `version` argument; see [Pinned versions](versions.md).
 
 ## Toolchain attributes
 
@@ -167,13 +167,13 @@ devShells.default = pkgs.mkShell {
 
 ```nix
 crucible.lib.${system}.blaze.toolchain {
-  version ? "latest";  # pinned release or exact pinned version
+  version ? "latest";  # "latest", a line such as "0.20261127", or an exact release in the window
 }
 # packages.${system}.blaze is the same package.
 ```
 
 > [!NOTE]
-> `nixpkgs.blaze` is an unrelated C++ math library; this is `indexable-inc/blaze`. One release is pinned in `data/blaze/blaze.json` and refreshed on request with `crucible-full update blaze [--version <x.y.z>]` (not part of `update all`). On first run, `bin/blaze` seeds `$HOME/.blaze/v2/toolchain` from `$out/share/blaze/toolchain`.
+> `nixpkgs.blaze` is an unrelated C++ math library; this is `indexable-inc/blaze`. The pin keeps a window of recent releases in `data/blaze/blaze.json`, refreshed on request with `crucible-full update blaze [--version <x.y.z>]` (not part of `update all`). On first run, `bin/blaze` seeds `$HOME/.blaze/v2/toolchain` from `$out/share/blaze/toolchain`.
 
 ### Home Manager (`blaze`)
 
@@ -189,20 +189,20 @@ programs.crucible.blaze = {
 [forge](https://github.com/0xtlt/forge) is a drop-in `cargo` replacement that swaps rustc's LLVM codegen for its own backend and shares compiled crates through a content-addressed store (`~/.forge/store`). **It is not the default Rust builder: keep `cargo check` or CI as the final word.**
 
 - **Platforms:** all crucible systems (`x86_64-linux`, `aarch64-linux`, `aarch64-darwin`).
-- **One backend per rustc release:** forge's backend is a plugin for one exact `rustc`. `data/rust/forge.json` records the releases a forge release backs; the wrapper installs the matching backend and rejects any other toolchain at evaluation time.
+- **One backend per rustc release:** forge's backend is a plugin for one exact `rustc`. `data/rust/forge.json` records the releases each forge release backs; the wrapper installs the matching backend and rejects any other toolchain at evaluation time.
 - **Standalone:**
 
 ```nix
 crucible.lib.${system}.rust.forge {
   toolchain ? crucible.lib.${system}.rust.stable;  # any crucible Rust toolchain
-  version ? "latest";                              # pinned release or exact pinned version
+  version ? "latest";                              # "latest", a line ("0.2"), or an exact release
 }
 # packages.${system}.forge is forge over rust.stable. It exists only while the
 # pinned forge release backs the pinned stable rustc; use the function above
 # (or `rust.forgeSupports toolchain`) for anything else.
 ```
 
-`forge` compiles with the toolchain's `.stock` cargo and rustc, passed as `FORGE_CARGO`, `FORGE_RUSTC`, and `FORGE_BACKEND`. The fork's `cargo` is not used, because it redirects target directories. A toolchain the pin does not cover fails at evaluation with the list of supported releases; `rust.forgeSupports toolchain` lets a flake leave the package out instead.
+`forge` compiles with the toolchain's `.stock` cargo and rustc, passed as `FORGE_CARGO`, `FORGE_RUSTC`, and `FORGE_BACKEND`. The fork's `cargo` is not used, because it redirects target directories. `latest` and a line pick the newest window release that backs the toolchain's rustc, so a toolchain is not left without a backend as soon as the stable rustc pin moves; an exact version is taken as written and fails at evaluation if it does not cover the toolchain, listing the releases that do. `rust.forgeSupports toolchain` lets a flake leave the package out instead.
 
 ```sh
 forge build        # cargo build through the forge backend
@@ -212,4 +212,4 @@ forge doctor       # verify the backend, rustc, and store
 ```
 
 > [!NOTE]
-> One release is pinned in `data/rust/forge.json`, including the rustc releases its archive backs. `crucible-full update forge [--version <x.y.z>]` refreshes it, and it is part of `update all` so the pin moves with the stable rustc. Forge keeps its store under `$HOME/.forge`, so a sandboxed build needs a writable `HOME`. There is no Home Manager option for forge; wire `rust.forge` into a dev shell instead.
+> `data/rust/forge.json` keeps a window of recent releases, each with the rustc releases its archive backs. `crucible-full update forge [--version <x.y.z>]` refreshes it, and it is part of `update all` so the window moves with the stable rustc. Forge keeps its store under `$HOME/.forge`, so a sandboxed build needs a writable `HOME`. There is no Home Manager option for forge; wire `rust.forge` into a dev shell instead.

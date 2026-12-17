@@ -15,7 +15,9 @@ let
   says =
     phrase:
     let
-      source = builtins.readFile ../../lib/blaze/toolchain.nix;
+      # The window's error text lives in the shared resolver.
+      source =
+        builtins.readFile ../../lib/blaze/toolchain.nix + builtins.readFile ../../lib/common/releases.nix;
       flat = lib.concatStringsSep " " (
         builtins.filter builtins.isString (builtins.split "[[:space:]]+" source)
       );
@@ -42,7 +44,7 @@ in
       }
       ''
         export HOME=$TMPDIR
-        blaze --version | grep -qF "blaze ${pins.version}"
+        blaze --version | grep -qF "blaze ${pins.latest}"
         # Verify the wrapper seeded the toolchain shelf and sibling tools exist.
         test -n "$(ls -A "$HOME/.blaze/v2/toolchain")"
         command -v blaze-launcher >/dev/null
@@ -62,18 +64,22 @@ in
         touch $out
       '';
 
-  # "latest" and the pinned version give the pin; nothing else does; blaze
-  # ships arm64-only binaries.
+  # "latest", a line and any exact release in the window resolve; nothing
+  # else does; blaze ships arm64-only binaries.
   blaze-resolve =
-    assert blaze.version == pins.version;
-    assert (toolchain { inherit (pins) version; }).version == pins.version;
+    let
+      window = lib.sort (a: b: a.date < b.date) (lib.attrValues pins.releases);
+      oldest = (builtins.head window).version;
+      line = lib.versions.majorMinor pins.latest;
+    in
+    assert blaze.version == pins.latest;
+    assert (toolchain { version = oldest; }).version == oldest;
+    assert (toolchain { version = line; }).version == pins.latest;
     assert rejected (toolchain {
       version = "0.0.0";
     });
     assert lib.elem pkgs.stdenv.hostPlatform.system systems;
-    # The error tells the user the version must come from this flake's pin.
-    assert says "Only versions in this flake's pinned data are supported";
-    assert says "wait for the next scheduled crucible update";
-    assert says "crucible update blaze";
+    assert says "matches no pinned release";
+    assert says "keep the crucible revision";
     pkgs.runCommand "crucible-check-blaze-resolve" { } "touch $out";
 }

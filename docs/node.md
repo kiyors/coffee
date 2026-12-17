@@ -128,7 +128,7 @@ programs.crucible.node = {
 
 - `bin/tsrs`: compiler (`tsc` options + `--fast`, plus `tsrs --lsp`)
 - `bin/tsrs-lint`: `tsrs --lint` backend for [Oxlint](https://oxc.rs) type-aware rules (`OXLINT_TSGOLINT_PATH`)
-- `.version`: the pinned release (one release, npm's `latest` tag, e.g. `7.1.0-beta.tsrs4`)
+- `.version`: the selected release's version (by default `latest`, the newest in the window)
 
 ### Inside a Node.js toolchain vs. standalone
 
@@ -149,9 +149,11 @@ For standalone `tsrs` without Node.js (or pinning its `version` explicitly):
 
 ```nix
 crucible.lib.${system}.tsrs.toolchain {
-  version ? "latest";  # "latest" or the exact pinned release
+  version ? "latest";  # "latest", a line such as "7.1", or an exact pinned release
 }
 ```
+
+The pin keeps a window of recent releases; `tsrs = true` in a Node.js toolchain follows `latest`. See [Pinned versions](versions.md) for staying on a specific release.
 
 ### Home Manager (`tsrs`)
 

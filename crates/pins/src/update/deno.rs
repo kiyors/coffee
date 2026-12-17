@@ -40,9 +40,14 @@ pub(crate) const DENO_ASSETS: [(&str, &str); 3] = [
 // canonical system list that the compiler checks it against.
 const _: () = assert!(crate::platforms::matches(DENO_ASSETS));
 
-/// The majors whose newest stable release is pinned. Deno 2 is the current
-/// line; 1.46.3 was the last 1.x release, a year and a half before 2.0.
-const DENO_MAJORS: [&str; 1] = ["2"];
+const PATH: &str = "data/deno/deno.json";
+
+/// How many majors stay pinned. The newest major is refreshed on every run;
+/// when a new major appears the previous one keeps the release it had, so a
+/// project on the older line survives the scheduled update. It drops out when
+/// the next major ships. Deno 1 predates this: it was never re-added, because
+/// it had been end-of-life for over a year when 2.0 landed.
+const RETAIN: usize = 2;
 
 /// One denoland/deno release, as the release list API reports it.
 #[derive(Debug, Deserialize)]
@@ -63,10 +68,10 @@ struct Asset {
 
 /// The pinned format of `data/deno/deno.json`: major -> the newest stable
 /// release, with its per-system sources.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Deserialize, Serialize)]
 struct Pins(IndexMap<String, Pin>);
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Deserialize, Serialize)]
 struct Pin {
     version: String,
     platforms: IndexMap<String, Source>,
@@ -76,41 +81,72 @@ struct Pin {
 pub(crate) fn plan(http: &Http, root: &Path) -> Result<Plan> {
     let releases: Vec<Release> = serde_json::from_slice(&http.get(RELEASES)?)
         .context("failed to parse the deno release list")?;
-    let mut pins = IndexMap::new();
-    for major in DENO_MAJORS {
-        let release = newest_stable(&releases, major)?;
-        let version = release.tag_name.trim_start_matches('v').to_string();
-        let mut platforms = IndexMap::new();
-        for (system, asset) in DENO_ASSETS {
-            // GitHub's recorded digest is the anchor; never fall back to a
-            // hash from anywhere else when it is missing.
-            let digest = release
-                .assets
-                .iter()
-                .find(|a| a.name == asset)
-                .and_then(|a| a.digest.as_deref())
-                .and_then(|digest| digest.strip_prefix("sha256:"))
-                .with_context(|| {
-                    format!(
-                        "{} has no {asset} asset with a sha256 digest",
-                        release.tag_name
-                    )
-                })?;
-            platforms.insert(
-                system.to_string(),
-                Source {
-                    url: format!(
-                        "https://github.com/denoland/deno/releases/download/{}/{asset}",
-                        release.tag_name
-                    ),
-                    hash: sri::from_hex(digest)?,
-                },
-            );
-        }
-        println!("deno {major}: {version}");
-        pins.insert(major.to_string(), Pin { version, platforms });
+
+    // Keep the majors already pinned: only the newest is refreshed, and an
+    // older one is carried over unchanged, so it does not need its release to
+    // still be in the release list above.
+    let path = root.join(PATH);
+    let mut pins: IndexMap<String, Pin> = if path.exists() {
+        serde_json::from_value(source::read_json(root, PATH)?)
+            .with_context(|| format!("failed to parse {PATH}"))?
+    } else {
+        IndexMap::new()
+    };
+    for major in pins.keys() {
+        major.parse::<u64>().with_context(|| {
+            format!("{PATH} has a non-numeric major {major:?}; run `crucible update deno`")
+        })?;
     }
-    Ok(vec![(root.join("data/deno/deno.json"), json(&Pins(pins))?)])
+
+    let newest = newest_major(&releases)?;
+    let release = newest_stable(&releases, &newest)?;
+    let version = release.tag_name.trim_start_matches('v').to_string();
+    let mut platforms = IndexMap::new();
+    for (system, asset) in DENO_ASSETS {
+        // GitHub's recorded digest is the anchor; never fall back to a hash
+        // from anywhere else when it is missing.
+        let digest = release
+            .assets
+            .iter()
+            .find(|a| a.name == asset)
+            .and_then(|a| a.digest.as_deref())
+            .and_then(|digest| digest.strip_prefix("sha256:"))
+            .with_context(|| {
+                format!(
+                    "{} has no {asset} asset with a sha256 digest",
+                    release.tag_name
+                )
+            })?;
+        platforms.insert(
+            system.to_string(),
+            Source {
+                url: format!(
+                    "https://github.com/denoland/deno/releases/download/{}/{asset}",
+                    release.tag_name
+                ),
+                hash: sri::from_hex(digest)?,
+            },
+        );
+    }
+    println!("deno {newest}: {version}");
+    pins.insert(newest.clone(), Pin { version, platforms });
+
+    // Oldest first, so the majors past the retention are at the front.
+    let mut majors: Vec<(u64, String)> = pins
+        .keys()
+        .filter_map(|major| {
+            major
+                .parse::<u64>()
+                .ok()
+                .map(|number| (number, major.clone()))
+        })
+        .collect();
+    majors.sort_by_key(|(number, _)| *number);
+    for (_, major) in majors.iter().rev().skip(RETAIN) {
+        pins.shift_remove(major);
+        println!("deno {major}: dropped (kept the newest {RETAIN} majors)");
+    }
+    Ok(vec![(path, json(&Pins(pins))?)])
 }
 
 /// The hex sha256 GitHub recorded for one asset of a release.
@@ -181,6 +217,25 @@ pub(crate) fn verify<F: Fetch>(http: &F, root: &Path) -> Result<()> {
     }
 }
 
+/// The highest major with a stable release, so a backported patch cannot make
+/// an older line look current. Drafts and prereleases do not count.
+fn newest_major(releases: &[Release]) -> Result<String> {
+    releases
+        .iter()
+        .filter(|release| !release.draft && !release.prerelease)
+        .filter_map(|release| major(&release.tag_name))
+        .max_by_key(|major| major.parse::<u64>().unwrap_or(0))
+        .map(str::to_owned)
+        .with_context(|| "GitHub has no stable deno release")
+}
+
+/// The major of a `v<major>.<minor>.<patch>` tag, or `None` for a tag that is
+/// not one (there is nothing to pin in that case).
+fn major(tag: &str) -> Option<&str> {
+    let (major, _) = tag.trim_start_matches('v').split_once('.')?;
+    (!major.is_empty() && major.bytes().all(|byte| byte.is_ascii_digit())).then_some(major)
+}
+
 /// The newest stable denoland/deno release of `major`: the first of that
 /// major, newest first, that is neither a draft nor a prerelease.
 fn newest_stable<'a>(releases: &'a [Release], major: &str) -> Result<&'a Release> {
@@ -212,5 +267,24 @@ mod tests {
         let release = newest_stable(&releases, "2").unwrap();
         assert_eq!(release.tag_name, "v2.9.8");
         assert!(newest_stable(&releases, "3").is_err());
+        assert_eq!(newest_major(&releases).unwrap(), "2");
+
+        let next: Vec<Release> = serde_json::from_str(
+            r#"[
+              { "tag_name": "v3.0.0", "prerelease": false, "draft": false, "assets": [] },
+              { "tag_name": "v2.9.9", "prerelease": false, "draft": false, "assets": [] }
+            ]"#,
+        )
+        .unwrap();
+        // A backported 2.x patch must not make the older line look current.
+        assert_eq!(newest_major(&next).unwrap(), "3");
+        assert!(newest_major(&[]).is_err());
+    }
+
+    #[test]
+    fn a_major_comes_from_a_version_tag() {
+        assert_eq!(major("v2.9.8"), Some("2"));
+        assert_eq!(major("nightly"), None);
+        assert_eq!(major("v2"), None);
     }
 }

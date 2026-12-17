@@ -244,7 +244,9 @@ jobs:
               printf 'uv\t%s\n' "$(jq -r .version "$dir/python/uv.json")"
               jq -r '.releases|to_entries[]|"go \(.key)\t\(.value.version)"' "$dir/go/go.json"
               jq -r '.releases|to_entries[]|"zig \(.key)\t\(.value.version)"' "$dir/zig/zig.json"
-              printf 'tsrs\t%s\n' "$(jq -r .version "$dir/tsrs/tsrs.json")"
+              printf 'tsrs\t%s\n' "$(jq -r .latest "$dir/tsrs/tsrs.json")"
+              printf 'laravel\t%s\n' "$(jq -r .latest "$dir/laravel/laravel.json")"
+              printf 'forge\t%s\n' "$(jq -r .latest "$dir/rust/forge.json")"
               if [ -f "$dir/elm/elm.json" ]; then
                 jq -r 'to_entries[]|"elm\t\(.key)"' "$dir/elm/elm.json"
               fi

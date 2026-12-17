@@ -16,7 +16,9 @@ let
   says =
     phrase:
     let
-      source = builtins.readFile ../../lib/tsrs/toolchain.nix;
+      # The window's error text lives in the shared resolver.
+      source =
+        builtins.readFile ../../lib/tsrs/toolchain.nix + builtins.readFile ../../lib/common/releases.nix;
       flat = lib.concatStringsSep " " (
         builtins.filter builtins.isString (builtins.split "[[:space:]]+" source)
       );
@@ -33,7 +35,7 @@ in
       }
       ''
         export HOME=$TMPDIR
-        tsrs --version | grep -qF "tsrs ${pins.version},"
+        tsrs --version | grep -qF "tsrs ${pins.latest},"
         cp -R ${./app} app && chmod -R u+w app && cd app
         tsrs -p .
         tsrs -p . --fast
@@ -48,18 +50,24 @@ in
         touch $out
       '';
 
-  # "latest" and the pinned version give the pin; nothing else does.
+  # "latest", a line and any exact release in the window resolve; nothing
+  # else does. The error names the window and how to stay on a release that
+  # has left it.
   tsrs-resolve =
-    assert tsrs.version == pins.version;
-    assert (toolchain { inherit (pins) version; }).version == pins.version;
+    let
+      window = lib.sort (a: b: a.date < b.date) (lib.attrValues pins.releases);
+      oldest = (builtins.head window).version;
+      line = lib.versions.majorMinor pins.latest;
+    in
+    assert tsrs.version == pins.latest;
+    assert (toolchain { version = "latest"; }).version == pins.latest;
+    assert (toolchain { version = oldest; }).version == oldest;
+    assert (toolchain { version = line; }).version == pins.latest;
     assert rejected (toolchain {
       version = "7.0.0";
     });
-    # The error tells the user the version must come from this flake's pin.
-    assert says "Only versions in this flake's pinned data are supported";
-    assert says "wait for the next scheduled crucible update";
-    assert says "or, if you maintain the pins yourself, use";
-    assert says "#crucible-full";
-    assert says "crucible update tsrs";
+    assert says "matches no pinned release";
+    assert says "keep the crucible revision";
+    assert says "nix flake update nixpkgs";
     pkgs.runCommand "crucible-check-tsrs-resolve" { } "touch $out";
 }

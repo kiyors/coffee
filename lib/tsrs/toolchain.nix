@@ -1,7 +1,10 @@
-# The public toolchain API: the tsrs release pinned in data/tsrs/tsrs.json.
+# The public toolchain API: a tsrs release from the window pinned in
+# data/tsrs/tsrs.json.
 #
 # tsrs has no release lines to choose between: every version is a prerelease
-# against one TypeScript release, so one pin is kept, the one npm tags latest.
+# against one TypeScript release. The window still keeps the recent ones, so a
+# project that named a release keeps building after `crucible update` pins a
+# newer one; the resolution rules live in lib/common/releases.nix.
 {
   lib,
   pkgs,
@@ -9,25 +12,15 @@
 let
   tsrsFor = pkgs.callPackage ./tsrs.nix { };
   assertNative = import ../common/cross.nix { inherit lib pkgs; };
+  releases = import ../common/releases.nix { inherit lib; };
   pinned = lib.importJSON ../../data/tsrs/tsrs.json;
 
-  # "latest" or the pinned version itself; anything else is an error rather
-  # than a silent substitution, like the other pins.
-  resolve =
-    { version }:
-    let
-      spec = lib.trim version;
-    in
-    if spec == "latest" || spec == pinned.version then
-      pinned
-    else
-      throw ''
-        crucible: tsrs "${spec}" is not pinned; the pin is ${pinned.version}.
-        Use version = "latest". Only versions in this flake's pinned data are
-        supported: wait for the next scheduled crucible update, or, if you
-        maintain the pins yourself, use `#crucible-full` and run
-        `crucible update tsrs`.
-      '';
+  next = ''
+    Pass one of those, or a line such as "7.1". The pin keeps a window of recent
+    releases; to stay on one that has left it, keep the crucible revision your
+    flake.lock already has (`nix flake update nixpkgs` moves nixpkgs without
+    moving crucible).
+  '';
 in
 {
   toolchain =
@@ -35,7 +28,12 @@ in
       version ? "latest",
     }:
     assert (assertNative "tsrs" "");
-    tsrsFor (resolve {
-      inherit version;
-    });
+    tsrsFor (
+      releases.resolve {
+        name = "tsrs";
+        spec = version;
+        data = pinned;
+        inherit next;
+      }
+    );
 }

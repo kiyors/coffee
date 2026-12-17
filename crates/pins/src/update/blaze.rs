@@ -1,4 +1,5 @@
-//! `update blaze`: pin a blaze release, from its published checksums.
+//! `update blaze`: pin a blaze release, from its published checksums, and keep
+//! the recent releases beside it.
 //!
 //! blaze (indexable-inc/blaze, not nixpkgs' unrelated `blaze` C++ math
 //! library) publishes per-system `.tar.xz` archives on GitHub releases and on
@@ -16,15 +17,15 @@ use std::path::Path;
 
 use anyhow::{bail, Context, Result};
 use indexmap::IndexMap;
-use serde::Serialize;
 use serde_json::Value;
 
-use super::{json, parse_sha256sums_checked, Fetch, Plan};
+use super::{history, parse_sha256sums_checked, Fetch, Plan};
 use crate::http::Http;
 use crate::source::{self, Source};
 
 /// blaze's GitHub repository.
 pub(crate) const REPO: &str = "indexable-inc/blaze";
+const PATH: &str = "data/blaze/blaze.json";
 
 /// Nix system -> the release triple in the archive name, in
 /// lib/common/systems.nix order. Not every crucible system has a build.
@@ -32,13 +33,6 @@ pub(crate) const PLATFORMS: [(&str, &str); 2] = [
     ("aarch64-linux", "aarch64-unknown-linux-gnu"),
     ("aarch64-darwin", "aarch64-apple-darwin"),
 ];
-
-/// The pinned format of `data/blaze/blaze.json`.
-#[derive(Debug, Serialize)]
-struct Pins {
-    version: String,
-    platforms: IndexMap<String, Source>,
-}
 
 /// Fetch and validate `data/blaze/blaze.json`, without writing it. `version`
 /// pins a specific release; `None` pins the one GitHub tags latest.
@@ -51,8 +45,9 @@ pub(crate) fn plan(http: &Http, version: Option<String>, root: &Path) -> Result<
         None => source::latest_release(http, REPO)?,
     };
     let version = source::tag(&release)?;
+    let date = published(&release)?;
     let tag = format!("v{version}");
-    println!("blaze: {version}");
+    println!("blaze: {version} ({date})");
 
     let sums = source::checked_asset(http, REPO, &release, "SHA256SUMS")?;
     let sums = parse_sha256sums_checked(&sums)?;
@@ -69,54 +64,91 @@ pub(crate) fn plan(http: &Http, version: Option<String>, root: &Path) -> Result<
             },
         );
     }
+
+    let mut entry = serde_json::Map::new();
+    entry.insert("version".to_string(), Value::String(version));
+    entry.insert("date".to_string(), Value::String(date));
+    entry.insert("platforms".to_string(), serde_json::to_value(platforms)?);
+
+    let releases = history::existing(root, PATH)?;
     Ok(vec![(
-        root.join("data/blaze/blaze.json"),
-        json(&Pins { version, platforms })?,
+        root.join(PATH),
+        history::merge(releases, Value::Object(entry), history::RETAIN)?,
     )])
 }
 
-/// Re-verify the pinned release's checksums still match what upstream serves
-/// for that exact release; a newer release does not invalidate this pin.
+/// Re-verify every pinned release's checksums against what upstream serves
+/// for that exact release; a newer release does not invalidate an older pin.
 pub(crate) fn verify<F: Fetch>(http: &F, root: &Path) -> Result<()> {
-    let pins = source::read_json(root, "data/blaze/blaze.json")?;
-    let version = pins
-        .get("version")
-        .and_then(Value::as_str)
-        .context("data/blaze/blaze.json has no version")?;
-    let tag = format!("v{version}");
-
-    let release = source::release_by_tag(http, REPO, &tag)?;
-    let sums = source::checked_asset(http, REPO, &release, "SHA256SUMS")?;
-    let sums = parse_sha256sums_checked(&sums)?;
-
+    let pins = source::read_json(root, PATH)?;
+    let releases = pins
+        .get("releases")
+        .and_then(Value::as_object)
+        .with_context(|| format!("{PATH} has no releases window"))?;
     let mut failures = Vec::new();
-    for (system, triple) in PLATFORMS {
-        let file = archive(version, triple);
-        let expected = match source::hash_of(&sums, &file, "SHA256SUMS") {
-            Ok(expected) => expected,
+
+    let latest = pins.get("latest").and_then(Value::as_str).unwrap_or("");
+    if !releases.contains_key(latest) {
+        failures.push(format!(
+            "blaze: latest names {latest}, which the releases window does not have"
+        ));
+    }
+
+    for (version, release) in releases {
+        if release.get("version").and_then(Value::as_str) != Some(version.as_str()) {
+            failures.push(format!("blaze {version}: entry names another version"));
+            continue;
+        }
+        let tag = format!("v{version}");
+        let upstream = match source::release_by_tag(http, REPO, &tag) {
+            Ok(upstream) => upstream,
             Err(err) => {
-                failures.push(format!("blaze {version} {system}: {err:#}"));
+                failures.push(format!("blaze {version}: {err:#}"));
                 continue;
             }
         };
-        match source::platform_hash(&pins, system) {
-            Ok(pinned) if pinned == expected => {}
-            Ok(pinned) => failures.push(format!(
-                "blaze {version} {system}: pinned {pinned}, upstream serves {expected}"
-            )),
-            Err(err) => failures.push(format!("blaze {version} {system}: {err:#}")),
-        }
-        let pinned_url = pins
-            .get("platforms")
-            .and_then(|platforms| platforms.get(system))
-            .and_then(|source| source.get("url"))
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        let expected_url = source::release_url(REPO, &tag, &file);
-        if pinned_url != expected_url {
-            failures.push(format!(
-                "blaze {version} {system}: pinned {pinned_url}, expected {expected_url}"
-            ));
+        let sums = match source::checked_asset(http, REPO, &upstream, "SHA256SUMS") {
+            Ok(sums) => sums,
+            Err(err) => {
+                failures.push(format!("blaze {version}: {err:#}"));
+                continue;
+            }
+        };
+        let sums = match parse_sha256sums_checked(&sums) {
+            Ok(sums) => sums,
+            Err(err) => {
+                failures.push(format!("blaze {version}: {err:#}"));
+                continue;
+            }
+        };
+        for (system, triple) in PLATFORMS {
+            let file = archive(version, triple);
+            let expected = match source::hash_of(&sums, &file, "SHA256SUMS") {
+                Ok(expected) => expected,
+                Err(err) => {
+                    failures.push(format!("blaze {version} {system}: {err:#}"));
+                    continue;
+                }
+            };
+            match source::platform_hash(release, system) {
+                Ok(pinned) if pinned == expected => {}
+                Ok(pinned) => failures.push(format!(
+                    "blaze {version} {system}: pinned {pinned}, upstream serves {expected}"
+                )),
+                Err(err) => failures.push(format!("blaze {version} {system}: {err:#}")),
+            }
+            let pinned_url = release
+                .get("platforms")
+                .and_then(|platforms| platforms.get(system))
+                .and_then(|source| source.get("url"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let expected_url = source::release_url(REPO, &tag, &file);
+            if pinned_url != expected_url {
+                failures.push(format!(
+                    "blaze {version} {system}: pinned {pinned_url}, expected {expected_url}"
+                ));
+            }
         }
     }
     if failures.is_empty() {
@@ -124,6 +156,21 @@ pub(crate) fn verify<F: Fetch>(http: &F, root: &Path) -> Result<()> {
     } else {
         bail!("{}", failures.join("; "))
     }
+}
+
+/// The publish date the window is ordered by, as `YYYY-MM-DD`.
+fn published(release: &Value) -> Result<String> {
+    let time = release
+        .get("published_at")
+        .and_then(Value::as_str)
+        .context("the blaze release has no published_at")?;
+    time.split('T')
+        .next()
+        .filter(|date| date.len() == 10)
+        .map(str::to_owned)
+        .with_context(|| {
+            format!("the blaze release's published_at is {time}, not an ISO 8601 date")
+        })
 }
 
 /// `blaze-v<version>-<triple>.tar.xz`, the `.tar.xz` asset name.
@@ -149,5 +196,12 @@ mod tests {
             PLATFORMS.map(|(system, _)| system),
             ["aarch64-linux", "aarch64-darwin"]
         );
+    }
+
+    #[test]
+    fn a_publish_time_must_carry_a_date() {
+        let release = serde_json::json!({ "published_at": "2026-12-08T10:18:52Z" });
+        assert_eq!(published(&release).unwrap(), "2026-12-08");
+        assert!(published(&serde_json::json!({ "tag_name": "v0.20261208.0" })).is_err());
     }
 }

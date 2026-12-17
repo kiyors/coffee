@@ -56,14 +56,17 @@ nix run .#crucible-full -- update python                   # CPython lines (+ fr
 nix run .#crucible-full -- update go                       # supported Go lines
 nix run .#crucible-full -- update zig                      # tagged Zig minor lines
 nix run .#crucible-full -- update tsrs                     # npm latest tsrs tag
+nix run .#crucible-full -- update tsrs --version 7.1.0-rc.3
 nix run .#crucible-full -- update laravel                  # latest laravel/cli release
+nix run .#crucible-full -- update laravel --version 0.5.3
 nix run .#crucible-full -- update blaze                    # latest blaze (arm64-only; excluded from `all`)
 nix run .#crucible-full -- update blaze --version 0.20261127.0
 nix run .#crucible-full -- update forge                    # latest forge backend and cache
 nix run .#crucible-full -- update forge --version 0.2.1
 ```
 
-- Cargo, Vite+, package managers, Deno, Zig, tsrs, Laravel CLI, and forge accept pinned versions only; unpinned requests fail with instructions to update pins via `#crucible-full`.
+- tsrs, the Laravel CLI, blaze and forge keep a window of recent releases, so a project that named one keeps building after the pins move (see [Pinned versions](versions.md)). `update <scope> --version <release>` names one release explicitly for cargo, tsrs, laravel, blaze and forge; the other scopes refresh every pinned line.
+- A project that names an exact release no longer in a window can pass its own checksums (`shasums`, `hashes`, `sha256sums`, `manifest`) or keep the crucible revision it has; [Pinned versions](versions.md) has the recipes.
 - `swift`, `elixir`, and `hashi` fail `update`, `update --check`, and `pin` intentionally, pointing to [Template policy](template-policy.md).
 
 ## Trust anchors

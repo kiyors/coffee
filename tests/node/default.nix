@@ -309,7 +309,7 @@ in
       (node.fromPackageJson {
         file = ./app/package.json;
         tsrs = true;
-      }).tsrs.version == tsrsPins.version;
+      }).tsrs.version == tsrsPins.latest;
     pkgs.runCommand "crucible-check-node-errors" { } "touch $out";
 
   # tsrs = true adds tsrs and tsrs-lint to a Node.js toolchain without needing
@@ -321,10 +321,10 @@ in
         tsrs = true;
       };
     in
-    assert toolchain.tsrs.version == tsrsPins.version;
+    assert toolchain.tsrs.version == tsrsPins.latest;
     nodeRun "tsrs" toolchain ''
       test "$(node --version)" = "v${lts.version}"
-      tsrs --version | grep -qF "tsrs ${tsrsPins.version},"
+      tsrs --version | grep -qF "tsrs ${tsrsPins.latest},"
       tsrs-lint --help 2>&1 | grep -q 'Usage: tsrs-lint headless'
     '';
 

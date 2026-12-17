@@ -12,7 +12,9 @@ let
   says =
     phrase:
     let
-      source = builtins.readFile ../../lib/laravel/toolchain.nix;
+      # The window's error text lives in the shared resolver.
+      source =
+        builtins.readFile ../../lib/laravel/toolchain.nix + builtins.readFile ../../lib/common/releases.nix;
       flat = lib.concatStringsSep " " (
         builtins.filter builtins.isString (builtins.split "[[:space:]]+" source)
       );
@@ -27,7 +29,7 @@ in
       }
       ''
         export HOME=$TMPDIR
-        laravel --version | grep -qF "Laravel CLI ${pins.version}"
+        laravel --version | grep -qF "Laravel CLI ${pins.latest}"
         laravel --help | grep -qF "Create a Laravel application"
         laravel new --help | grep -qF -- "--php"
         laravel new --help | grep -qF -- "--rust"
@@ -35,16 +37,22 @@ in
         touch $out
       '';
 
-  # "latest" and the pinned version give the pin; nothing else does.
+  # "latest", a line and any exact release in the window resolve; nothing
+  # else does.
   laravel-resolve =
-    assert laravel.version == pins.version;
-    assert (toolchain { inherit (pins) version; }).version == pins.version;
+    let
+      window = lib.sort (a: b: a.date < b.date) (lib.attrValues pins.releases);
+      oldest = (builtins.head window).version;
+      line = lib.versions.majorMinor pins.latest;
+    in
+    assert laravel.version == pins.latest;
+    assert (toolchain { version = oldest; }).version == oldest;
+    assert (toolchain { version = line; }).version == pins.latest;
     assert rejected (toolchain {
       version = "0.0.0";
     });
-    assert says "Only versions in this flake's pinned data are supported";
-    assert says "wait for the next scheduled crucible update";
-    assert says "#crucible-full";
-    assert says "crucible update laravel";
+    assert says "matches no pinned release";
+    assert says "keep the crucible revision";
+    assert says "nix flake update nixpkgs";
     pkgs.runCommand "crucible-check-laravel-resolve" { } "touch $out";
 }

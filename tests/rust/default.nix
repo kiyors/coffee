@@ -156,7 +156,7 @@ in
         };
       in
       if hasBlazeSystem then
-        withBlaze.blaze.version == blazePins.version && fileWithBlaze.blaze.version == blazePins.version
+        withBlaze.blaze.version == blazePins.latest && fileWithBlaze.blaze.version == blazePins.latest
       else
         withBlaze.blaze == null && fileWithBlaze.blaze == null
     );
@@ -217,7 +217,7 @@ in
     in
     cargoRun "blaze" withBlaze ''
       ${runHello}
-      blaze --version | grep -qF "blaze ${blazePins.version}"
+      blaze --version | grep -qF "blaze ${blazePins.latest}"
       test ! -e "${withBlaze.stock}/bin/blaze"
     '';
 }
@@ -244,7 +244,7 @@ in
         # Not `forge --version | grep -q`: the sandbox's stdenv sets pipefail,
         # so grep closing the pipe early would fail the build with SIGPIPE.
         forge --version > forge-version.txt
-        grep -qF "forge v${forgePins.version}" forge-version.txt
+        grep -qF "forge v${forgePins.latest}" forge-version.txt
         # The wrapped rustc and the backend's marker must agree.
         forge doctor
         cp -r ${./hello} hello
@@ -255,13 +255,21 @@ in
         touch $out
       '';
 
-  # "latest" and the pinned version give the pin; nothing else does; a
-  # toolchain the pinned release has no backend for is rejected at evaluation
+  # "latest", a line and any exact release in the window resolve to the
+  # window; a toolchain no pinned release backs is rejected at evaluation
   # time, naming the releases it does back.
   rust-forge-resolve =
+    let
+      window = lib.sort (a: b: a.date < b.date) (lib.attrValues forgePins.releases);
+      oldest = (builtins.head window).version;
+    in
     assert rust.forgeSupports rust.stable;
     assert (rust.forge { }).drvPath == (rust.forge { toolchain = rust.stable; }).drvPath;
-    assert (rust.forge { inherit (forgePins) version; }).drvPath == (rust.forge { }).drvPath;
+    assert (rust.forge { version = forgePins.latest; }).drvPath == (rust.forge { }).drvPath;
+    # The window keeps a project on the release it named before the pins moved.
+    assert (rust.forge { version = oldest; }).version == oldest;
+    assert
+      (rust.forge { version = lib.versions.majorMinor forgePins.latest; }).version == forgePins.latest;
     assert rejected (rust.forge { version = "0.0.0"; });
     assert rejected (
       rust.forge {

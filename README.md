@@ -123,6 +123,7 @@ devShells.default = pkgs.mkShell {
 | [docs/elm.md](docs/elm.md)                         | Elm compilers, `fromElmJson`, npm signature verification           |
 | [docs/laravel.md](docs/laravel.md)                 | Laravel CLI (`laravel/cli`) and PHP / Go / Rust templates          |
 | [docs/templates.md](docs/templates.md)             | All templates, `crucible init` / `add`, overlay                    |
+| [docs/versions.md](docs/versions.md)               | Pinned releases, the update window, staying on one release         |
 | [docs/template-policy.md](docs/template-policy.md) | Pinned vs. nixpkgs-only template policy                            |
 | [docs/cli.md](docs/cli.md)                         | `crucible` / `crucible-full`, `doctor`, `pin`, `update`, CI        |
 

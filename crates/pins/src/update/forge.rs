@@ -16,15 +16,16 @@ use std::path::Path;
 
 use anyhow::{bail, Context, Result};
 use indexmap::IndexMap;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::Value;
 
-use super::{json, parse_sha256sums_checked, Fetch, Plan};
+use super::{history, parse_sha256sums_checked, Fetch, Plan};
 use crate::http::Http;
 use crate::source::{self, Source};
 
 /// Forge's GitHub repository.
 pub(crate) const REPO: &str = "0xtlt/forge";
+const PATH: &str = "data/rust/forge.json";
 
 /// The release's checksum file, as published beside the archives.
 const SUMS: &str = "SHA256SUMS.txt";
@@ -38,19 +39,6 @@ pub(crate) const PLATFORMS: [(&str, &str); 3] = [
     ("aarch64-darwin", "aarch64-apple-darwin"),
 ];
 
-/// The pinned format of `data/rust/forge.json`.
-#[derive(Debug, Serialize)]
-struct Pins {
-    version: String,
-    /// The release whose plugin sits at the archive's root `backend/`;
-    /// `manifest.json` calls it `rustc_toolchain`.
-    rustc_toolchain: String,
-    /// Every covered release, root included; the others are
-    /// `backend/<release>` in the archive.
-    rustc_toolchains: Vec<String>,
-    platforms: IndexMap<String, Source>,
-}
-
 /// The part of the release's `manifest.json` the pin reads. Upstream also
 /// records build metadata, signing details and per-asset digests, none of
 /// which belongs in the pin.
@@ -62,7 +50,9 @@ struct Manifest {
 }
 
 /// Fetch and validate `data/rust/forge.json`, without writing it. `version`
-/// pins a specific release; `None` pins the one GitHub tags latest.
+/// pins a specific release; `None` pins the one GitHub tags latest. Either way
+/// the release joins the window, so an older pin keeps working after the
+/// scheduled update moves on.
 pub(crate) fn plan(http: &Http, version: Option<String>, root: &Path) -> Result<Plan> {
     let release = match version {
         Some(version) => {
@@ -72,8 +62,9 @@ pub(crate) fn plan(http: &Http, version: Option<String>, root: &Path) -> Result<
         None => source::latest_release(http, REPO)?,
     };
     let version = source::tag(&release)?;
+    let date = published(&release)?;
     let tag = format!("v{version}");
-    println!("forge: {version}");
+    println!("forge: {version} ({date})");
 
     let manifest = manifest(http, &release, &version)?;
     let sums = sums(http, &release)?;
@@ -90,89 +81,131 @@ pub(crate) fn plan(http: &Http, version: Option<String>, root: &Path) -> Result<
             },
         );
     }
+
+    let mut entry = serde_json::Map::new();
+    entry.insert("version".to_string(), Value::String(version));
+    entry.insert("date".to_string(), Value::String(date));
+    entry.insert(
+        "rustc_toolchain".to_string(),
+        Value::String(manifest.rustc_toolchain),
+    );
+    entry.insert(
+        "rustc_toolchains".to_string(),
+        serde_json::to_value(manifest.rustc_toolchains)?,
+    );
+    entry.insert("platforms".to_string(), serde_json::to_value(platforms)?);
+
+    let releases = history::existing(root, PATH)?;
     Ok(vec![(
-        root.join("data/rust/forge.json"),
-        json(&Pins {
-            version,
-            rustc_toolchain: manifest.rustc_toolchain,
-            rustc_toolchains: manifest.rustc_toolchains,
-            platforms,
-        })?,
+        root.join(PATH),
+        history::merge(releases, Value::Object(entry), history::RETAIN)?,
     )])
 }
 
-/// Re-verify the pinned release's manifest and checksums still name what the
-/// pin says; a newer release does not invalidate this one.
+/// Re-verify every pinned release's manifest and checksums still name what the
+/// pin says; a newer release does not invalidate an older one.
 pub(crate) fn verify<F: Fetch>(http: &F, root: &Path) -> Result<()> {
-    let pins = source::read_json(root, "data/rust/forge.json")?;
-    let version = pins
-        .get("version")
-        .and_then(Value::as_str)
-        .context("data/rust/forge.json has no version")?;
-    let tag = format!("v{version}");
-
-    let release = source::release_by_tag(http, REPO, &tag)?;
-    let manifest = manifest(http, &release, version)?;
-    let sums = sums(http, &release)?;
-
+    let pins = source::read_json(root, PATH)?;
+    let releases = pins
+        .get("releases")
+        .and_then(Value::as_object)
+        .with_context(|| format!("{PATH} has no releases window"))?;
     let mut failures = Vec::new();
-    let pinned_toolchain = pins
-        .get("rustc_toolchain")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    if pinned_toolchain != manifest.rustc_toolchain {
+
+    let latest = pins.get("latest").and_then(Value::as_str).unwrap_or("");
+    if !releases.contains_key(latest) {
         failures.push(format!(
-            "forge {version}: pinned rustc_toolchain {pinned_toolchain}, manifest names {}",
-            manifest.rustc_toolchain
-        ));
-    }
-    let mut pinned: Vec<&str> = pins
-        .get("rustc_toolchains")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect();
-    let mut upstream: Vec<&str> = manifest
-        .rustc_toolchains
-        .iter()
-        .map(String::as_str)
-        .collect();
-    pinned.sort_unstable();
-    upstream.sort_unstable();
-    if pinned != upstream {
-        failures.push(format!(
-            "forge {version}: pinned rustc_toolchains {pinned:?}, manifest names {upstream:?}"
+            "forge: latest names {latest}, which the releases window does not have"
         ));
     }
 
-    for (system, triple) in PLATFORMS {
-        let file = archive(version, triple);
-        let expected = match source::hash_of(&sums, &file, SUMS) {
-            Ok(expected) => expected,
+    for (version, pins) in releases {
+        if pins.get("version").and_then(Value::as_str) != Some(version.as_str()) {
+            failures.push(format!("forge {version}: entry names another version"));
+            continue;
+        }
+        let tag = format!("v{version}");
+
+        let release = match source::release_by_tag(http, REPO, &tag) {
+            Ok(release) => release,
             Err(err) => {
-                failures.push(format!("forge {version} {system}: {err:#}"));
+                failures.push(format!("forge {version}: {err:#}"));
                 continue;
             }
         };
-        match source::platform_hash(&pins, system) {
-            Ok(pinned) if pinned == expected => {}
-            Ok(pinned) => failures.push(format!(
-                "forge {version} {system}: pinned {pinned}, upstream serves {expected}"
-            )),
-            Err(err) => failures.push(format!("forge {version} {system}: {err:#}")),
-        }
-        let pinned_url = pins
-            .get("platforms")
-            .and_then(|platforms| platforms.get(system))
-            .and_then(|source| source.get("url"))
+        let manifest = match manifest(http, &release, version) {
+            Ok(manifest) => manifest,
+            Err(err) => {
+                failures.push(format!("forge {version}: {err:#}"));
+                continue;
+            }
+        };
+        let sums = match sums(http, &release) {
+            Ok(sums) => sums,
+            Err(err) => {
+                failures.push(format!("forge {version}: {err:#}"));
+                continue;
+            }
+        };
+
+        let pinned_toolchain = pins
+            .get("rustc_toolchain")
             .and_then(Value::as_str)
-            .unwrap_or("");
-        let expected_url = source::release_url(REPO, &tag, &file);
-        if pinned_url != expected_url {
+            .unwrap_or_default();
+        if pinned_toolchain != manifest.rustc_toolchain {
             failures.push(format!(
-                "forge {version} {system}: pinned {pinned_url}, expected {expected_url}"
+                "forge {version}: pinned rustc_toolchain {pinned_toolchain}, manifest names {}",
+                manifest.rustc_toolchain
             ));
+        }
+        let mut pinned: Vec<&str> = pins
+            .get("rustc_toolchains")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        let mut upstream: Vec<&str> = manifest
+            .rustc_toolchains
+            .iter()
+            .map(String::as_str)
+            .collect();
+        pinned.sort_unstable();
+        upstream.sort_unstable();
+        if pinned != upstream {
+            failures.push(format!(
+                "forge {version}: pinned rustc_toolchains {pinned:?}, manifest names {upstream:?}"
+            ));
+        }
+
+        for (system, triple) in PLATFORMS {
+            let file = archive(version, triple);
+            let expected = match source::hash_of(&sums, &file, SUMS) {
+                Ok(expected) => expected,
+                Err(err) => {
+                    failures.push(format!("forge {version} {system}: {err:#}"));
+                    continue;
+                }
+            };
+            match source::platform_hash(pins, system) {
+                Ok(pinned) if pinned == expected => {}
+                Ok(pinned) => failures.push(format!(
+                    "forge {version} {system}: pinned {pinned}, upstream serves {expected}"
+                )),
+                Err(err) => failures.push(format!("forge {version} {system}: {err:#}")),
+            }
+            let pinned_url = pins
+                .get("platforms")
+                .and_then(|platforms| platforms.get(system))
+                .and_then(|source| source.get("url"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let expected_url = source::release_url(REPO, &tag, &file);
+            if pinned_url != expected_url {
+                failures.push(format!(
+                    "forge {version} {system}: pinned {pinned_url}, expected {expected_url}"
+                ));
+            }
         }
     }
     if failures.is_empty() {
@@ -219,6 +252,21 @@ fn check_manifest(mut manifest: Manifest, version: &str) -> Result<Manifest> {
     manifest.rustc_toolchains.sort_unstable();
     manifest.rustc_toolchains.dedup();
     Ok(manifest)
+}
+
+/// The publish date the window is ordered by, as `YYYY-MM-DD`.
+fn published(release: &Value) -> Result<String> {
+    let time = release
+        .get("published_at")
+        .and_then(Value::as_str)
+        .context("the forge release has no published_at")?;
+    time.split('T')
+        .next()
+        .filter(|date| date.len() == 10)
+        .map(str::to_owned)
+        .with_context(|| {
+            format!("the forge release's published_at is {time}, not an ISO 8601 date")
+        })
 }
 
 /// `forge-v<version>-<triple>.tar.gz`, the `.tar.gz` asset name.

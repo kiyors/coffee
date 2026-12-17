@@ -68,11 +68,9 @@ in
     assert rejected (toolchain {
       version = "1";
     });
-    # The error tells the user the version must come from this flake's pins.
-    assert says "Only versions in this flake's pinned data are supported";
-    assert says "wait for the next scheduled crucible update";
-    assert says "or, if you maintain the pins yourself, use";
-    assert says "#crucible-full";
-    assert says "crucible update deno";
+    # The error names the pins and how to stay on one that has left them.
+    assert says "Only the current major is pinned";
+    assert says "keep the crucible revision";
+    assert says "nix flake update nixpkgs";
     pkgs.runCommand "crucible-check-deno-errors" { } "touch $out";
 }

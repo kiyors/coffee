@@ -16,6 +16,7 @@ pub(crate) mod deno;
 pub(crate) mod elm;
 pub(crate) mod forge;
 pub(crate) mod go;
+pub(crate) mod history;
 pub(crate) mod laravel;
 pub(crate) mod node;
 pub(crate) mod package_managers;
@@ -132,9 +133,9 @@ pub fn run(scope: Scope, version: Option<String>, root: &Path) -> Result<()> {
             plan.extend(python::plan(&http, root)?);
             plan.extend(go::plan(&http, root)?);
             plan.extend(zig::plan(&http, root)?);
-            plan.extend(tsrs::plan(&http, root)?);
+            plan.extend(tsrs::plan(&http, None, root)?);
             plan.extend(elm::plan(&http, root)?);
-            plan.extend(laravel::plan(&http, root)?);
+            plan.extend(laravel::plan(&http, None, root)?);
             plan
         }
         Scope::Cargo => cargo::plan(&http, version, root)?,
@@ -145,8 +146,8 @@ pub fn run(scope: Scope, version: Option<String>, root: &Path) -> Result<()> {
         Scope::Python => python::plan(&http, root)?,
         Scope::Go => go::plan(&http, root)?,
         Scope::Zig => zig::plan(&http, root)?,
-        Scope::Tsrs => tsrs::plan(&http, root)?,
-        Scope::Laravel => laravel::plan(&http, root)?,
+        Scope::Tsrs => tsrs::plan(&http, version, root)?,
+        Scope::Laravel => laravel::plan(&http, version, root)?,
         Scope::Blaze => blaze::plan(&http, version, root)?,
         Scope::Forge => forge::plan(&http, version, root)?,
     };

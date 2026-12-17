@@ -9,14 +9,14 @@
 use std::path::Path;
 
 use anyhow::{bail, Context, Result};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::attestation::Fetch;
 use crate::sri;
 
 /// One platform's artifact, as written into `data/<lang>/*.json`.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub(crate) struct Source {
     pub(crate) url: String,
     pub(crate) hash: String,

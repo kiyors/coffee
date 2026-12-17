@@ -1,8 +1,9 @@
-# The public toolchain API: the Laravel CLI release pinned in
+# The public toolchain API: a Laravel CLI release from the window pinned in
 # data/laravel/laravel.json.
 #
-# Upstream ships a single active CLI line (`laravel/cli-releases`), so one pin
-# is kept, the latest release.
+# Upstream ships a single active CLI line (`laravel/cli-releases`), so the
+# window is recent releases of that line rather than several majors; the
+# resolution rules live in lib/common/releases.nix.
 {
   lib,
   pkgs,
@@ -10,25 +11,15 @@
 let
   laravelFor = pkgs.callPackage ./laravel.nix { };
   assertNative = import ../common/cross.nix { inherit lib pkgs; };
+  releases = import ../common/releases.nix { inherit lib; };
   pinned = lib.importJSON ../../data/laravel/laravel.json;
 
-  # "latest" or the pinned version itself; anything else is an error rather
-  # than a silent substitution, like the other pins.
-  resolve =
-    { version }:
-    let
-      spec = lib.trim version;
-    in
-    if spec == "latest" || spec == pinned.version then
-      pinned
-    else
-      throw ''
-        crucible: laravel "${spec}" is not pinned; the pin is ${pinned.version}.
-        Use version = "latest". Only versions in this flake's pinned data are
-        supported: wait for the next scheduled crucible update, or, if you
-        maintain the pins yourself, use `#crucible-full` and run
-        `crucible update laravel`.
-      '';
+  next = ''
+    Pass one of those, or a line such as "0.5". The pin keeps a window of recent
+    releases; to stay on one that has left it, keep the crucible revision your
+    flake.lock already has (`nix flake update nixpkgs` moves nixpkgs without
+    moving crucible).
+  '';
 in
 {
   toolchain =
@@ -36,7 +27,12 @@ in
       version ? "latest",
     }:
     assert (assertNative "laravel" "");
-    laravelFor (resolve {
-      inherit version;
-    });
+    laravelFor (
+      releases.resolve {
+        name = "laravel";
+        spec = version;
+        data = pinned;
+        inherit next;
+      }
+    );
 }

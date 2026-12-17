@@ -29,17 +29,18 @@ let
   # "latest" is the newest pinned release, a major line ("2") picks that
   # major's pin, and an exact release ("2.9.8") is used only as the one pinned
   # for its major. Nothing else: an unpinned release is an error rather than a
-  # silent substitution, like the package-manager pins.
+  # silent substitution, like the package-manager pins. Only the current major
+  # is pinned, so an older one needs the crucible revision that still had it.
   notPinned =
     spec:
     let
-      pins = map (major: "${major} ${(getAttr major pinned).version}") pinnedMajors;
+      pins = map (major: "${major} (${(getAttr major pinned).version})") pinnedMajors;
     in
     throw ''
       crucible: Deno "${spec}" is not pinned; the pins are: ${lib.concatStringsSep ", " pins}.
-      Only versions in this flake's pinned data are supported: wait for the next
-      scheduled crucible update, or, if you maintain the pins yourself, use
-      `#crucible-full` and run `crucible update deno`.
+      Pass one of those or its major. Only the current major is pinned; to stay on a
+      release that has left the pins, keep the crucible revision your flake.lock already
+      has (`nix flake update nixpkgs` moves nixpkgs without moving crucible).
     '';
 
   resolve =

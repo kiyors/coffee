@@ -1,17 +1,59 @@
 {
-  "version": "0.5.5",
-  "platforms": {
-    "x86_64-linux": {
-      "url": "https://github.com/laravel/cli-releases/releases/download/v0.5.5/laravel-cli-x86_64-unknown-linux-gnu.tar.xz",
-      "hash": "sha256-0MOlJqQJ4uB4wSom8djfJYvUpZ0126C9CbYxGbgNHmA="
+  "latest": "0.5.5",
+  "releases": {
+    "0.5.2": {
+      "version": "0.5.2",
+      "date": "2026-12-07",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://github.com/laravel/cli-releases/releases/download/v0.5.2/laravel-cli-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "sha256-g3Il9JDtWuXmmKdT6qdhsp5QDE5xjJe/qxug/abdKB4="
+        },
+        "aarch64-linux": {
+          "url": "https://github.com/laravel/cli-releases/releases/download/v0.5.2/laravel-cli-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "sha256-lOhjmZRDRgZod0rSQwNSC6uFnrh6nz0UpeQzy8Fx6PE="
+        },
+        "aarch64-darwin": {
+          "url": "https://github.com/laravel/cli-releases/releases/download/v0.5.2/laravel-cli-aarch64-apple-darwin.tar.xz",
+          "hash": "sha256-+Mon9Jr5TyKlD/bjaIhQ7O1gKZno1kYIq7eS/fyA7r0="
+        }
+      }
     },
-    "aarch64-linux": {
-      "url": "https://github.com/laravel/cli-releases/releases/download/v0.5.5/laravel-cli-aarch64-unknown-linux-gnu.tar.xz",
-      "hash": "sha256-lwIzmgum1VSOeksZ2x4pp10n2nA5MrozWdyF3Lyc9qo="
+    "0.5.3": {
+      "version": "0.5.3",
+      "date": "2026-12-11",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://github.com/laravel/cli-releases/releases/download/v0.5.3/laravel-cli-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "sha256-x5hVNKCusQqhBTFeoRyrLU9iTNm4+LUUimm7tMb4HMQ="
+        },
+        "aarch64-linux": {
+          "url": "https://github.com/laravel/cli-releases/releases/download/v0.5.3/laravel-cli-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "sha256-UBNoA1UkajxEmvx4y1kuY4RiCDN70IQwJRmOJpO4XsA="
+        },
+        "aarch64-darwin": {
+          "url": "https://github.com/laravel/cli-releases/releases/download/v0.5.3/laravel-cli-aarch64-apple-darwin.tar.xz",
+          "hash": "sha256-MgcgXVKHiz97GYErupelnQNCH+Yi8HXttLrJS/ysjeA="
+        }
+      }
     },
-    "aarch64-darwin": {
-      "url": "https://github.com/laravel/cli-releases/releases/download/v0.5.5/laravel-cli-aarch64-apple-darwin.tar.xz",
-      "hash": "sha256-aEprg5UKiAaFa4QvRMhozmwBGRgEn3wDfiqHKJZZSIo="
+    "0.5.5": {
+      "version": "0.5.5",
+      "date": "2026-12-12",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://github.com/laravel/cli-releases/releases/download/v0.5.5/laravel-cli-x86_64-unknown-linux-gnu.tar.xz",
+          "hash": "sha256-0MOlJqQJ4uB4wSom8djfJYvUpZ0126C9CbYxGbgNHmA="
+        },
+        "aarch64-linux": {
+          "url": "https://github.com/laravel/cli-releases/releases/download/v0.5.5/laravel-cli-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "sha256-lwIzmgum1VSOeksZ2x4pp10n2nA5MrozWdyF3Lyc9qo="
+        },
+        "aarch64-darwin": {
+          "url": "https://github.com/laravel/cli-releases/releases/download/v0.5.5/laravel-cli-aarch64-apple-darwin.tar.xz",
+          "hash": "sha256-aEprg5UKiAaFa4QvRMhozmwBGRgEn3wDfiqHKJZZSIo="
+        }
+      }
     }
   }
 }

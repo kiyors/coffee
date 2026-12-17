@@ -1,5 +1,5 @@
 //! `update tsrs`: pin the release npm's `latest` tag points at, from the
-//! per-platform `@tsrs/*` packages.
+//! per-platform `@tsrs/*` packages, and keep the recent releases beside it.
 //!
 //! tsrs publishes no GitHub release assets. The `tsrs` package is a Node.js
 //! launcher whose optional dependencies hold one native executable per
@@ -10,20 +10,23 @@
 //!
 //! The tag, not the highest version, decides: tsrs versions are prereleases
 //! such as `7.1.0-beta.tsrs4`, and SemVer compares `tsrs10` before `tsrs9`.
+//! `--version` pins one release explicitly, which is also how a window that
+//! predates the retention starts with more than its newest release.
 
 use std::path::Path;
 
 use anyhow::{bail, Context, Result};
 use indexmap::IndexMap;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::Value;
 
-use super::{json, Fetch, Plan};
+use super::{history, Fetch, Plan};
 use crate::http::Http;
 use crate::npm;
 use crate::source::{self, Source};
 
 const REGISTRY: &str = "https://registry.npmjs.org";
+const PATH: &str = "data/tsrs/tsrs.json";
 
 /// Nix system -> the npm package holding that system's executable, in
 /// `lib/common/systems.nix` order. The Linux packages are the glibc builds.
@@ -43,6 +46,9 @@ struct Packument {
     #[serde(rename = "dist-tags")]
     dist_tags: IndexMap<String, String>,
     versions: IndexMap<String, Manifest>,
+    /// version -> publish time (ISO 8601), next to `created` and `modified`.
+    #[serde(default)]
+    time: IndexMap<String, String>,
 }
 
 /// One version's manifest, from the packument or the registry's
@@ -55,19 +61,21 @@ struct Manifest {
     dist: npm::Dist,
 }
 
-/// The pinned format of `data/tsrs/tsrs.json`.
-#[derive(Debug, Serialize)]
-struct Pins {
-    version: String,
-    platforms: IndexMap<String, Source>,
-}
-
 /// Fetch and validate `data/tsrs/tsrs.json`, without writing it.
-pub(crate) fn plan(http: &Http, root: &Path) -> Result<Plan> {
+pub(crate) fn plan(http: &Http, version: Option<String>, root: &Path) -> Result<Plan> {
     let packument: Packument = get(http, &format!("{REGISTRY}/tsrs"))?;
-    let launcher = latest(&packument)?;
+    let launcher = match version.as_deref() {
+        Some(version) => {
+            let version = version.trim().trim_start_matches('v');
+            packument.versions.get(version).with_context(|| {
+                format!("the tsrs packument lists no {version}; without --version the latest tag is pinned")
+            })?
+        }
+        None => latest(&packument)?,
+    };
     let version = launcher.version.clone();
-    println!("tsrs: {version}");
+    let date = published(&packument, &version)?;
+    println!("tsrs: {version} ({date})");
 
     let mut platforms = IndexMap::new();
     for (system, package) in PLATFORMS {
@@ -78,9 +86,16 @@ pub(crate) fn plan(http: &Http, root: &Path) -> Result<Plan> {
         )?;
         platforms.insert(system.to_string(), source(package, &version, &manifest)?);
     }
+
+    let mut release = serde_json::Map::new();
+    release.insert("version".to_string(), Value::String(version));
+    release.insert("date".to_string(), Value::String(date));
+    release.insert("platforms".to_string(), serde_json::to_value(platforms)?);
+
+    let releases = history::existing(root, PATH)?;
     Ok(vec![(
-        root.join("data/tsrs/tsrs.json"),
-        json(&Pins { version, platforms })?,
+        root.join(PATH),
+        history::merge(releases, Value::Object(release), history::RETAIN)?,
     )])
 }
 
@@ -88,56 +103,81 @@ fn get<F: Fetch, T: for<'de> Deserialize<'de>>(http: &F, url: &str) -> Result<T>
     serde_json::from_slice(&http.get(url)?).with_context(|| format!("failed to parse {url}"))
 }
 
-/// Re-verify each pinned platform package's npm registry signature over the
-/// integrity that is in `data/`. The pinned version selects the manifest; the
-/// registry's `latest` tag is deliberately not consulted, so a newer release
-/// cannot invalidate this pin.
+/// Re-verify every pinned release's platform packages against the npm
+/// registry signature over the integrity that is in `data/`. The pinned
+/// version selects the manifest; the registry's `latest` tag is deliberately
+/// not consulted, so a newer release cannot invalidate a pin.
 pub(crate) fn verify<F: Fetch>(http: &F, root: &Path) -> Result<()> {
-    let pins = source::read_json(root, "data/tsrs/tsrs.json")?;
-    let version = pins
-        .get("version")
-        .and_then(Value::as_str)
-        .context("data/tsrs/tsrs.json has no version")?;
+    let pins = source::read_json(root, PATH)?;
+    let releases = pins
+        .get("releases")
+        .and_then(Value::as_object)
+        .with_context(|| format!("{PATH} has no releases window"))?;
     let mut failures = Vec::new();
+
+    let latest = pins.get("latest").and_then(Value::as_str).unwrap_or("");
+    if !releases.contains_key(latest) {
+        failures.push(format!(
+            "tsrs: latest names {latest}, which the releases window does not have"
+        ));
+    }
+
+    // One packument per platform package covers every pinned version, so the
+    // window costs three requests rather than three per release.
     for (system, package) in PLATFORMS {
-        let url = format!("{REGISTRY}/{}/{version}", package.replace('/', "%2F"));
-        let manifest: Manifest = match get(http, &url) {
-            Ok(manifest) => manifest,
-            Err(err) => {
-                failures.push(format!("tsrs {version} {system}: {err:#}"));
+        let packument: Packument =
+            match get(http, &format!("{REGISTRY}/{}", package.replace('/', "%2F"))) {
+                Ok(packument) => packument,
+                Err(err) => {
+                    failures.push(format!("tsrs {system}: {err:#}"));
+                    continue;
+                }
+            };
+        for (version, release) in releases {
+            if release.get("version").and_then(Value::as_str) != Some(version.as_str()) {
+                failures.push(format!("tsrs {version}: entry names another version"));
                 continue;
             }
-        };
-        let expected = match npm::checked_integrity(package, version, &manifest.dist, None) {
-            Ok(integrity) => integrity,
-            Err(err) => {
-                failures.push(format!("tsrs {version} {system}: {err:#}"));
-                continue;
+            let manifest = match packument.versions.get(version) {
+                Some(manifest) => manifest,
+                None => {
+                    failures.push(format!(
+                        "tsrs {version} {system}: registry lists no such release"
+                    ));
+                    continue;
+                }
+            };
+            let expected = match npm::checked_integrity(package, version, &manifest.dist, None) {
+                Ok(integrity) => integrity,
+                Err(err) => {
+                    failures.push(format!("tsrs {version} {system}: {err:#}"));
+                    continue;
+                }
+            };
+            let pinned = match source::platform_hash(release, system) {
+                Ok(pinned) => pinned,
+                Err(err) => {
+                    failures.push(format!("tsrs {version} {system}: {err:#}"));
+                    continue;
+                }
+            };
+            if pinned != expected {
+                failures.push(format!(
+                    "tsrs {version} {system}: pinned {pinned}, signed registry integrity is {expected}"
+                ));
             }
-        };
-        let pinned = match source::platform_hash(&pins, system) {
-            Ok(pinned) => pinned,
-            Err(err) => {
-                failures.push(format!("tsrs {version} {system}: {err:#}"));
-                continue;
+            let pinned_url = release
+                .get("platforms")
+                .and_then(|platforms| platforms.get(system))
+                .and_then(|source| source.get("url"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            if pinned_url != manifest.dist.tarball {
+                failures.push(format!(
+                    "tsrs {version} {system}: pinned {pinned_url}, registry serves {}",
+                    manifest.dist.tarball
+                ));
             }
-        };
-        if pinned != expected {
-            failures.push(format!(
-                "tsrs {version} {system}: pinned {pinned}, signed registry integrity is {expected}"
-            ));
-        }
-        let pinned_url = pins
-            .get("platforms")
-            .and_then(|platforms| platforms.get(system))
-            .and_then(|source| source.get("url"))
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        if pinned_url != manifest.dist.tarball {
-            failures.push(format!(
-                "tsrs {version} {system}: pinned {pinned_url}, registry serves {}",
-                manifest.dist.tarball
-            ));
         }
     }
     if failures.is_empty() {
@@ -156,6 +196,23 @@ fn latest(packument: &Packument) -> Result<&Manifest> {
     packument.versions.get(version).with_context(|| {
         format!("the tsrs packument tags {version} as latest but lists no such version")
     })
+}
+
+/// The publish date the window is ordered by, as `YYYY-MM-DD`.
+fn published(packument: &Packument, version: &str) -> Result<String> {
+    let time = packument
+        .time
+        .get(version)
+        .with_context(|| format!("the tsrs packument has no publish time for {version}"))?;
+    time.split('T')
+        .next()
+        .filter(|date| date.len() == 10)
+        .map(str::to_owned)
+        .with_context(|| {
+            format!(
+                "the tsrs packument's publish time for {version} is {time}, not an ISO 8601 date"
+            )
+        })
 }
 
 /// The launcher must install exactly this release's executable for the
@@ -246,6 +303,17 @@ mod tests {
         };
         assert!(source("@tsrs/darwin-arm64", "1.0.0", &manifest).is_err());
         assert!(source("@tsrs/darwin-arm64", "2.0.0", &manifest).is_err());
+    }
+
+    #[test]
+    fn a_publish_time_must_carry_a_date() {
+        let mut packument = packument();
+        packument.time.insert(
+            "7.1.0-rc.4".to_string(),
+            "2026-12-12T15:38:29.000Z".to_string(),
+        );
+        assert_eq!(published(&packument, "7.1.0-rc.4").unwrap(), "2026-12-12");
+        assert!(published(&packument, "7.1.0-rc.3").is_err());
     }
 
     // A real npm signature (pnpm 11.29.0) exercises source()'s verify path;

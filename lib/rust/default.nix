@@ -14,6 +14,7 @@ let
   forgeFor = pkgs.callPackage ./forge.nix { };
   # Pinned by `crucible update forge`; no hash is needed here.
   forgePins = lib.importJSON ../../data/rust/forge.json;
+  releases = import ../common/releases.nix { inherit lib; };
 
   stable = toolchains.toolchain { };
   nightly = toolchains.toolchain {
@@ -32,36 +33,60 @@ let
     else
       toolchain.version;
 
+  forgeBacks = toolchain: release: builtins.elem (forgeRustc toolchain) release.rustc_toolchains;
+
+  # "latest" and a line pick the newest release that backs this toolchain's
+  # rustc, not simply the newest one: an experimental window means a forge
+  # release can lag the stable rustc pin, and that should keep working with
+  # the previous release instead of failing the whole shell. An exact version
+  # is taken as written, so forge.nix can name the releases that would fit.
   resolveForge =
-    { version }:
+    { toolchain, version }:
     let
       spec = lib.trim version;
-    in
-    if spec == "latest" || spec == forgePins.version then
-      forgePins
-    else
-      throw ''
-        crucible: forge "${spec}" is not pinned; the pin is ${forgePins.version}.
-        Use version = "latest". Only versions in this flake's pinned data are
-        supported: wait for the next scheduled crucible update, or, if you
-        maintain the pins yourself, use `#crucible-full` and run
-        `crucible update forge`.
+      window = releases.releases "forge" forgePins;
+      compatible = builtins.filter (forgeBacks toolchain) window;
+      rustc = forgeRustc toolchain;
+      next = ''
+        Pass one of those, or a line such as "0.2". The pin keeps a window of recent
+        releases, each for the rustc releases it names; to stay on one that has left
+        it, keep the crucible revision your flake.lock already has
+        (`nix flake update nixpkgs` moves nixpkgs without moving crucible).
       '';
+    in
+    if compatible == [ ] then
+      throw ''
+        crucible: no pinned forge release backs Rust ${rustc}, which this toolchain builds with.
+        The window is ${lib.concatStringsSep ", " (map (release: release.version) window)}; forge
+        releases back ${
+          lib.concatStringsSep ", " (lib.unique (lib.concatMap (release: release.rustc_toolchains) window))
+        }.
+        Use cargo, or build forge around one of those releases (see docs/rust.md); a backend only
+        loads into the exact rustc it was compiled against.
+      ''
+    else
+      releases.resolve {
+        name = "forge";
+        inherit spec next;
+        data = forgePins;
+        where = forgeBacks toolchain;
+      };
 in
 toolchains
 // {
   inherit cargo nightly stable;
 
-  # Whether this release of forge has a backend for `toolchain`'s rustc.
-  # `forge` throws for a toolchain the pin does not cover; this lets a flake
+  # Whether any pinned forge release has a backend for `toolchain`'s rustc.
+  # `forge` throws for a toolchain the window does not cover; this lets a flake
   # leave the package out instead (the pinned stable rustc can move before
   # forge catches up with a new release).
-  forgeSupports = toolchain: builtins.elem (forgeRustc toolchain) forgePins.rustc_toolchains;
+  forgeSupports =
+    toolchain: builtins.any (forgeBacks toolchain) (releases.releases "forge" forgePins);
 
   forge =
     {
       toolchain ? stable,
       version ? "latest",
     }:
-    forgeFor (resolveForge { inherit version; }) toolchain;
+    forgeFor (resolveForge { inherit toolchain version; }) toolchain;
 }

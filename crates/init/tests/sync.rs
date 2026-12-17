@@ -796,58 +796,78 @@ fn forge_pin_shape_matches_the_data() {
     let file = "crates/pins/src/update/forge.rs";
     let source = text(file);
     let pins = data("data/rust/forge.json");
-    let version = pins["version"]
-        .as_str()
-        .unwrap_or_else(|| panic!("crucible: {file} pins data/rust/forge.json without a version"));
-    let repo = const_string(&source, file, "pub(crate) const REPO: &str = ");
-
-    // The root `backend/` is the archive's rustc_toolchain; every other
-    // release lives under backend/<release>. Nix decides between the two from
-    // the same fields, so both must be present and consistent.
-    let root = pins["rustc_toolchain"]
-        .as_str()
-        .unwrap_or_else(|| panic!("crucible: data/rust/forge.json has no rustc_toolchain"));
-    let releases: Vec<String> = pins["rustc_toolchains"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|release| release.as_str().map(str::to_owned))
-        .collect();
+    let latest = pins["latest"].as_str().unwrap_or_else(|| {
+        panic!("crucible: data/rust/forge.json has no latest; run `crucible update forge`")
+    });
+    let window = pins["releases"].as_object().cloned().unwrap_or_default();
     assert!(
-        releases.iter().any(|release| release == root),
-        "crucible: data/rust/forge.json's rustc_toolchain {root} is not in rustc_toolchains; \
+        window.contains_key(latest),
+        "crucible: data/rust/forge.json's latest {latest} is not in its releases window; \
          run `crucible update forge`"
     );
+    let repo = const_string(&source, file, "pub(crate) const REPO: &str = ");
 
     let systems = strings(&text("lib/common/systems.nix"));
     let pairs = rust_pairs(&source, file, "PLATFORMS: [(&str, &str); 3] = [");
-    let platforms = pins["platforms"].as_object().cloned().unwrap_or_default();
-    assert_systems(
-        &platforms.keys().cloned().collect::<Vec<_>>(),
-        &systems,
-        file,
-    );
 
-    for (system, triple) in &pairs {
-        let platform = platforms
-            .get(system)
-            .unwrap_or_else(|| panic!("crucible: data/rust/forge.json has no {system} archive"));
-        let url = platform["url"].as_str().unwrap_or_default();
+    for (version, pin) in window {
         assert_eq!(
-            url,
-            format!(
-                "https://github.com/{repo}/releases/download/v{version}/forge-v{version}-{triple}.tar.gz"
-            ),
-            "crucible: forge {version} on {system} does not use the archive name {file} builds; \
-             run `crucible update forge`"
+            pin["version"].as_str(),
+            Some(version.as_str()),
+            "crucible: forge {version} names another version; run `crucible update forge`"
         );
+        assert_eq!(
+            pin["date"].as_str().map(str::len),
+            Some(10),
+            "crucible: forge {version} needs a YYYY-MM-DD date; run `crucible update forge`"
+        );
+
+        // The root `backend/` is the archive's rustc_toolchain; every other
+        // release lives under backend/<release>. Nix decides between the two
+        // from the same fields, so both must be present and consistent.
+        let root = pin["rustc_toolchain"].as_str().unwrap_or_else(|| {
+            panic!("crucible: data/rust/forge.json's {version} has no rustc_toolchain")
+        });
+        let releases: Vec<String> = pin["rustc_toolchains"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|release| release.as_str().map(str::to_owned))
+            .collect();
         assert!(
-            platform["hash"]
-                .as_str()
-                .is_some_and(|hash| hash.starts_with("sha256-")),
-            "crucible: forge {version} on {system} must carry an SRI hash; \
-             run `crucible update forge`"
+            releases.iter().any(|release| release == root),
+            "crucible: data/rust/forge.json's {version} rustc_toolchain {root} is not in \
+             rustc_toolchains; run `crucible update forge`"
         );
+
+        let platforms = pin["platforms"].as_object().cloned().unwrap_or_default();
+        assert_systems(
+            &platforms.keys().cloned().collect::<Vec<_>>(),
+            &systems,
+            file,
+        );
+
+        for (system, triple) in &pairs {
+            let platform = platforms.get(system).unwrap_or_else(|| {
+                panic!("crucible: data/rust/forge.json has no {version} {system} archive")
+            });
+            let url = platform["url"].as_str().unwrap_or_default();
+            assert_eq!(
+                url,
+                format!(
+                    "https://github.com/{repo}/releases/download/v{version}/forge-v{version}-{triple}.tar.gz"
+                ),
+                "crucible: forge {version} on {system} does not use the archive name {file} builds; \
+                 run `crucible update forge`"
+            );
+            assert!(
+                platform["hash"]
+                    .as_str()
+                    .is_some_and(|hash| hash.starts_with("sha256-")),
+                "crucible: forge {version} on {system} must carry an SRI hash; \
+                 run `crucible update forge`"
+            );
+        }
     }
 }
 

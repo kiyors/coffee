@@ -1,23 +1,53 @@
 {
-  "version": "0.2.1",
-  "rustc_toolchain": "1.100.1",
-  "rustc_toolchains": [
-    "1.100.1",
-    "1.99.1",
-    "nightly-2026-11-13"
-  ],
-  "platforms": {
-    "x86_64-linux": {
-      "url": "https://github.com/0xtlt/forge/releases/download/v0.2.1/forge-v0.2.1-x86_64-unknown-linux-gnu.tar.gz",
-      "hash": "sha256-wO8Hy7NZ0Cr4detajTUGtJdA1hwCaPx4rdWsVy77DG0="
+  "latest": "0.2.1",
+  "releases": {
+    "0.2.0": {
+      "version": "0.2.0",
+      "date": "2026-12-11",
+      "rustc_toolchain": "1.100.1",
+      "rustc_toolchains": [
+        "1.100.1",
+        "1.99.1",
+        "nightly-2026-11-13"
+      ],
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://github.com/0xtlt/forge/releases/download/v0.2.0/forge-v0.2.0-x86_64-unknown-linux-gnu.tar.gz",
+          "hash": "sha256-1zkxQ86GPx+Jh8bGc1FGkY1ChGovWyLff6NkOwLavNE="
+        },
+        "aarch64-linux": {
+          "url": "https://github.com/0xtlt/forge/releases/download/v0.2.0/forge-v0.2.0-aarch64-unknown-linux-gnu.tar.gz",
+          "hash": "sha256-9wvXIR83y9S7OJYLD6eJ7kX+nGzwMkfqcTjrGObeP+4="
+        },
+        "aarch64-darwin": {
+          "url": "https://github.com/0xtlt/forge/releases/download/v0.2.0/forge-v0.2.0-aarch64-apple-darwin.tar.gz",
+          "hash": "sha256-+/nfLosQnzJBshMK2ruMIxMzgZSzj8zUxKPLT6sv76A="
+        }
+      }
     },
-    "aarch64-linux": {
-      "url": "https://github.com/0xtlt/forge/releases/download/v0.2.1/forge-v0.2.1-aarch64-unknown-linux-gnu.tar.gz",
-      "hash": "sha256-QXBQcdUExXIowqDafwv+GRhNJ6toQ78ibSA6An4uQHY="
-    },
-    "aarch64-darwin": {
-      "url": "https://github.com/0xtlt/forge/releases/download/v0.2.1/forge-v0.2.1-aarch64-apple-darwin.tar.gz",
-      "hash": "sha256-zzPquNQpn8lSnkwgFlrFtu1MjTDeJb179Tbb474eKTg="
+    "0.2.1": {
+      "version": "0.2.1",
+      "date": "2026-12-14",
+      "rustc_toolchain": "1.100.1",
+      "rustc_toolchains": [
+        "1.100.1",
+        "1.99.1",
+        "nightly-2026-11-13"
+      ],
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://github.com/0xtlt/forge/releases/download/v0.2.1/forge-v0.2.1-x86_64-unknown-linux-gnu.tar.gz",
+          "hash": "sha256-wO8Hy7NZ0Cr4detajTUGtJdA1hwCaPx4rdWsVy77DG0="
+        },
+        "aarch64-linux": {
+          "url": "https://github.com/0xtlt/forge/releases/download/v0.2.1/forge-v0.2.1-aarch64-unknown-linux-gnu.tar.gz",
+          "hash": "sha256-QXBQcdUExXIowqDafwv+GRhNJ6toQ78ibSA6An4uQHY="
+        },
+        "aarch64-darwin": {
+          "url": "https://github.com/0xtlt/forge/releases/download/v0.2.1/forge-v0.2.1-aarch64-apple-darwin.tar.gz",
+          "hash": "sha256-zzPquNQpn8lSnkwgFlrFtu1MjTDeJb179Tbb474eKTg="
+        }
+      }
     }
   }
 }

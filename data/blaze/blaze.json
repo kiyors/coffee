@@ -1,13 +1,33 @@
 {
-  "version": "0.20261127.0",
-  "platforms": {
-    "aarch64-linux": {
-      "url": "https://github.com/indexable-inc/blaze/releases/download/v0.20261127.0/blaze-v0.20261127.0-aarch64-unknown-linux-gnu.tar.xz",
-      "hash": "sha256-BZaqFBAW7waK48+RkYgflmHWqCTLxWEmffTrVKQB+8k="
+  "latest": "0.20261127.0",
+  "releases": {
+    "0.20261122.0": {
+      "version": "0.20261122.0",
+      "date": "2026-11-22",
+      "platforms": {
+        "aarch64-linux": {
+          "url": "https://github.com/indexable-inc/blaze/releases/download/v0.20261122.0/blaze-v0.20261122.0-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "sha256-NpE4NxhhEi1LRIzxXVidT0rMhaAqlg0s4l/VDBCh2FU="
+        },
+        "aarch64-darwin": {
+          "url": "https://github.com/indexable-inc/blaze/releases/download/v0.20261122.0/blaze-v0.20261122.0-aarch64-apple-darwin.tar.xz",
+          "hash": "sha256-4aT35CIdYvVfOh6l7mjkjD61L36ci0lN+dHjZmlsG84="
+        }
+      }
     },
-    "aarch64-darwin": {
-      "url": "https://github.com/indexable-inc/blaze/releases/download/v0.20261127.0/blaze-v0.20261127.0-aarch64-apple-darwin.tar.xz",
-      "hash": "sha256-ZgnKz9IlZUXjf2hQqvTDmo/jhhZkHDzEUPatN3atpi4="
+    "0.20261127.0": {
+      "version": "0.20261127.0",
+      "date": "2026-11-27",
+      "platforms": {
+        "aarch64-linux": {
+          "url": "https://github.com/indexable-inc/blaze/releases/download/v0.20261127.0/blaze-v0.20261127.0-aarch64-unknown-linux-gnu.tar.xz",
+          "hash": "sha256-BZaqFBAW7waK48+RkYgflmHWqCTLxWEmffTrVKQB+8k="
+        },
+        "aarch64-darwin": {
+          "url": "https://github.com/indexable-inc/blaze/releases/download/v0.20261127.0/blaze-v0.20261127.0-aarch64-apple-darwin.tar.xz",
+          "hash": "sha256-ZgnKz9IlZUXjf2hQqvTDmo/jhhZkHDzEUPatN3atpi4="
+        }
+      }
     }
   }
 }
