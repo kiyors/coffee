@@ -1,8 +1,8 @@
 # Architecture
 
 crucible builds language toolchains for Nix from each language's own upstream release artifacts.
-It never builds them from source or goes through another overlay. It covers Rust, Node.js
-(with Vite+), Deno, Elm, Python (with uv), Go, Zig, LLVM, Lean 4 and the tsrs type checker, each in its own `lib/<lang>/`, `data/<lang>/` and
+It never builds them from source or goes through another overlay. It covers Rust (with `forge` and `blaze`), Node.js
+(with Vite+), Deno, Elm, Python (with uv), Go, Zig, Laravel CLI, LLVM, Lean 4 and the tsrs type checker, each in its own `lib/<lang>/`, `data/<lang>/` and
 `tests/<lang>/`. This
 file explains how the pieces fit together. The README covers how to use them.
 
@@ -440,9 +440,11 @@ process.
 
 `pins`:
 
-- `update/`: `update [all|cargo|rust|node|deno|python|go|zig|tsrs|swift|elixir|hashi]`. The last
-  three are nixpkgs-only names: clap accepts them so `run` and `check` can return the shared
-  `pin::unsupported` error instead of a silent no-op. The real families fetch and validate **every** pin before writing
+- `update/`: `update [all|cargo|rust|node|deno|elm|python|go|zig|tsrs|laravel|llvm|lean|blaze|forge|swift|elixir|hashi]`.
+  The last three are nixpkgs-only names: clap accepts them so `run` and `check` can return the shared
+  `pin::unsupported` error instead of a silent no-op. Windowed GitHub release updaters share
+  `update/github_window.rs` (`AssetDigestSpec` for LLVM and Lean 4; `ChecksumSpec` for Laravel CLI
+  and blaze), `source.rs` release/date helpers, and `update/history.rs` retention. The real families fetch and validate **every** pin before writing
   anything, then replaces each file atomically in a fixed order, under a
   `.crucible-update.lock` in the repo root. A half-written pin is worse than a stale one,
   because the flake would fail to evaluate. The nightly search fetches up to a month of dated
@@ -619,8 +621,30 @@ against.
   those inputs. It also owns the Home Manager module check, since the main flake must keep
   nixpkgs as its only input.
 - `.github/workflows/`: `check.yaml` (format and hooks, then a build matrix on x86_64-linux,
-  aarch64-linux and macOS), `update.yaml` (daily `crucible update` + `nix flake update`, opening
-  a PR), and `hestia-gc.yaml` (cache GC). Nix setup is in `.github/actions/setup-nix`.
+  aarch64-linux and macOS), `update.yaml` (36-hour `crucible update`, running `checks` and
+  `provenance` before committing straight to `main`; windowed `{ latest, releases }` pins are
+  auto-discovered), and `hestia-gc.yaml` (cache GC). Nix setup is in `.github/actions/setup-nix`.
+
+## Adding a new language or pin
+
+For a new windowed GitHub-release toolchain:
+
+1. **Pin updater (`crates/pins`)**: add `crates/pins/src/update/<lang>.rs` using
+   `github_window::AssetDigestSpec` (or `ChecksumSpec`), register it in `for_each_real_scope!` and
+   `SCOPES` in `crates/pins/src/update/mod.rs`, add `PLATFORMS` to
+   `crates/pins/src/lib.rs::every_system_table_agrees`, and mirror the scope string in
+   `crates/crucible/tests/cli.rs` (plus `crates/crucible/src/main.rs` `--version` doc if it accepts
+   `--version`).
+2. **Data & sync tests**: run `crucible-full update <lang>` to generate `data/<lang>/<lang>.json`
+   (never hand-edit `data/`), and add an entry in `crates/init/tests/sync.rs` (using
+   `assert_github_asset_window` or `window_entries`).
+3. **Nix toolchain (`lib/<lang>/`)**: wire `default.nix` and `toolchain.nix` via
+   `releases.windowToolchain` in `lib/common/releases.nix`, and build the derivation using
+   `releases.platformSource` (and `lib/common/unpack.nix` for `.tar.zst` archives).
+4. **Flake, Home Manager, tests & docs**: expose it in `default.nix`, `flake.nix`, `modules/home-manager.nix`
+   (`simpleTools` if it only needs `package` + `extraPackages`), `dev/flake.nix` (`home-manager-module`),
+   `tests/<lang>/default.nix` (reusing `tests/lib.nix`) + `tests/default.nix`, and `README.md` /
+   `docs/<lang>.md`. `.github/workflows/update.yaml` picks up `{ latest, releases }` files automatically.
 
 ## Invariants
 
