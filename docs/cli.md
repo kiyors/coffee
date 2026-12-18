@@ -95,5 +95,5 @@ nix run .#crucible-full -- update forge --version 0.2.1
 ## CI update workflow
 
 - Runs every **36 hours** (checked on a 12-hour cron at **00:17** and **12:17 UTC**, running one out of every three slots).
-- Downloads the latest released CLI (verified against `SHA256SUMS` and `gh attestation verify`), or builds from source via `nix run .#crucible-full -- update` when `Cargo.toml`/`Cargo.lock`/`crates/` changed since the last tag.
+- Downloads the latest released CLI (or the rolling `ci-latest` prerelease published by `cli-binary.yaml` whenever `Cargo.toml`/`Cargo.lock`/`crates/`/`data/node/release-keys.asc` change on `main`), verified against `SHA256SUMS` and `gh attestation verify`. Both `update` and `provenance` reuse that verified binary when it matches `HEAD`, and fall back to `nix run .#crucible-full` otherwise.
 - When `data/` changes, runs the full `checks` matrix (`x86_64-linux`, `aarch64-linux`, `aarch64-darwin`) before committing and pushing directly to `main`.

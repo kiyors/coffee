@@ -1,11 +1,12 @@
 name: update
 
 # The scheduled pin refresh: run `crucible update` with the latest released
-# CLI when the CLI's source has not changed since that release, and otherwise
-# (or before the first release) with `nix run .#crucible-full` built from this
-# checkout. An older release writes data/ in the shape it knew, dropping what
-# newer code pins (free-threaded Python, say), so it must not run. Then, when
-# data/ changed, run the check workflow's builds on x86_64-linux,
+# CLI (or the rolling `ci-latest` prerelease published by `cli-binary.yaml`)
+# when the CLI's source has not changed since that tag, and otherwise (or
+# before a matching release exists) with `nix run .#crucible-full` built from
+# this checkout. An older binary writes data/ in the shape it knew, dropping
+# what newer code pins (free-threaded Python, say), so it must not run. Then,
+# when data/ changed, run the check workflow's builds on x86_64-linux,
 # aarch64-linux and macOS on the refreshed data, and commit it straight to
 # main. A refresh is data only, so nothing here needs a pull request, a review
 # or the "Allow GitHub Actions to create and approve pull requests" setting.
@@ -36,6 +37,8 @@ jobs:
     timeout-minutes: 30
     outputs:
       data_changed: ${{ steps.changed.outputs.data_changed }}
+      mode: ${{ steps.download.outputs.mode }}
+      asset: ${{ steps.download.outputs.asset }}
     steps:
       - name: Check 36-hour schedule gate
         id: gate
@@ -68,29 +71,43 @@ jobs:
         run: |
           set -euo pipefail
           work="$RUNNER_TEMP/cli"
-          mkdir -p "$work"
-          tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)"
-          if [ -z "${tag:-}" ] || [ "$tag" = "null" ]; then
-            echo "no release found; using nix run .#crucible-full -- update instead"
+          bin_dir="$RUNNER_TEMP/cli-bin"
+          mkdir -p "$work" "$bin_dir"
+
+          matches_head() {
+            local tag="$1"
+            git rev-parse -q --verify "refs/tags/$tag" >/dev/null 2>&1 || return 1
+            # Everything package.nix builds the CLI from. Any change since the
+            # tag means the binary is not this checkout's updater.
+            git diff --quiet "$tag" HEAD -- Cargo.toml Cargo.lock crates data/node/release-keys.asc
+          }
+
+          release_tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)"
+          ci_tag="$(gh release view ci-latest --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)"
+
+          chosen_tag=""
+          asset=""
+          if [ -n "${release_tag:-}" ] && [ "$release_tag" != "null" ] && matches_head "$release_tag"; then
+            chosen_tag="$release_tag"
+            asset="crucible-${release_tag#v}-x86_64-unknown-linux-musl.tar.gz"
+          elif [ -n "${ci_tag:-}" ] && [ "$ci_tag" != "null" ] && matches_head "$ci_tag"; then
+            chosen_tag="$ci_tag"
+            asset="crucible-ci-x86_64-unknown-linux-musl.tar.gz"
+          else
+            echo "no matching release or ci-latest binary for HEAD; using nix run .#crucible-full -- update instead"
             echo "mode=nix" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Everything package.nix builds the CLI from. Any change since the
-          # tag means the release is not this checkout's updater.
-          if ! git diff --quiet "$tag" HEAD -- Cargo.toml Cargo.lock crates data/node/release-keys.asc; then
-            echo "the CLI changed since $tag; using nix run .#crucible-full -- update instead"
-            echo "mode=nix" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          asset="crucible-${tag#v}-x86_64-unknown-linux-musl.tar.gz"
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
+
+          echo "using prebuilt CLI from $chosen_tag ($asset)"
+          gh release download "$chosen_tag" --repo "$GITHUB_REPOSITORY" \
             --pattern "$asset" --pattern SHA256SUMS --dir "$work"
           [ -f "$work/$asset" ] || {
-            echo "error: release $tag has no $asset" >&2
+            echo "error: release $chosen_tag has no $asset" >&2
             exit 1
           }
           [ -f "$work/SHA256SUMS" ] || {
-            echo "error: release $tag has no SHA256SUMS" >&2
+            echo "error: release $chosen_tag has no SHA256SUMS" >&2
             exit 1
           }
           # Verify the tarball against the sums the release publishes.
@@ -104,12 +121,12 @@ jobs:
             echo "error: sha256 mismatch for $asset: expected $expected, got $actual" >&2
             exit 1
           fi
-          # And the attestation the release workflow added.
+          # And the attestation the release or cli-binary workflow added.
           gh attestation verify "$work/$asset" --repo "$GITHUB_REPOSITORY"
-          mkdir "$work/bin"
-          tar -xzf "$work/$asset" -C "$work/bin"
-          "$work/bin/crucible" update
+          tar -xzf "$work/$asset" -C "$bin_dir"
+          "$bin_dir/crucible" update
           echo "mode=released" >> "$GITHUB_OUTPUT"
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
 
       # The fallback builds the CLI from this checkout, so it needs Nix; the
       # released path does not. It runs before the first release and whenever
@@ -143,6 +160,15 @@ jobs:
           name: data
           path: ${{ runner.temp }}/data.patch
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: >-
+          steps.gate.outputs.run == 'true'
+          && steps.changed.outputs.data_changed == 'true'
+          && steps.download.outputs.mode == 'released'
+        with:
+          name: cli
+          path: ${{ runner.temp }}/cli
+
   checks:
     needs: update
     if: needs.update.outputs.data_changed == 'true'
@@ -167,11 +193,11 @@ jobs:
           os: ${{ matrix.os }}
 
   provenance:
-    # Re-verify the provenance of the freshly written pins with the CLI built
-    # from this checkout: even when `update` used a released binary, only this
-    # tree's `--check` knows about all the current trust anchors. It runs on
-    # the refreshed data rather than main, so it applies the same patch the
-    # checks job did. Publication is gated on this job below.
+    # Re-verify the provenance of the freshly written pins. When `update` used a
+    # prebuilt CLI whose tag matched HEAD's CLI inputs, reuse that same verified
+    # binary; otherwise fall back to `nix run .#crucible-full -- update --check`.
+    # It runs on the refreshed data rather than main, so it applies the same
+    # patch the checks job did. Publication is gated on this job below.
     #
     # This workflow only runs on a schedule or a manual dispatch on the base
     # repository, so `github.token` is always available here; pull-request
@@ -184,14 +210,41 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-nix
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: data
           path: ${{ runner.temp }}/data
       - name: Apply the data refresh
         run: git apply "$RUNNER_TEMP/data/data.patch"
-      - name: Re-verify pin provenance
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.update.outputs.mode == 'released'
+        with:
+          name: cli
+          path: ${{ runner.temp }}/cli
+      - name: Re-verify pin provenance with released CLI
+        if: needs.update.outputs.mode == 'released'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          CLI_ASSET: ${{ needs.update.outputs.asset }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/cli"
+          bin_dir="$RUNNER_TEMP/cli-bin"
+          mkdir -p "$bin_dir"
+          expected="$(grep -F "$CLI_ASSET" "$work/SHA256SUMS" | awk '{print $1}' || true)"
+          actual="$(sha256sum "$work/$CLI_ASSET" | awk '{print $1}')"
+          if [ -z "${expected:-}" ] || [ "$expected" != "$actual" ]; then
+            echo "error: sha256 mismatch for $CLI_ASSET" >&2
+            exit 1
+          fi
+          gh attestation verify "$work/$CLI_ASSET" --repo "$GITHUB_REPOSITORY"
+          tar -xzf "$work/$CLI_ASSET" -C "$bin_dir"
+          "$bin_dir/crucible" update --check
+      - uses: ./.github/actions/setup-nix
+        if: needs.update.outputs.mode == 'nix'
+      - name: Re-verify pin provenance with repo CLI
+        if: needs.update.outputs.mode == 'nix'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: nix run .#crucible-full -- update --check
