@@ -1,17 +1,17 @@
 {
-  "version": "0.13.17",
+  "version": "0.14.0",
   "platforms": {
     "x86_64-linux": {
-      "url": "https://github.com/astral-sh/uv/releases/download/0.13.17/uv-x86_64-unknown-linux-gnu.tar.gz",
-      "hash": "sha256-rtMuXX+D2o2R3FzSZnkSgussTQOTroJdJnhtHPcqxVw="
+      "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-gnu.tar.gz",
+      "hash": "sha256-XvCZQ0h1qckXjbTG0Fi4KfmwYZqvkljuON7ISKzCFrk="
     },
     "aarch64-linux": {
-      "url": "https://github.com/astral-sh/uv/releases/download/0.13.17/uv-aarch64-unknown-linux-gnu.tar.gz",
-      "hash": "sha256-Lu/C04acrz03twmsfAa17fQf7a4oagwNmPYu4g+JgLQ="
+      "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-aarch64-unknown-linux-gnu.tar.gz",
+      "hash": "sha256-jAL67Y7KH7qZGUqe5WxHlf942JS7KFWcwomCV9eoj+8="
     },
     "aarch64-darwin": {
-      "url": "https://github.com/astral-sh/uv/releases/download/0.13.17/uv-aarch64-apple-darwin.tar.gz",
-      "hash": "sha256-EtflKDpBB3FjiZQNi3ue/z5egVLt889Rsm06e2c2tKs="
+      "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-aarch64-apple-darwin.tar.gz",
+      "hash": "sha256-nymj8ir/dxy1aV614/d+NZF35tCeoCeLCqOSjsa2P7E="
     }
   }
 }

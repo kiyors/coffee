@@ -37,19 +37,19 @@
       "layout": "tarball"
     },
     "12": {
-      "version": "12.30.0",
+      "version": "12.30.1",
       "platforms": {
         "x86_64-linux": {
-          "url": "https://github.com/pnpm/pnpm/releases/download/v12.30.0/pnpm-linux-x64.tar.gz",
-          "hash": "sha256-uU2t9bA+c0z3c0DSsw/f7KeH7NP5iqmEFYLXbFfQDPU="
+          "url": "https://github.com/pnpm/pnpm/releases/download/v12.30.1/pnpm-linux-x64.tar.gz",
+          "hash": "sha256-SbtSb7wnNTi+czdG0ESsAW8gsSx0v1fdNfUpbEM8osI="
         },
         "aarch64-linux": {
-          "url": "https://github.com/pnpm/pnpm/releases/download/v12.30.0/pnpm-linux-arm64.tar.gz",
-          "hash": "sha256-eEse02uFYfcMot9iuUSjL/MM3qySx15X2FqWOYM+AyY="
+          "url": "https://github.com/pnpm/pnpm/releases/download/v12.30.1/pnpm-linux-arm64.tar.gz",
+          "hash": "sha256-Z4oeF7PH4sRyIrawxk5GG6yapaOSwJP+hoQlkanEgyI="
         },
         "aarch64-darwin": {
-          "url": "https://github.com/pnpm/pnpm/releases/download/v12.30.0/pnpm-darwin-arm64.tar.gz",
-          "hash": "sha256-0ENTtB4jj53FKuxV5Fy1ZRSlVgdew+ka6r7qOkM88wc="
+          "url": "https://github.com/pnpm/pnpm/releases/download/v12.30.1/pnpm-darwin-arm64.tar.gz",
+          "hash": "sha256-sSJoDNKgxieFZ9AzGDSNS8cjb1nVG06HXuQzOGpt90c="
         }
       },
       "layout": "tarball"
