@@ -43,6 +43,10 @@ in
       }
       ''
         export HOME=$TMPDIR
+        test ! -e ${lean}/lib
+        for tool in clang clang++ ld.lld ld64.lld lld llvm-ar; do
+          test ! -e ${lean}/bin/$tool
+        done
         lean --version | grep -qF "Lean (version ${lean.version}"
         lake --version | grep -qF "(Lean version ${lean.version}"
         lean --run ${./hello.lean} > out

@@ -35,16 +35,17 @@ let
     "libssl.a"
     "libcrypto.a"
   ];
+  root = "$out/libexec/lean";
   linuxInstall = ''
     # The archive links its launchers against FHS glibc; point their
     # interpreters at the store loader while keeping their $ORIGIN RUNPATHs.
     interpreter="$(cat ${stdenv.cc}/nix-support/dynamic-linker)"
-    for f in $out/bin/*; do
+    for f in ${root}/bin/*; do
       if patchelf --print-interpreter "$f" >/dev/null 2>&1; then
         patchelf --set-interpreter "$interpreter" "$f"
       fi
     done
-    patchShebangs $out/bin
+    patchShebangs ${root}/bin
 
     # Lake and leanc would otherwise invoke the bundled clang with its FHS
     # sysroot and glibc. Expose the archive's static C/C++ and system
@@ -52,16 +53,31 @@ let
     # them, and route both tools through Nix's wrapped gcc. Use Nix's ar for
     # Lean archives too.
     ${lib.concatMapStrings (name: ''
-      ln -s ../${name} $out/lib/lean/${name}
+      ln -s ../${name} ${root}/lib/lean/${name}
     '') bundledLibs}
-    wrapProgram $out/bin/lake --set-default LEAN_CC ${cc}
-    wrapProgram $out/bin/leanc --set-default LEAN_CC ${cc}
+    wrapProgram ${root}/bin/lake --set-default LEAN_CC ${cc}
+    wrapProgram ${root}/bin/leanc --set-default LEAN_CC ${cc}
 
-    rm -f $out/bin/llvm-ar
-    ln -s ${ar} $out/bin/llvm-ar
+    rm -f ${root}/bin/llvm-ar
+    ln -s ${ar} ${root}/bin/llvm-ar
     # Nothing passes --sysroot any more, so the bundled glibc is unused and
     # carries a reference to the old build's store loader.
-    rm -rf $out/lib/glibc
+    rm -rf ${root}/lib/glibc
+  '';
+  # Keep the unpacked toolchain whole under libexec/lean so its executables
+  # find the bundled clang/LLVM and library tree relative to their real path,
+  # while exposing only Lean's own executables in $out/bin. Leaving $out/lib
+  # and the bundled LLVM tools out prevents buildEnv collisions with Rust
+  # (lib/libLLVM.dylib) and LLVM (bin/clang, bin/ld64.lld, bin/llvm-ar).
+  linkBin = ''
+    mkdir -p $out/bin
+    for f in ${root}/bin/*; do
+      name="$(basename "$f")"
+      case "$name" in
+        clang | clang++ | ld.lld | ld64.lld | lld | llvm-ar) continue ;;
+      esac
+      ln -s "../libexec/lean/bin/$name" "$out/bin/$name"
+    done
   '';
 
   drv = stdenv.mkDerivation {
@@ -87,7 +103,8 @@ let
     # lean-<version>-<platform>/ root instead of guessing it.
     dontUnpack = true;
     installPhase = unpack {
-      extraInstall = lib.optionalString isLinux linuxInstall;
+      dest = root;
+      extraInstall = lib.optionalString isLinux linuxInstall + linkBin;
     };
 
     # Stripping invalidates the code signatures on the macOS arm64 binaries
