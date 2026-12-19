@@ -1,5 +1,5 @@
 {
-  "latest": "7.1.0-rc.5",
+  "latest": "7.1.0",
   "releases": {
     "7.1.0-rc.2": {
       "version": "7.1.0-rc.2",
@@ -70,6 +70,24 @@
         "aarch64-darwin": {
           "url": "https://registry.npmjs.org/@tsrs/darwin-arm64/-/darwin-arm64-7.1.0-rc.5.tgz",
           "hash": "sha512-aQ3DaVQvjWqUvCOdnGQyn5bQyu5PqWWHp5jQUEpyy6u1CtZE5omlc9a9V+1HKTdA6B/mAyAKsMMFAT3LOvdWOA=="
+        }
+      }
+    },
+    "7.1.0": {
+      "version": "7.1.0",
+      "date": "2026-12-18",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://registry.npmjs.org/@tsrs/linux-x64-gnu/-/linux-x64-gnu-7.1.0.tgz",
+          "hash": "sha512-V7kG7ZCcySzxBL5pGMbUhJjCkKvWqWLsnLijMHaaXMxTRl233RS2uezDWQEQPfn+fBtPSXDMCDmifLVh9G0Tvg=="
+        },
+        "aarch64-linux": {
+          "url": "https://registry.npmjs.org/@tsrs/linux-arm64-gnu/-/linux-arm64-gnu-7.1.0.tgz",
+          "hash": "sha512-/Ej76GLto1RIHJsQIKnkCqis0aIVi6BK0Y5WE+ZOAXCTlHiOOZFoQJP4BelIF5hM3wcO430xw/SkemjiuILPJw=="
+        },
+        "aarch64-darwin": {
+          "url": "https://registry.npmjs.org/@tsrs/darwin-arm64/-/darwin-arm64-7.1.0.tgz",
+          "hash": "sha512-n+Wyajwi6dKXjlyUS7Qh3LVUbJTgUEi1y6C+/s0hMt+zzq/E5F0gtqC8WhUHbxhJeYFR7XFD3TzZVO/hC6n3Qg=="
         }
       }
     }

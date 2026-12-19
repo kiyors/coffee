@@ -1,20 +1,20 @@
 {
-  "version": "1.11.0",
+  "version": "1.11.1",
   "platforms": {
     "x86_64-linux": {
-      "url": "https://github.com/voidzero-dev/vite-plus/releases/download/v1.11.0/vp-x86_64-unknown-linux-gnu.tar.gz",
-      "hash": "sha256-P1zWOhgmSaGBFy98zgH1ohfNfmVSscw9bnRlGbI532A="
+      "url": "https://github.com/voidzero-dev/vite-plus/releases/download/v1.11.1/vp-x86_64-unknown-linux-gnu.tar.gz",
+      "hash": "sha256-0YMImqF6Kia4xozReruwLrvTrEfptqp13Kac7CNMz0w="
     },
     "aarch64-linux": {
-      "url": "https://github.com/voidzero-dev/vite-plus/releases/download/v1.11.0/vp-aarch64-unknown-linux-gnu.tar.gz",
-      "hash": "sha256-Nt2IyFhxLXGo2q9c5P3iKfLWFDi43TfOfkgw03BYY8c="
+      "url": "https://github.com/voidzero-dev/vite-plus/releases/download/v1.11.1/vp-aarch64-unknown-linux-gnu.tar.gz",
+      "hash": "sha256-H7AfLL4tMJSKADckDRHn22IFSEcstm23sw5z+bYsmW8="
     },
     "aarch64-darwin": {
-      "url": "https://github.com/voidzero-dev/vite-plus/releases/download/v1.11.0/vp-aarch64-apple-darwin.tar.gz",
-      "hash": "sha256-rDj1r03GibSlDzh2FuMMHTAZagWMcPDkWOhPHIeoIis="
+      "url": "https://github.com/voidzero-dev/vite-plus/releases/download/v1.11.1/vp-aarch64-apple-darwin.tar.gz",
+      "hash": "sha256-cBOJGhrLMfu6QN2Ekx0yfYJKBxeIRIljN/OFF5GlcUo="
     }
   },
-  "root": "vite-plus@1.11.0_aa3919dbde",
+  "root": "vite-plus@1.11.1_aa3919dbde",
   "engines": {
     "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
   },
@@ -63,15 +63,15 @@
         "@jridgewell/sourcemap-codec": "@jridgewell+sourcemap-codec@1.6.0"
       }
     },
-    "@oxc-project+runtime@0.162.0": {
+    "@oxc-project+runtime@0.163.0": {
       "name": "@oxc-project/runtime",
-      "url": "https://registry.npmjs.org/@oxc-project/runtime/-/runtime-0.162.0.tgz",
-      "hash": "sha512-o6+hnD1eCYuFzUm3I6gOKMgeodCgG3AbUm0I4DeK9XPZIlmKygDnw9M/1FBBKFoNmPrphUSxfcsSV6vg6XqcVw=="
+      "url": "https://registry.npmjs.org/@oxc-project/runtime/-/runtime-0.163.0.tgz",
+      "hash": "sha512-g96nmZOYk0xnAgk7qApw880sAFKUqWn5ImOK7yBg/26LLBse9Eh1n3O9c/QZMzcRHCYJsyTDYrouFyejzBnmmA=="
     },
-    "@oxc-project+types@0.162.0": {
+    "@oxc-project+types@0.163.0": {
       "name": "@oxc-project/types",
-      "url": "https://registry.npmjs.org/@oxc-project/types/-/types-0.162.0.tgz",
-      "hash": "sha512-SVukuGasuFVkkizEZzNKauDslMfxkN7zxH/62XF81EBwOutSbuiR+ZfhUNB5ub3qPou2Wdr0Pho2Q5fGal2hLQ=="
+      "url": "https://registry.npmjs.org/@oxc-project/types/-/types-0.163.0.tgz",
+      "hash": "sha512-qhrnX/CaAe5hmDfzReWpZifJ7hJ7hfR4ChsDF355GjyoQAJjB2wXy5aFvJqpNCu1sEevUO45REl7JgtF1X+y8w=="
     },
     "@oxfmt+binding-darwin-arm64@0.83.0": {
       "name": "@oxfmt/binding-darwin-arm64",
@@ -202,35 +202,35 @@
       "url": "https://registry.npmjs.org/@types/estree/-/estree-1.0.11.tgz",
       "hash": "sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg=="
     },
-    "@vitest+browser-preview@5.1.2_114dd6db0b": {
+    "@vitest+browser-preview@5.1.2_65eaa60e9d": {
       "name": "@vitest/browser-preview",
       "url": "https://registry.npmjs.org/@vitest/browser-preview/-/browser-preview-5.1.2.tgz",
       "hash": "sha512-yWYlm5Km1n/0k/NBy9tYO+XP6gqEIGzgcozaQUb2VI5CXFQVFVkmUNbXTgYeDHTn1Wmpry7WGuFJP55ZrvjymA==",
       "dependencies": {
         "@testing-library/dom": "@testing-library+dom@10.4.2",
         "@testing-library/user-event": "@testing-library+user-event@14.6.15_c19bd22f04",
-        "@vitest/browser": "@vitest+browser@5.1.2_114dd6db0b",
-        "vitest": "vitest@5.1.2_68140b31db"
+        "@vitest/browser": "@vitest+browser@5.1.2_65eaa60e9d",
+        "vitest": "vitest@5.1.2_232ebc7f75"
       }
     },
-    "@vitest+browser@5.1.2_114dd6db0b": {
+    "@vitest+browser@5.1.2_65eaa60e9d": {
       "name": "@vitest/browser",
       "url": "https://registry.npmjs.org/@vitest/browser/-/browser-5.1.2.tgz",
       "hash": "sha512-UvTlIB4osaz0vknd6wLEs8EOC2HVQ2XdzN8FFzXQTHfOpzEjWYMHtSYQpLstJkipMrr+XoqJyys44J9TgFNiXA==",
       "dependencies": {
         "@blazediff/core": "@blazediff+core@1.10.0",
-        "@vitest/mocker": "@vitest+mocker@5.1.2_b8f18c6f83",
+        "@vitest/mocker": "@vitest+mocker@5.1.2_d8b105ec29",
         "@vitest/ui": "@vitest+ui@5.1.2_eca1ef974d",
         "@vitest/utils": "@vitest+utils@5.1.2",
-        "magic-string": "magic-string@1.5.0",
+        "magic-string": "magic-string@1.5.1",
         "pngjs": "pngjs@7.0.0",
         "sirv": "sirv@3.0.2",
         "tinyrainbow": "tinyrainbow@3.2.1",
-        "vitest": "vitest@5.1.2_68140b31db",
-        "ws": "ws@8.23.2"
+        "vitest": "vitest@5.1.2_232ebc7f75",
+        "ws": "ws@8.23.3"
       }
     },
-    "@vitest+mocker@5.1.2_b8f18c6f83": {
+    "@vitest+mocker@5.1.2_d8b105ec29": {
       "name": "@vitest/mocker",
       "url": "https://registry.npmjs.org/@vitest/mocker/-/mocker-5.1.2.tgz",
       "hash": "sha512-UGc97wUIy0Ji2+9GxzHEJiOhiwkaukgE7VYcUNnjpX3sWnwQ8XogmNXX4WyOukxYgKb8Nh2XFa7KId0ZjpmVhQ==",
@@ -238,8 +238,8 @@
         "@jridgewell/trace-mapping": "@jridgewell+trace-mapping@0.3.31",
         "@vitest/spy": "@vitest+spy@5.1.2",
         "estree-walker": "estree-walker@3.0.3",
-        "magic-string": "magic-string@1.5.0",
-        "vite": "@voidzero-dev+vite-plus-core@8.4.4000"
+        "magic-string": "magic-string@1.5.1",
+        "vite": "@voidzero-dev+vite-plus-core@8.4.4001"
       }
     },
     "@vitest+pretty-format@5.1.2": {
@@ -257,7 +257,7 @@
       "dependencies": {
         "@vitest/pretty-format": "@vitest+pretty-format@5.1.2",
         "@vitest/utils": "@vitest+utils@5.1.2",
-        "magic-string": "magic-string@1.5.0",
+        "magic-string": "magic-string@1.5.1",
         "pathe": "pathe@2.0.3"
       }
     },
@@ -277,7 +277,7 @@
         "pathe": "pathe@2.0.3",
         "sirv": "sirv@3.0.2",
         "tinyrainbow": "tinyrainbow@3.2.1",
-        "vitest": "vitest@5.1.2_68140b31db"
+        "vitest": "vitest@5.1.2_232ebc7f75"
       }
     },
     "@vitest+utils@5.1.2": {
@@ -290,15 +290,15 @@
         "tinyrainbow": "tinyrainbow@3.2.1"
       }
     },
-    "@voidzero-dev+vite-plus-core@8.4.4000": {
+    "@voidzero-dev+vite-plus-core@8.4.4001": {
       "name": "@voidzero-dev/vite-plus-core",
-      "url": "https://registry.npmjs.org/@voidzero-dev/vite-plus-core/-/vite-plus-core-8.4.4000.tgz",
-      "hash": "sha512-730S9mt3PsJk33arao8zeVi/u0bX2IQaAs2nG84XPc/szXTjw3XBLQG9X9QjVG7YLIYs0NKHG34aNcW4mGnKWQ==",
+      "url": "https://registry.npmjs.org/@voidzero-dev/vite-plus-core/-/vite-plus-core-8.4.4001.tgz",
+      "hash": "sha512-8yipoSQ90b/BE9Y19C0+a+AAAO7gFCJvpw+q63aZ5JNFoIjWGfG6+r3HKNe6N66iPFecnKWUHQV6LFZPNgNx3g==",
       "dependencies": {
-        "@oxc-project/types": "@oxc-project+types@0.162.0",
-        "@voidzero-dev/vite-plus-darwin-arm64": "@voidzero-dev+vite-plus-darwin-arm64@1.11.0",
-        "@voidzero-dev/vite-plus-linux-arm64-gnu": "@voidzero-dev+vite-plus-linux-arm64-gnu@1.11.0",
-        "@voidzero-dev/vite-plus-linux-x64-gnu": "@voidzero-dev+vite-plus-linux-x64-gnu@1.11.0",
+        "@oxc-project/types": "@oxc-project+types@0.163.0",
+        "@voidzero-dev/vite-plus-darwin-arm64": "@voidzero-dev+vite-plus-darwin-arm64@1.11.1",
+        "@voidzero-dev/vite-plus-linux-arm64-gnu": "@voidzero-dev+vite-plus-linux-arm64-gnu@1.11.1",
+        "@voidzero-dev/vite-plus-linux-x64-gnu": "@voidzero-dev+vite-plus-linux-x64-gnu@1.11.1",
         "fsevents": "fsevents@2.3.3",
         "lightningcss": "lightningcss@1.33.0",
         "postcss": "postcss@8.5.35",
@@ -306,26 +306,26 @@
         "yuku": "yuku@0.30.1"
       }
     },
-    "@voidzero-dev+vite-plus-darwin-arm64@1.11.0": {
+    "@voidzero-dev+vite-plus-darwin-arm64@1.11.1": {
       "name": "@voidzero-dev/vite-plus-darwin-arm64",
-      "url": "https://registry.npmjs.org/@voidzero-dev/vite-plus-darwin-arm64/-/vite-plus-darwin-arm64-1.11.0.tgz",
-      "hash": "sha512-UJZyJE/KHFqFcy7sZ2Mgi4yF+X3wq+a+M4jG6f5uuG2CYafxFoz9f+/ttcX3FyG5ATUYCSixrfItNdLvyIIZ1w==",
+      "url": "https://registry.npmjs.org/@voidzero-dev/vite-plus-darwin-arm64/-/vite-plus-darwin-arm64-1.11.1.tgz",
+      "hash": "sha512-s+ZAhU98LkIuSEPK3gyLKFHPZxivfC6PHYueTy+P/IFPQtcUEKAiMAvy5L8LpECFpCqq2Zul/KD2h9y8knB+qw==",
       "systems": [
         "aarch64-darwin"
       ]
     },
-    "@voidzero-dev+vite-plus-linux-arm64-gnu@1.11.0": {
+    "@voidzero-dev+vite-plus-linux-arm64-gnu@1.11.1": {
       "name": "@voidzero-dev/vite-plus-linux-arm64-gnu",
-      "url": "https://registry.npmjs.org/@voidzero-dev/vite-plus-linux-arm64-gnu/-/vite-plus-linux-arm64-gnu-1.11.0.tgz",
-      "hash": "sha512-u98uvg0RKc/Fkae3/kN1XEP3u5hQS0l6+LbmYdIgMRUT/QNtOLVbfbeGsaP641+GQpYTSUWE6uIphW0dSuqwuw==",
+      "url": "https://registry.npmjs.org/@voidzero-dev/vite-plus-linux-arm64-gnu/-/vite-plus-linux-arm64-gnu-1.11.1.tgz",
+      "hash": "sha512-fFPBgYP8/y6XUnA6NCAtbloxHhqqVfT0ParVtfDkOp1/EigXoR+nVvjuoKzkWMsd/0mBoUGIhgmyquJ3cpOZEA==",
       "systems": [
         "aarch64-linux"
       ]
     },
-    "@voidzero-dev+vite-plus-linux-x64-gnu@1.11.0": {
+    "@voidzero-dev+vite-plus-linux-x64-gnu@1.11.1": {
       "name": "@voidzero-dev/vite-plus-linux-x64-gnu",
-      "url": "https://registry.npmjs.org/@voidzero-dev/vite-plus-linux-x64-gnu/-/vite-plus-linux-x64-gnu-1.11.0.tgz",
-      "hash": "sha512-55D/sxM8cZnuP4THn+C6W7ly2L5JVfTtqikJA7e9aXiOLgwUTzuVTxPq6+u/8M7SNjehPWR/D+1R451nnONzqQ==",
+      "url": "https://registry.npmjs.org/@voidzero-dev/vite-plus-linux-x64-gnu/-/vite-plus-linux-x64-gnu-1.11.1.tgz",
+      "hash": "sha512-Or9oiC/fYTInqZTRY8izh5xXRzimUP7qWIj2qgyxO5oeHRSD5qohhCNKgbEKGvkw0qCeiOq1tBgyLYuolHdJcQ==",
       "systems": [
         "x86_64-linux"
       ]
@@ -491,10 +491,10 @@
       "url": "https://registry.npmjs.org/lz-string/-/lz-string-1.5.0.tgz",
       "hash": "sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ=="
     },
-    "magic-string@1.5.0": {
+    "magic-string@1.5.1": {
       "name": "magic-string",
-      "url": "https://registry.npmjs.org/magic-string/-/magic-string-1.5.0.tgz",
-      "hash": "sha512-BwC5l3uC6a3G0/UsDKnicfm5ZMaXbvHxwxqMuAlJ4mhdEMgkYA/+1MhKTXEbhFYfbXfiaBUHHnf0Ye0r7mTXaw==",
+      "url": "https://registry.npmjs.org/magic-string/-/magic-string-1.5.1.tgz",
+      "hash": "sha512-moag5MKy0yEu7j9XCuhob2sKCCnflNEAS3hIDi1Pra8zmU+V+A2rLXYzIvibdYWyAXW6ZPhYBMcgGsweR+uEWA==",
       "dependencies": {
         "@jridgewell/sourcemap-codec": "@jridgewell+sourcemap-codec@1.6.0"
       }
@@ -514,7 +514,7 @@
       "url": "https://registry.npmjs.org/obug/-/obug-3.0.0.tgz",
       "hash": "sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw=="
     },
-    "oxfmt@0.83.0_84590a6e72": {
+    "oxfmt@0.83.0_c68809e640": {
       "name": "oxfmt",
       "url": "https://registry.npmjs.org/oxfmt/-/oxfmt-0.83.0.tgz",
       "hash": "sha512-adO1lpcbDm74FxJyBCbVUmYGP7I2mNYk+7nph3lcKVgmRklELS3x2dXVB0Os/tVN3DxY/13bWqGaXxRcKismSA==",
@@ -523,10 +523,10 @@
         "@oxfmt/binding-linux-arm64-gnu": "@oxfmt+binding-linux-arm64-gnu@0.83.0",
         "@oxfmt/binding-linux-x64-gnu": "@oxfmt+binding-linux-x64-gnu@0.83.0",
         "tinypool": "tinypool@2.2.0",
-        "vite-plus": "vite-plus@1.11.0_aa3919dbde"
+        "vite-plus": "vite-plus@1.11.1_aa3919dbde"
       }
     },
-    "oxlint@1.98.0_84590a6e72": {
+    "oxlint@1.98.0_c68809e640": {
       "name": "oxlint",
       "url": "https://registry.npmjs.org/oxlint/-/oxlint-1.98.0.tgz",
       "hash": "sha512-k/3NgYWuZy5u6bTZ0vM5Wp3lFF31iu5fiUZ5VCLE6YtwOigHNg9+KNZpVTVpV5uhwloUAcwrbB5D+xpYmJ+aiQ==",
@@ -534,7 +534,7 @@
         "@oxlint/binding-darwin-arm64": "@oxlint+binding-darwin-arm64@1.98.0",
         "@oxlint/binding-linux-arm64-gnu": "@oxlint+binding-linux-arm64-gnu@1.98.0",
         "@oxlint/binding-linux-x64-gnu": "@oxlint+binding-linux-x64-gnu@1.98.0",
-        "vite-plus": "vite-plus@1.11.0_aa3919dbde"
+        "vite-plus": "vite-plus@1.11.1_aa3919dbde"
       }
     },
     "pathe@2.0.3": {
@@ -646,51 +646,51 @@
         "@tsrs/linux-x64-gnu": "@tsrs+linux-x64-gnu@7.1.0-rc.5"
       }
     },
-    "vite-plus@1.11.0_aa3919dbde": {
+    "vite-plus@1.11.1_aa3919dbde": {
       "name": "vite-plus",
-      "url": "https://registry.npmjs.org/vite-plus/-/vite-plus-1.11.0.tgz",
-      "hash": "sha512-BpVqVdK2Czs3k2iIQUNTNvdkyOolgGglIKRzenh/6aUg1+El9CgChSlLswIRBaPf8WHDvGSUuBzRzh4rpBIysw==",
+      "url": "https://registry.npmjs.org/vite-plus/-/vite-plus-1.11.1.tgz",
+      "hash": "sha512-OuceBTtymAhFZ53WTkTCY9WxgcQ9sGMwmzl7ES6JbsfeKHWDc83R7aZ0hsqbYd1848UeijVzNmt5vTSAjVIIXA==",
       "dependencies": {
-        "@oxc-project/runtime": "@oxc-project+runtime@0.162.0",
-        "@oxc-project/types": "@oxc-project+types@0.162.0",
+        "@oxc-project/runtime": "@oxc-project+runtime@0.163.0",
+        "@oxc-project/types": "@oxc-project+types@0.163.0",
         "@oxlint/plugins": "@oxlint+plugins@1.98.0",
-        "@vitest/browser": "@vitest+browser@5.1.2_114dd6db0b",
-        "@vitest/browser-preview": "@vitest+browser-preview@5.1.2_114dd6db0b",
-        "@vitest/mocker": "@vitest+mocker@5.1.2_b8f18c6f83",
+        "@vitest/browser": "@vitest+browser@5.1.2_65eaa60e9d",
+        "@vitest/browser-preview": "@vitest+browser-preview@5.1.2_65eaa60e9d",
+        "@vitest/mocker": "@vitest+mocker@5.1.2_d8b105ec29",
         "@vitest/pretty-format": "@vitest+pretty-format@5.1.2",
         "@vitest/snapshot": "@vitest+snapshot@5.1.2",
         "@vitest/spy": "@vitest+spy@5.1.2",
         "@vitest/utils": "@vitest+utils@5.1.2",
-        "@voidzero-dev/vite-plus-darwin-arm64": "@voidzero-dev+vite-plus-darwin-arm64@1.11.0",
-        "@voidzero-dev/vite-plus-linux-arm64-gnu": "@voidzero-dev+vite-plus-linux-arm64-gnu@1.11.0",
-        "@voidzero-dev/vite-plus-linux-x64-gnu": "@voidzero-dev+vite-plus-linux-x64-gnu@1.11.0",
-        "oxfmt": "oxfmt@0.83.0_84590a6e72",
-        "oxlint": "oxlint@1.98.0_84590a6e72",
+        "@voidzero-dev/vite-plus-darwin-arm64": "@voidzero-dev+vite-plus-darwin-arm64@1.11.1",
+        "@voidzero-dev/vite-plus-linux-arm64-gnu": "@voidzero-dev+vite-plus-linux-arm64-gnu@1.11.1",
+        "@voidzero-dev/vite-plus-linux-x64-gnu": "@voidzero-dev+vite-plus-linux-x64-gnu@1.11.1",
+        "oxfmt": "oxfmt@0.83.0_c68809e640",
+        "oxlint": "oxlint@1.98.0_c68809e640",
         "tsrs": "tsrs@7.1.0-rc.5",
-        "vite": "@voidzero-dev+vite-plus-core@8.4.4000",
-        "vitest": "vitest@5.1.2_68140b31db"
+        "vite": "@voidzero-dev+vite-plus-core@8.4.4001",
+        "vitest": "vitest@5.1.2_232ebc7f75"
       }
     },
-    "vitest@5.1.2_68140b31db": {
+    "vitest@5.1.2_232ebc7f75": {
       "name": "vitest",
       "url": "https://registry.npmjs.org/vitest/-/vitest-5.1.2.tgz",
       "hash": "sha512-VIa2wXV208WraXUbzH+dQUrGcFpPuaiRA8HlhXS8R6/sy9cynw6OMqGj8fmAlH1hot7huTCtWUE14+FdXU3eLw==",
       "dependencies": {
         "@types/chai": "@types+chai@5.2.3",
-        "@vitest/browser-preview": "@vitest+browser-preview@5.1.2_114dd6db0b",
-        "@vitest/mocker": "@vitest+mocker@5.1.2_b8f18c6f83",
+        "@vitest/browser-preview": "@vitest+browser-preview@5.1.2_65eaa60e9d",
+        "@vitest/mocker": "@vitest+mocker@5.1.2_d8b105ec29",
         "@vitest/ui": "@vitest+ui@5.1.2_eca1ef974d",
         "chai": "chai@6.3.0",
         "es-module-lexer": "es-module-lexer@2.3.2",
         "expect-type": "expect-type@1.4.0",
-        "magic-string": "magic-string@1.5.0",
+        "magic-string": "magic-string@1.5.1",
         "obug": "obug@3.0.0",
         "picomatch": "picomatch@4.0.7",
         "std-env": "std-env@4.3.0",
         "tinybench": "tinybench@6.2.5",
         "tinyexec": "tinyexec@1.5.1",
         "tinyglobby": "tinyglobby@0.2.17",
-        "vite": "@voidzero-dev+vite-plus-core@8.4.4000",
+        "vite": "@voidzero-dev+vite-plus-core@8.4.4001",
         "why-is-node-running": "why-is-node-running@3.2.1"
       }
     },
@@ -699,10 +699,10 @@
       "url": "https://registry.npmjs.org/why-is-node-running/-/why-is-node-running-3.2.1.tgz",
       "hash": "sha512-Tb2FUhB4vUsGQlfSquQLYkApkuPAFQXGFzxWKHHumVz2dK+X1RUm/HnID4+TfIGYJ1kTcwOaCk/buYCEJr6YjQ=="
     },
-    "ws@8.23.2": {
+    "ws@8.23.3": {
       "name": "ws",
-      "url": "https://registry.npmjs.org/ws/-/ws-8.23.2.tgz",
-      "hash": "sha512-k8Zc7HsqpROHbKpQHKLrwhmxCjtQjinQaM0+9KTmMvwl+kKvLKS3DZWvJYcBVcc1bRX0lo9T0zgVwmmclQ9V7g=="
+      "url": "https://registry.npmjs.org/ws/-/ws-8.23.3.tgz",
+      "hash": "sha512-ezVYJPCegmCKBHT601xMRCmEkPIfkpOPwDjbAtrqG2JTYl5BlJgC5EUDoHRCq81oSMoqA0Tr0S4pns1xtL+PSg=="
     },
     "yuku@0.30.1": {
       "name": "yuku",
