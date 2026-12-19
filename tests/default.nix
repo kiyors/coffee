@@ -1,5 +1,9 @@
 # The flake's checks, one set per language.
-{ pkgs, crucible }:
+{
+  pkgs,
+  crucible,
+  options,
+}:
 let
   inherit (pkgs) lib;
 in
@@ -20,6 +24,32 @@ import ./rust { inherit pkgs crucible; }
   import ./blaze { inherit pkgs crucible; }
 )
 // {
+  # Verify the standalone Home Manager options tree used by LSP tooling
+  # (such as nixd) evaluates and keeps `rust.channel` constrained as an enum.
+  options-schema =
+    let
+      crucibleOpts = options.programs.crucible;
+      expected = [
+        "blaze"
+        "cli"
+        "deno"
+        "elm"
+        "go"
+        "laravel"
+        "lean"
+        "llvm"
+        "node"
+        "python"
+        "rust"
+        "tsrs"
+        "zig"
+      ];
+      channelType = crucibleOpts.rust.channel.type.description;
+    in
+    assert builtins.all (name: crucibleOpts ? ${name}) expected;
+    assert channelType == ''one of "stable", "beta", "nightly"'';
+    pkgs.runCommand "crucible-check-options-schema" { } "touch $out";
+
   # Built and unit-tested by the stable toolchain's rustPlatform, with and
   # without the `net` feature.
   crucible = crucible.cli;

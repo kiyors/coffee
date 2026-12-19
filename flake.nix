@@ -89,6 +89,23 @@
       lib =
         (forAllSystems (system: {
           inherit (crucible.${system}) toolchain;
+          # Evaluated Home Manager option tree for LSP tooling (for example,
+          # nixd) without requiring a full Home Manager configuration.
+          options =
+            let
+              eval = nixpkgs.lib.evalModules {
+                modules = [
+                  self.homeManagerModules.default
+                  {
+                    _module.args.pkgs = nixpkgs.legacyPackages.${system};
+                    _module.check = false;
+                    home.homeDirectory = "/tmp";
+                    home.sessionVariables = { };
+                  }
+                ];
+              };
+            in
+            eval.options;
           rust = {
             inherit (crucible.${system}.rust)
               toolchain
@@ -146,6 +163,7 @@
         import ./tests {
           pkgs = nixpkgs.legacyPackages.${system};
           crucible = crucible.${system};
+          options = self.lib.${system}.options;
         }
       );
 

@@ -124,9 +124,18 @@ own inside `pkgs.mkShell` or `packages`.
 | `lib.<system>.tsrs.toolchain`                                         | Standalone `tsrs`                                                                       |
 | `lib.<system>.blaze.{toolchain,systems}`                              | Standalone `blaze` and supported systems                                                |
 | `lib.<system>.rust.{forge,forgeSupports}`                             | Forge wrapped around a Rust toolchain, and backend coverage                             |
+| `lib.<system>.options`                                                | Evaluated `programs.crucible.*` option tree for LSP tooling (for example, `nixd`)       |
 | `overlays.default`                                                    | `pkgs.crucible.*` overlay                                                               |
 | `homeManagerModules.default`                                          | `programs.crucible.{cli,rust,node,python,go,zig,deno,tsrs,laravel,blaze,elm,llvm,lean}` |
 | `templates.<name>`                                                    | Starter flakes ([docs/templates.md](docs/templates.md))                                 |
+
+To get `programs.crucible.*` completions in `nixd` without evaluating a full Home Manager config:
+
+```nix
+# In your editor's nixd settings:
+settings.nixd.options.crucible.expr =
+  "(builtins.getFlake \"git+file:///path/to/project\").inputs.crucible.lib.${system}.options";
+```
 
 ## Documentation
 

@@ -221,7 +221,11 @@ in
       enable = mkEnableOption "a Rust toolchain whose cargo is huacnlee/cargo";
 
       channel = mkOption {
-        type = types.str;
+        type = types.enum [
+          "stable"
+          "beta"
+          "nightly"
+        ];
         default = "stable";
         example = "nightly";
         description = ''
