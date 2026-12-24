@@ -7,7 +7,7 @@ use std::path::Path;
 use super::{at_least, exact_version, find_nearest_file, shadowed, stdout_of, Checks, Env};
 
 const FIX: &str =
-    "use `lib.<system>.zig.fromBuildZigZon`, or a `programs.crucible.zig.package` on that line";
+    "use `lib.<system>.zig.fromBuildZigZon`, or a `programs.coffee.zig.package` on that line";
 
 pub(super) fn check(checks: &mut Checks, cwd: &Path, env: &Env) {
     let zigs = env.executables("zig");

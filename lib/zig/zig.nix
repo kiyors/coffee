@@ -12,8 +12,7 @@ release:
 let
   inherit (stdenv.hostPlatform) system;
   source =
-    release.platforms.${system}
-      or (throw "crucible: Zig ${release.version} has no build for ${system}.");
+    release.platforms.${system} or (throw "coffee: Zig ${release.version} has no build for ${system}.");
   drv = stdenv.mkDerivation {
     pname = "zig";
     inherit (release) version;

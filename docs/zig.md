@@ -2,7 +2,7 @@
 
 # Zig
 
-Crucible packages official `ziglang.org` releases pinned from `index.json`.
+Coffee packages official `ziglang.org` releases pinned from `index.json`.
 
 ## Toolchain attributes
 
@@ -16,19 +16,19 @@ Crucible packages official `ziglang.org` releases pinned from `index.json`.
 ### `toolchain`
 
 ```nix
-crucible.lib.${system}.zig.toolchain {
+coffee.lib.${system}.zig.toolchain {
   version ? "stable";  # newest pinned release,
                        # a minor line ("0.15" -> newest patch of that line),
                        # or an exact pinned release ("0.15.2")
 }
 ```
 
-Unpinned lines or releases fail at evaluation time instead of downloading; `crucible update zig` pins the newest patch of every minor line in `index.json`.
+Unpinned lines or releases fail at evaluation time instead of downloading; `coffee update zig` pins the newest patch of every minor line in `index.json`.
 
 ### `fromBuildZigZon`
 
 ```nix
-crucible.lib.${system}.zig.fromBuildZigZon { file = ./build.zig.zon; }
+coffee.lib.${system}.zig.fromBuildZigZon { file = ./build.zig.zon; }
 ```
 
 Reads `.minimum_zig_version` from `build.zig.zon` (string or pre-0.13 tuple form):
@@ -41,16 +41,16 @@ Reads `.minimum_zig_version` from `build.zig.zon` (string or pre-0.13 tuple form
 
 ```nix
 devShells.default = pkgs.mkShell {
-  packages = [ (crucible.lib.${system}.zig.toolchain { }) ];
+  packages = [ (coffee.lib.${system}.zig.toolchain { }) ];
 };
 ```
 
 ## Home Manager
 
 ```nix
-programs.crucible.zig = {
+programs.coffee.zig = {
   enable = true;
-  # package = inputs.crucible.lib.${pkgs.stdenv.hostPlatform.system}.zig.toolchain { version = "0.15"; };
+  # package = inputs.coffee.lib.${pkgs.stdenv.hostPlatform.system}.zig.toolchain { version = "0.15"; };
   extraPackages = [ pkgs.zls ];
 };
 ```
@@ -62,4 +62,4 @@ programs.crucible.zig = {
 
 ## Why `master` is not pinned
 
-`ziglang.org` publishes a rolling `master` snapshot that changes daily. Pinning it would rewrite `data/zig/zig.json` every day while resolving to a different compiler each time, so `crucible update zig` pins tagged releases only.
+`ziglang.org` publishes a rolling `master` snapshot that changes daily. Pinning it would rewrite `data/zig/zig.json` every day while resolving to a different compiler each time, so `coffee update zig` pins tagged releases only.

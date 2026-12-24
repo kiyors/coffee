@@ -1,4 +1,4 @@
-//! `crucible`: start a toolchain flake and diagnose its environment; the
+//! `coffee`: start a toolchain flake and diagnose its environment; the
 //! `net` build adds the repo's pin updater and channel pin helper.
 
 use std::path::PathBuf;
@@ -14,15 +14,15 @@ mod templates;
 #[cfg(feature = "net")]
 use pins::{pin, update};
 
-// A bare `crucible` prints the commands instead of picking one for the
+// A bare `coffee` prints the commands instead of picking one for the
 // user: `doctor` reads the environment and exits non-zero on a broken one,
 // which is a surprising answer to "what does this do?".
 #[derive(Parser)]
-#[command(name = "crucible", version, arg_required_else_help = true)]
+#[command(name = "coffee", version, arg_required_else_help = true)]
 #[cfg_attr(
     feature = "net",
     command(
-        about = "Start a toolchain flake, diagnose its environment and refresh crucible's pins"
+        about = "Start a toolchain flake, diagnose its environment and refresh Coffee and Co's pins"
     )
 )]
 #[cfg_attr(
@@ -70,20 +70,20 @@ enum Command {
         /// Create a new project in this directory from a template; the
         /// directory must not already exist
         directory: Option<PathBuf>,
-        /// Template name from github:kiyors/crucible (default: empty)
+        /// Template name from github:kiyors/coffee (default: empty)
         template: Option<String>,
     },
     /// Add a template to the project in the current directory
     Add {
-        /// Template name from github:kiyors/crucible (default: empty)
+        /// Template name from github:kiyors/coffee (default: empty)
         template: Option<String>,
     },
     /// Print what a project needs to pin a toolchain version
     #[cfg(feature = "net")]
     #[command(subcommand)]
     Pin(Pin),
-    // The user build (`packages.crucible`, what `nix run
-    // github:kiyors/crucible` runs) leaves out `update` and `pin`, so
+    // The user build (`packages.coffee`, what `nix run
+    // github:kiyors/coffee` runs) leaves out `update` and `pin`, so
     // `-- pin rust 1.99` lands here; say where the command went instead of
     // clap's bare "unrecognized subcommand".
     #[cfg(not(feature = "net"))]
@@ -119,17 +119,17 @@ enum Pin {
         /// An exact release: 3.14.0
         version: String,
     },
-    /// Swift is nixpkgs-only; not pinned by crucible
+    /// Swift is nixpkgs-only; not pinned by coffee
     Swift {
         /// A Swift release, such as 6.0.2
         version: String,
     },
-    /// Elixir is nixpkgs-only; not pinned by crucible
+    /// Elixir is nixpkgs-only; not pinned by coffee
     Elixir {
         /// An Elixir release, such as 1.17.3
         version: String,
     },
-    /// The HashiCorp tools are nixpkgs-only; not pinned by crucible
+    /// The HashiCorp tools are nixpkgs-only; not pinned by coffee
     Hashi {
         /// A tool and release, such as terraform 1.13.0
         version: String,
@@ -146,15 +146,15 @@ fn main() -> ExitCode {
     }
 }
 
-/// Library errors rarely carry the `crucible:` prefix, so add it once at the
+/// Library errors rarely carry the `coffee:` prefix, so add it once at the
 /// CLI boundary instead of repeating it in every context string. A handful of
 /// messages (gpg.rs) already start with it, so leave those alone.
 fn format_error(err: &anyhow::Error) -> String {
     let message = format!("{err:#}");
-    if message.starts_with("crucible:") {
+    if message.starts_with("coffee:") {
         message
     } else {
-        format!("crucible: {message}")
+        format!("coffee: {message}")
     }
 }
 
@@ -171,7 +171,7 @@ fn run() -> Result<ExitCode> {
             } else {
                 if template.is_some() {
                     anyhow::bail!(
-                        "a template needs a directory: `crucible init <directory> [template]`"
+                        "a template needs a directory: `coffee init <directory> [template]`"
                     );
                 }
                 init::run(&std::env::current_dir()?, force)?;
@@ -184,7 +184,7 @@ fn run() -> Result<ExitCode> {
         }
         #[cfg(not(feature = "net"))]
         Command::Missing(args) => anyhow::bail!(
-            "`{}` is a maintainer command, left out of this build; run `nix run github:kiyors/crucible#crucible-full -- {}`",
+            "`{}` is a maintainer command, left out of this build; run `nix run github:kiyors/coffee#coffee-full -- {}`",
             args[0],
             args.join(" ")
         ),
@@ -251,19 +251,19 @@ mod tests {
     fn errors_get_one_prefix_and_keep_their_chain() {
         assert_eq!(
             format_error(&anyhow!("no python3 is on PATH")),
-            "crucible: no python3 is on PATH"
+            "coffee: no python3 is on PATH"
         );
         assert_eq!(
             format_error(&anyhow!("no such file").context("failed to read flake.nix")),
-            "crucible: failed to read flake.nix: no such file"
+            "coffee: failed to read flake.nix: no such file"
         );
     }
 
     #[test]
     fn an_existing_prefix_is_not_doubled() {
         assert_eq!(
-            format_error(&anyhow!("crucible: refresh data/node/release-keys.asc")),
-            "crucible: refresh data/node/release-keys.asc"
+            format_error(&anyhow!("coffee: refresh data/node/release-keys.asc")),
+            "coffee: refresh data/node/release-keys.asc"
         );
     }
 }

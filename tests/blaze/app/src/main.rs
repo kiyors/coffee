@@ -1,3 +1,3 @@
 fn main() {
-    println!("crucible blaze check");
+    println!("coffee blaze check");
 }

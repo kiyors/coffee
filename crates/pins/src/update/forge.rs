@@ -32,7 +32,7 @@ const SUMS: &str = "SHA256SUMS.txt";
 
 /// Nix system -> the release triple in the archive name, in
 /// lib/common/systems.nix order. Forge also publishes a Windows MSVC build,
-/// which crucible does not support.
+/// which coffee does not support.
 pub(crate) const PLATFORMS: [(&str, &str); 3] = [
     ("x86_64-linux", "x86_64-unknown-linux-gnu"),
     ("aarch64-linux", "aarch64-unknown-linux-gnu"),
@@ -255,7 +255,7 @@ mod tests {
     }
 
     #[test]
-    fn platforms_cover_every_crucible_system() {
+    fn platforms_cover_every_coffee_system() {
         assert_eq!(
             PLATFORMS.map(|(system, _)| system),
             ["x86_64-linux", "aarch64-linux", "aarch64-darwin"]

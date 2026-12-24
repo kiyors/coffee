@@ -2,7 +2,7 @@
 
 # Node.js
 
-Crucible packages official `nodejs.org` builds with [Vite+](https://viteplus.dev) (`vp`) next to them — configured to use the shell's Node.js instead of downloading its own — plus optional pinned package managers (`pnpm`, `yarn`, `bun`) and `tsrs`.
+Coffee packages official `nodejs.org` builds with [Vite+](https://viteplus.dev) (`vp`) next to them — configured to use the shell's Node.js instead of downloading its own — plus optional pinned package managers (`pnpm`, `yarn`, `bun`) and `tsrs`.
 
 ## Toolchain attributes
 
@@ -19,7 +19,7 @@ Crucible packages official `nodejs.org` builds with [Vite+](https://viteplus.dev
 ### `toolchain`
 
 ```nix
-crucible.lib.${system}.node.toolchain {
+coffee.lib.${system}.node.toolchain {
   version ? "lts";        # "lts", "current", "lts/<codename>", a line ("24"), an npm range
                           # ("^22.12.0 || >=24") or an exact release, pinned in data/node/;
                           # any other exact release ("24.11.0") with `shasums` or `sha256`
@@ -32,12 +32,12 @@ crucible.lib.${system}.node.toolchain {
 ```
 
 - Pins hold the newest release of each line the Node.js release schedule still supports (22, 24 and 26 today). Ranges resolve offline to the newest matching pin.
-- For an unpinned release, run `nix run github:kiyors/crucible#crucible-full -- pin node <version>` to print the GPG-verified `SHASUMS256.txt` flake input and `sha256`.
+- For an unpinned release, run `nix run github:kiyors/coffee#coffee-full -- pin node <version>` to print the GPG-verified `SHASUMS256.txt` flake input and `sha256`.
 
 ### `fromPackageJson`
 
 ```nix
-crucible.lib.${system}.node.fromPackageJson {
+coffee.lib.${system}.node.fromPackageJson {
   file = ./package.json;
   vitePlus ? true;
   packageManager ? null; # override package.json's spec, e.g. a derivation for an exact release
@@ -76,15 +76,15 @@ Pinned in `data/node/package-managers.json` and wrapped to run on the toolchain'
 ```nix
 devShells.default = pkgs.mkShell {
   packages = [
-    (crucible.lib.${system}.node.fromPackageJson { file = ./package.json; })
+    (coffee.lib.${system}.node.fromPackageJson { file = ./package.json; })
   ];
 };
 ```
 
-Crucible's `vp` never downloads or manages Node.js:
+Coffee's `vp` never downloads or manages Node.js:
 
 - Sets `VP_ENV_FORBIDDEN=1` and unsets `VP_HOME` in the setup hook.
-- Stores its own state in `~/.local/share/crucible/vite-plus` seeded with a `system_first` `config.json`.
+- Stores its own state in `~/.local/share/coffee/vite-plus` seeded with a `system_first` `config.json`.
 - Marks `.vp-setup-complete` so no shims or shell profile edits happen.
 
 ## Package builds
@@ -92,7 +92,7 @@ Crucible's `vp` never downloads or manages Node.js:
 Use `.buildNpmPackage` with `importNpmLock` so dependencies fetch by `package-lock.json` integrity hashes with no `npmDepsHash`:
 
 ```nix
-(crucible.lib.${system}.node.toolchain { }).buildNpmPackage {
+(coffee.lib.${system}.node.toolchain { }).buildNpmPackage {
   pname = "my-app";
   version = "0.1.0";
   src = ./.;
@@ -106,9 +106,9 @@ For pnpm projects, pass the toolchain's `.packageManager` as `pnpm` to nixpkgs' 
 ## Home Manager
 
 ```nix
-programs.crucible.node = {
+programs.coffee.node = {
   enable = true;
-  # package = inputs.crucible.lib.${pkgs.stdenv.hostPlatform.system}.node.toolchain { version = "24"; };
+  # package = inputs.coffee.lib.${pkgs.stdenv.hostPlatform.system}.node.toolchain { version = "24"; };
   extraPackages = [ pkgs.typescript ];
   npmPrefix = ".npm-global";       # NPM_CONFIG_PREFIX (avoids read-only store on npm install -g)
   pnpmHome = ".local/share/pnpm";  # PNPM_HOME, adding $PNPM_HOME/bin to PATH
@@ -137,7 +137,7 @@ If your shell already uses `node.toolchain` or `node.fromPackageJson`, pass `tsr
 ```nix
 devShells.default = pkgs.mkShell {
   packages = [
-    (crucible.lib.${system}.node.fromPackageJson {
+    (coffee.lib.${system}.node.fromPackageJson {
       file = ./package.json;
       tsrs = true;
     })
@@ -148,7 +148,7 @@ devShells.default = pkgs.mkShell {
 For standalone `tsrs` without Node.js (or pinning its `version` explicitly):
 
 ```nix
-crucible.lib.${system}.tsrs.toolchain {
+coffee.lib.${system}.tsrs.toolchain {
   version ? "latest";  # "latest", a line such as "7.1", or an exact pinned release
 }
 ```
@@ -158,7 +158,7 @@ The pin keeps a window of recent releases; `tsrs = true` in a Node.js toolchain 
 ### Home Manager (`tsrs`)
 
 ```nix
-programs.crucible.tsrs.enable = true;
+programs.coffee.tsrs.enable = true;
 ```
 
 ### How `tsrs` is built

@@ -13,10 +13,10 @@ let
 
   source =
     sources.${stdenv.hostPlatform.system} or (throw ''
-      crucible: huacnlee/cargo has no build for ${stdenv.hostPlatform.system}.
+      coffee: huacnlee/cargo has no build for ${stdenv.hostPlatform.system}.
       Use a system in lib/common/systems.nix, or wait for the next scheduled
-      crucible update to pin one. If you maintain the pins yourself, use
-      `#crucible-full` and run `crucible update cargo`.
+      coffee update to pin one. If you maintain the pins yourself, use
+      `#coffee-full` and run `coffee update cargo`.
     '');
 
   cargoBinary = fetchurl {

@@ -1,5 +1,5 @@
 {
-  description = "Development environment for crucible";
+  description = "Development environment for Coffee and Co";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -17,7 +17,7 @@
 
     # The main flake deliberately has no Home Manager input. Its module still
     # needs a check, so this dev flake owns the only one that evaluates it.
-    crucible = {
+    coffee = {
       url = "path:..";
       inputs.nixpkgs.follows = "nixpkgs";
     };
@@ -72,7 +72,7 @@
             # is 2021: the two editions sort imports differently, so `nix fmt`
             # and `cargo fmt` would keep undoing each other.
             programs.rustfmt.edition = "2021";
-            # Written by `crucible update`; reformatting them would churn every update.
+            # Written by `coffee update`; reformatting them would churn every update.
             settings.global.excludes = [
               "data/**/*.json"
               # Armored key data is base64: a "typo fix" silently corrupts it.
@@ -110,14 +110,14 @@
                 # Home Manager installs whatever toolchain `package` names.
                 # Give it a pinned pnpm so the check below also proves the
                 # short pnpm aliases reach a Home Manager session.
-                nodeWithPnpm = inputs.crucible.lib.${system}.node.toolchain {
+                nodeWithPnpm = inputs.coffee.lib.${system}.node.toolchain {
                   vitePlus = false;
                   packageManager = "pnpm@12";
                 };
                 hm = inputs.home-manager.lib.homeManagerConfiguration {
                   inherit pkgs;
                   modules = [
-                    inputs.crucible.homeManagerModules.default
+                    inputs.coffee.homeManagerModules.default
                     {
                       home.username = "tester";
                       home.homeDirectory = "/home/tester";
@@ -130,13 +130,13 @@
                         UV_PYTHON_DOWNLOADS = "automatic";
                         GOTOOLCHAIN = "auto";
                       };
-                      programs.crucible.cli.enable = true;
-                      programs.crucible.rust = {
+                      programs.coffee.cli.enable = true;
+                      programs.coffee.rust = {
                         enable = true;
                         settings.net.git-fetch-with-cli = true;
                         gc.max-size = "auto";
                       };
-                      programs.crucible.node = {
+                      programs.coffee.node = {
                         enable = true;
                         vitePlus = false;
                         packageManager = "pnpm@12";
@@ -144,39 +144,39 @@
                         pnpmHome = ".local/share/pnpm";
                         pnpmSettings.storeDir = "/home/tester/.local/share/pnpm/store";
                       };
-                      programs.crucible.python = {
+                      programs.coffee.python = {
                         enable = true;
                         extraPackages = [ pkgs.hello ];
                         uvSettings.link-mode = "copy";
                       };
-                      programs.crucible.go = {
+                      programs.coffee.go = {
                         enable = true;
                         extraPackages = [ pkgs.gopls ];
                       };
-                      programs.crucible.zig = {
+                      programs.coffee.zig = {
                         enable = true;
                       };
-                      programs.crucible.deno = {
+                      programs.coffee.deno = {
                         enable = true;
                       };
-                      programs.crucible.tsrs = {
+                      programs.coffee.tsrs = {
                         enable = true;
                         extraPackages = [ pkgs.jq ];
                       };
-                      programs.crucible.blaze = {
+                      programs.coffee.blaze = {
                         # blaze ships arm64-only binaries.
-                        enable = lib.elem system inputs.crucible.lib.${system}.blaze.systems;
+                        enable = lib.elem system inputs.coffee.lib.${system}.blaze.systems;
                         extraPackages = [ pkgs.clang ];
                       };
-                      programs.crucible.elm = {
+                      programs.coffee.elm = {
                         enable = true;
                         extraPackages = [ pkgs.elm2nix ];
                       };
-                      programs.crucible.llvm = {
+                      programs.coffee.llvm = {
                         enable = true;
                         extraPackages = [ pkgs.cmake ];
                       };
-                      programs.crucible.lean = {
+                      programs.coffee.lean = {
                         enable = true;
                         extraPackages = [ pkgs.jq ];
                       };
@@ -189,55 +189,47 @@
               assert hm.config.home.sessionVariables.PNPM_HOME == "/home/tester/.local/share/pnpm";
               assert lib.elem "/home/tester/.local/share/pnpm/bin" hm.config.home.sessionPath;
               assert lib.any (
-                package: package == inputs.crucible.packages.${system}.crucible
+                package: package == inputs.coffee.packages.${system}.coffee
               ) hm.config.home.packages;
-              assert lib.any (
-                package: package == inputs.crucible.packages.${system}.rust
-              ) hm.config.home.packages;
+              assert lib.any (package: package == inputs.coffee.packages.${system}.rust) hm.config.home.packages;
               assert lib.any (package: package == nodeWithPnpm) hm.config.home.packages;
               assert lib.any (
-                package: package == inputs.crucible.packages.${system}.python
+                package: package == inputs.coffee.packages.${system}.python
               ) hm.config.home.packages;
               assert lib.elem pkgs.hello hm.config.home.packages;
               assert lib.elem "/home/tester/.local/bin" hm.config.home.sessionPath;
               assert hm.config.home.sessionVariables.GOPATH == "/home/tester/go";
               assert lib.elem "/home/tester/go/bin" hm.config.home.sessionPath;
-              assert lib.any (package: package == inputs.crucible.packages.${system}.go) hm.config.home.packages;
+              assert lib.any (package: package == inputs.coffee.packages.${system}.go) hm.config.home.packages;
               assert lib.elem pkgs.gopls hm.config.home.packages;
               assert lib.any (warning: builtins.match ".*GOTOOLCHAIN=auto.*" warning != null) hm.config.warnings;
-              assert lib.any (package: package == inputs.crucible.packages.${system}.zig) hm.config.home.packages;
+              assert lib.any (package: package == inputs.coffee.packages.${system}.zig) hm.config.home.packages;
               assert lib.any (
-                package: package == inputs.crucible.lib.${system}.deno.toolchain { }
+                package: package == inputs.coffee.lib.${system}.deno.toolchain { }
               ) hm.config.home.packages;
-              assert lib.any (
-                package: package == inputs.crucible.packages.${system}.tsrs
-              ) hm.config.home.packages;
+              assert lib.any (package: package == inputs.coffee.packages.${system}.tsrs) hm.config.home.packages;
               assert lib.elem pkgs.jq hm.config.home.packages;
               assert (
                 system == "x86_64-linux"
-                || lib.any (package: package == inputs.crucible.packages.${system}.blaze) hm.config.home.packages
+                || lib.any (package: package == inputs.coffee.packages.${system}.blaze) hm.config.home.packages
               );
               assert (system == "x86_64-linux" || lib.elem pkgs.clang hm.config.home.packages);
-              assert lib.any (package: package == inputs.crucible.packages.${system}.elm) hm.config.home.packages;
+              assert lib.any (package: package == inputs.coffee.packages.${system}.elm) hm.config.home.packages;
               assert lib.elem pkgs.elm2nix hm.config.home.packages;
-              assert lib.any (
-                package: package == inputs.crucible.packages.${system}.llvm
-              ) hm.config.home.packages;
+              assert lib.any (package: package == inputs.coffee.packages.${system}.llvm) hm.config.home.packages;
               assert lib.elem pkgs.cmake hm.config.home.packages;
-              assert lib.any (
-                package: package == inputs.crucible.packages.${system}.lean
-              ) hm.config.home.packages;
+              assert lib.any (package: package == inputs.coffee.packages.${system}.lean) hm.config.home.packages;
               assert lib.elem pkgs.jq hm.config.home.packages;
               assert hm.config.home.file.".cargo/config.toml".source != null;
               assert hm.config.xdg.configFile."pnpm/config.yaml".source != null;
               assert hm.config.xdg.configFile."uv/uv.toml".source != null;
-              assert hm.config.home.activation ? crucibleDirs;
+              assert hm.config.home.activation ? coffeeDirs;
               assert lib.any (warning: builtins.match ".*VP_HOME.*" warning != null) hm.config.warnings;
               assert lib.any (warning: builtins.match ".*VP_ENV_FORBIDDEN.*" warning != null) hm.config.warnings;
               assert lib.any (warning: builtins.match ".*NODE_PATH.*" warning != null) hm.config.warnings;
               assert lib.any (warning: builtins.match ".*RUST_SRC_PATH.*" warning != null) hm.config.warnings;
               assert lib.any (warning: builtins.match ".*UV_PYTHON.*" warning != null) hm.config.warnings;
-              pkgs.runCommand "crucible-home-manager-check" { } ''
+              pkgs.runCommand "coffee-home-manager-check" { } ''
                 export PATH=${nodeWithPnpm}/bin:$PATH
                 export HOME=$TMPDIR
                 test "$(pn --version)" = "$(pnpm --version)"

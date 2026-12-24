@@ -17,7 +17,7 @@ let
   inherit (stdenv.hostPlatform) system isLinux;
   source =
     release.platforms.${system}
-      or (throw "crucible: tsrs ${release.version} has no build for ${system}.");
+      or (throw "coffee: tsrs ${release.version} has no build for ${system}.");
   drv = stdenv.mkDerivation {
     pname = "tsrs";
     inherit (release) version;

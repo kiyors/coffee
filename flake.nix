@@ -1,5 +1,5 @@
 {
-  description = "Language toolchains for Nix, straight from upstream releases: Rust with huacnlee/cargo, Node.js with Vite+, Deno, Elm, Python with uv, Go, Zig, tsrs, LLVM, Lean, the Laravel CLI and arm64-only blaze.";
+  description = "Coffee and Co: language toolchains for Nix, straight from upstream releases: Rust with huacnlee/cargo, Node.js with Vite+, Deno, Elm, Python with uv, Go, Zig, tsrs, LLVM, Lean, the Laravel CLI and arm64-only blaze.";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -20,14 +20,14 @@
         "aarch64-darwin"
       ];
 
-      crucible = forAllSystems (system: import ./. { pkgs = nixpkgs.legacyPackages.${system}; });
+      coffee = forAllSystems (system: import ./. { pkgs = nixpkgs.legacyPackages.${system}; });
     in
     {
       packages = forAllSystems (
         system:
         let
           inherit (nixpkgs) lib;
-          inherit (crucible.${system})
+          inherit (coffee.${system})
             rust
             node
             elm
@@ -59,12 +59,12 @@
           elm = elm.toolchain { };
           llvm = llvm.toolchain { };
           lean = lean.toolchain { };
-          crucible = cli;
-          crucible-full = cli-full;
+          coffee = cli;
+          coffee-full = cli-full;
         }
         // lib.optionalAttrs (lib.elem system blazeSystems) {
           # blaze, pinned; upstream ships arm64-only binaries.
-          blaze = crucible.${system}.blaze.toolchain { };
+          blaze = coffee.${system}.blaze.toolchain { };
         }
         // lib.optionalAttrs (rust.forgeSupports rust.stable) {
           # Forge, pinned, wrapped around the stable toolchain. A forge release
@@ -75,20 +75,20 @@
         }
       );
 
-      # `nix run github:kiyors/crucible` is the user CLI: `init`, `add` and
+      # `nix run github:kiyors/coffee` is the user CLI: `init`, `add` and
       # `doctor`. The maintainer commands `update` and `pin` are in
-      # `crucible-full`, which CI runs.
+      # `coffee-full`, which CI runs.
       apps = forAllSystems (system: {
         default = {
           type = "app";
-          program = nixpkgs.lib.getExe crucible.${system}.cli;
-          meta.description = "the crucible CLI: `init`, `add` and `doctor`";
+          program = nixpkgs.lib.getExe coffee.${system}.cli;
+          meta.description = "the coffee CLI: `init`, `add` and `doctor`";
         };
       });
 
       lib =
         (forAllSystems (system: {
-          inherit (crucible.${system}) toolchain;
+          inherit (coffee.${system}) toolchain;
           # Evaluated Home Manager option tree for LSP tooling (for example,
           # nixd) without requiring a full Home Manager configuration.
           options =
@@ -107,7 +107,7 @@
             in
             eval.options;
           rust = {
-            inherit (crucible.${system}.rust)
+            inherit (coffee.${system}.rust)
               toolchain
               fromToolchainFile
               defaultComponents
@@ -116,41 +116,41 @@
               ;
           };
           node = {
-            inherit (crucible.${system}.node) toolchain fromPackageJson;
+            inherit (coffee.${system}.node) toolchain fromPackageJson;
           };
           # Deno 2 is the line with a pin today, so `toolchain { }` and
           # `toolchain { version = "2"; }` give the same release.
           deno = {
-            inherit (crucible.${system}.deno) toolchain;
+            inherit (coffee.${system}.deno) toolchain;
           };
           python = {
-            inherit (crucible.${system}.python) toolchain fromPythonVersion fromPyprojectToml;
+            inherit (coffee.${system}.python) toolchain fromPythonVersion fromPyprojectToml;
           };
           go = {
-            inherit (crucible.${system}.go) toolchain fromGoMod;
+            inherit (coffee.${system}.go) toolchain fromGoMod;
           };
           zig = {
-            inherit (crucible.${system}.zig) toolchain fromBuildZigZon;
+            inherit (coffee.${system}.zig) toolchain fromBuildZigZon;
           };
           tsrs = {
-            inherit (crucible.${system}.tsrs) toolchain;
+            inherit (coffee.${system}.tsrs) toolchain;
           };
           laravel = {
-            inherit (crucible.${system}.laravel) toolchain;
+            inherit (coffee.${system}.laravel) toolchain;
           };
           llvm = {
-            inherit (crucible.${system}.llvm) toolchain;
+            inherit (coffee.${system}.llvm) toolchain;
           };
           lean = {
-            inherit (crucible.${system}.lean) toolchain;
+            inherit (coffee.${system}.lean) toolchain;
           };
           # blaze publishes arm64-only binaries; `toolchain` throws with a
           # clear message on other systems.
           blaze = {
-            inherit (crucible.${system}.blaze) toolchain systems;
+            inherit (coffee.${system}.blaze) toolchain systems;
           };
           elm = {
-            inherit (crucible.${system}.elm) toolchain fromElmJson;
+            inherit (coffee.${system}.elm) toolchain fromElmJson;
           };
         }))
         // {
@@ -162,7 +162,7 @@
         system:
         import ./tests {
           pkgs = nixpkgs.legacyPackages.${system};
-          crucible = crucible.${system};
+          coffee = coffee.${system};
           options = self.lib.${system}.options;
         }
       );

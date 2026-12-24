@@ -1,12 +1,12 @@
 # User-facing errors share a prefix and, for a request no pin satisfies, a
 # shape. Keeping both here means every toolchain tells the user the same thing
-# and no call site can forget the `crucible:` prefix or the next step that
+# and no call site can forget the `coffee:` prefix or the next step that
 # makes the error actionable.
 _:
 let
   # Throw a message that is prefixed with the tool name users know. Callers
   # write only the body, so the prefix cannot drift between languages.
-  fail = message: throw "crucible: ${message}";
+  fail = message: throw "coffee: ${message}";
 
   # The shape shared by languages that resolve a version against a set of
   # pinned releases. `releases` is the ready-joined list of pins and `next`

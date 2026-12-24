@@ -109,13 +109,13 @@ pub(crate) fn plan_asset_digests(
                     .with_context(|| format!("failed to parse {} release {tag}", spec.name))?;
             if release.draft || release.prerelease {
                 bail!(
-                    "crucible: {tag} is a draft or prerelease; only stable {} releases are pinned",
+                    "coffee: {tag} is a draft or prerelease; only stable {} releases are pinned",
                     spec.name
                 );
             }
             if release.tag_name != tag {
                 bail!(
-                    "crucible: GitHub returned {} for {} tag {tag}",
+                    "coffee: GitHub returned {} for {} tag {tag}",
                     release.tag_name,
                     spec.name
                 );
@@ -328,7 +328,7 @@ pub(crate) fn pin_asset_digest_release(
             .collect::<Vec<_>>()
             .join(", ");
         bail!(
-            "crucible: {} {version} has no build for any supported system ({supported}); nothing to pin",
+            "coffee: {} {version} has no build for any supported system ({supported}); nothing to pin",
             spec.name
         );
     }

@@ -1,19 +1,19 @@
 {
-  description = "Laravel CLI (PHP stack) and Node.js pinned from crucible, with PHP and Composer from nixpkgs";
+  description = "Laravel CLI (PHP stack) and Node.js pinned from coffee, with PHP and Composer from nixpkgs";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-    crucible = {
-      url = "github:kiyors/crucible";
+    coffee = {
+      url = "github:kiyors/coffee";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
   outputs =
-    { crucible, ... }:
+    { coffee, ... }:
     {
-      devShells = crucible.lib.forAllSystems (system: {
-        default = crucible.lib.${system}.toolchain {
+      devShells = coffee.lib.forAllSystems (system: {
+        default = coffee.lib.${system}.toolchain {
           laravel = true;
           node.vitePlus = false;
           packages = pkgs: [

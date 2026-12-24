@@ -1,10 +1,10 @@
 # Runs python, pip and uv from each kind of toolchain and builds a C extension
 # against its headers, so a release that cannot run in the store (or a uv that
 # reaches for a Python of its own) fails CI rather than a dev shell.
-{ pkgs, crucible }:
+{ pkgs, coffee }:
 let
   inherit (pkgs) lib;
-  inherit (crucible) python;
+  inherit (coffee) python;
 
   pins = lib.importJSON ../../data/python/python.json;
   uvPins = lib.importJSON ../../data/python/uv.json;
@@ -26,7 +26,7 @@ let
       got = if result.success then result.value else null;
     in
     assert lib.assertMsg (got == expected) ''
-      crucible: the shared PEP 440 corpus disagrees for ${spec} / ${version}:
+      coffee: the shared PEP 440 corpus disagrees for ${spec} / ${version}:
       expected ${builtins.toJSON expected}, got ${builtins.toJSON got}; edit
       lib/python/pep440.nix or crates/doctor/src/python.rs
     '';
@@ -49,7 +49,7 @@ let
   fromPoetry311 = python.fromPyprojectToml { file = ./poetry-311/pyproject.toml; };
   fromVersionFile = python.fromPythonVersion { file = ./version-files/cpython/.python-version; };
 
-  # The path projects pinning a release crucible does not take: the
+  # The path projects pinning a release coffee does not take: the
   # SHA256SUMS of the python-build-standalone build that has it (trimmed here
   # to the archives of one release, plus files that must be ignored).
   fromSha256sums = python.toolchain {
@@ -61,7 +61,7 @@ let
   # anything uv tried to download would fail the check.
   pythonRun =
     name: toolchain: script:
-    pkgs.runCommand "crucible-check-python-${name}"
+    pkgs.runCommand "coffee-check-python-${name}"
       {
         nativeBuildInputs = [ toolchain ];
       }
@@ -82,7 +82,7 @@ in
     # pip refuses the read-only store with PEP 668's message, not a
     # permission error halfway through an install.
     ! pip install --no-index nothing-at-all 2> pip.err
-    grep -q 'crucible' pip.err
+    grep -q 'coffee' pip.err
     # A venv made by the standard library works without uv.
     python3 -m venv venv
     venv/bin/python -c 'import sys; assert sys.prefix != sys.base_prefix'
@@ -156,7 +156,7 @@ in
 
   # The setup hook overwrites what a login shell may have exported.
   python-setup-hook =
-    pkgs.runCommand "crucible-check-python-setup-hook"
+    pkgs.runCommand "coffee-check-python-setup-hook"
       {
         nativeBuildInputs = [ python.latest ];
         UV_PYTHON = "/nonexistent/python3";
@@ -176,7 +176,7 @@ in
   # sysconfig names this prefix and the shell's compiler, so a C extension
   # builds as setuptools would build it, and imports.
   python-c-extension =
-    pkgs.runCommand "crucible-check-python-c-extension"
+    pkgs.runCommand "coffee-check-python-c-extension"
       {
         nativeBuildInputs = [
           python.latest
@@ -185,7 +185,7 @@ in
       }
       ''
         python3 ${./extension/build.py} ${./extension/greet.c}
-        test "$(python3 -c 'import greet; print(greet.hello())')" = "hello from crucible"
+        test "$(python3 -c 'import greet; print(greet.hello())')" = "hello from coffee"
         # Through the toolchain's symlinks on Linux, the store copy on macOS.
         for flag in $(python3-config --includes); do
           test -f "''${flag#-I}/Python.h"
@@ -226,7 +226,7 @@ in
     assert !freethreaded (python.toolchain { version = "3.14"; });
     assert !freethreaded (python.toolchain { version = pins.releases."3.14".version; });
     assert !freethreaded python.latest;
-    pkgs.runCommand "crucible-check-python-project-files" { } "touch $out";
+    pkgs.runCommand "coffee-check-python-project-files" { } "touch $out";
 
   python-from-sha256sums = pythonRun "from-sha256sums" fromSha256sums ''
     test "$(python3 --version)" = "Python 3.14.0"
@@ -260,13 +260,13 @@ in
     assert rejected (python.toolchain { version = "~=3"; });
     assert rejected (python.toolchain { version = ">=3.14.*"; });
     assert rejected (python.toolchain { version = ">=3.14.0rc1"; });
-    # Interpreters crucible does not ship.
+    # Interpreters coffee does not ship.
     assert rejected (python.fromPythonVersion { file = ./version-files/pypy/.python-version; });
     # A .python-version that requires-python does not allow.
     assert rejected (python.fromPyprojectToml { file = ./mismatch/pyproject.toml; });
     # Nor one that contradicts Poetry's python constraint.
     assert rejected (python.fromPyprojectToml { file = ./poetry-conflict/pyproject.toml; });
-    pkgs.runCommand "crucible-check-python-errors" { } "touch $out";
+    pkgs.runCommand "coffee-check-python-errors" { } "touch $out";
 
   inherit (python) uv-unwrapped;
 }

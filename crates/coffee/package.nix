@@ -1,4 +1,4 @@
-# The crucible CLI, built with the stock-cargo sibling of crucible's own
+# The coffee CLI, built with the stock-cargo sibling of coffee's own
 # stable toolchain, so every CI run also proves that toolchain packages a real
 # crate with dependencies.
 {
@@ -67,8 +67,8 @@ rustPlatform.buildRustPackage {
 
   meta = {
     inherit (manifest.package) description;
-    homepage = "https://github.com/kiyors/crucible";
+    homepage = "https://github.com/kiyors/coffee";
     license = lib.licenses.mit;
-    mainProgram = "crucible";
+    mainProgram = "coffee";
   };
 }

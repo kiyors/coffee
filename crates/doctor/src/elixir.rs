@@ -8,7 +8,7 @@ use std::path::Path;
 
 use super::{find_nearest_file, Checks, Env};
 
-const FIX: &str = "Elixir is nixpkgs-only in crucible (OTP ships only as source tarballs, \
+const FIX: &str = "Elixir is nixpkgs-only in coffee (OTP ships only as source tarballs, \
                    so a two-axis OTP x Elixir pin needs per-system source builds, and mix.exs \
                    cannot name OTP); use the `elixir` template and see docs/template-policy.md";
 

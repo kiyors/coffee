@@ -22,10 +22,10 @@ let
   source =
     if pin ? platforms then
       pin.platforms.${system} or (throw ''
-        crucible: ${name} ${version} has no build for ${system}.
+        coffee: ${name} ${version} has no build for ${system}.
         Use a system in lib/common/systems.nix, or wait for the next scheduled
-        crucible update to pin one. If you maintain the pins yourself, use
-        `#crucible-full` and run `crucible update node`.
+        coffee update to pin one. If you maintain the pins yourself, use
+        `#coffee-full` and run `coffee update node`.
       '')
     else
       pin;
@@ -46,7 +46,7 @@ stdenv.mkDerivation {
   # directly, instead of letting mkDerivation cd into a single top directory.
   sourceRoot = ".";
 
-  # yarn runs on node via a shell wrapper that `crucible doctor` parses to
+  # yarn runs on node via a shell wrapper that `coffee doctor` parses to
   # verify which Node.js it executes; pnpm and bun are native binaries, so
   # makeBinaryWrapper avoids pulling bash into their runtime closures.
   nativeBuildInputs = [

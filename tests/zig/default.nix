@@ -1,10 +1,10 @@
 # Builds and runs a hello program with the default toolchain, checks that
 # every pinned line resolves to its release, `fromBuildZigZon` on the zon
 # fixtures, and the evaluation-time errors.
-{ pkgs, crucible }:
+{ pkgs, coffee }:
 let
   inherit (pkgs) lib;
-  inherit (crucible) zig;
+  inherit (coffee) zig;
 
   pins = lib.importJSON ../../data/zig/zig.json;
   stable = pins.releases.${pins.stable};
@@ -36,14 +36,14 @@ let
   # Build and run a hello program with a toolchain on PATH.
   zigRun =
     name: toolchain: script:
-    pkgs.runCommand "crucible-check-zig-${name}" { nativeBuildInputs = [ toolchain ]; } ''
+    pkgs.runCommand "coffee-check-zig-${name}" { nativeBuildInputs = [ toolchain ]; } ''
       # zig's global cache is ~/.cache/zig, which is read-only in a build.
       export ZIG_GLOBAL_CACHE_DIR=$TMPDIR/zig-cache
       mkdir -p $out
       cp ${./hello/main.zig} main.zig
       zig build-exe -femit-bin=$out/hello main.zig
       # std.debug.print writes to stderr.
-      test "$($out/hello 2>&1)" = "hello from crucible"
+      test "$($out/hello 2>&1)" = "hello from coffee"
       test "$(zig version)" = "${toolchain.version}"
       ${script}
     '';
@@ -70,7 +70,7 @@ in
       ) withBuild;
     in
     assert ok;
-    pkgs.runCommand "crucible-check-zig-lines" { } "touch $out";
+    pkgs.runCommand "coffee-check-zig-lines" { } "touch $out";
 
   # `fromBuildZigZon` reads .minimum_zig_version as the oldest release that
   # will do, met by the pinned release of its line.
@@ -85,7 +85,7 @@ in
     assert (fromZon "older" "${pins.stable}.0").version == stable.version;
     assert (fromZon "exact" stable.version).version == stable.version;
     assert (fromZon "oldline" "0.15.0").version == pins.releases."0.15".version;
-    pkgs.runCommand "crucible-check-zig-from-build-zig-zon" { } "touch $out";
+    pkgs.runCommand "coffee-check-zig-from-build-zig-zon" { } "touch $out";
 
   # Mistakes that would otherwise fail later, or not at all.
   zig-errors =
@@ -103,9 +103,9 @@ in
     assert (rejected (zig.toolchain { version = "0.7"; })) == (pkgs.system == "aarch64-darwin");
     # The error tells the user the version must come from this flake's pins.
     assert says "Only versions in this flake's pinned data are supported";
-    assert says "wait for the next scheduled crucible update";
+    assert says "wait for the next scheduled coffee update";
     assert says "or, if you maintain the pins yourself, use";
-    assert says "#crucible-full";
-    assert says "crucible update zig";
-    pkgs.runCommand "crucible-check-zig-errors" { } "touch $out";
+    assert says "#coffee-full";
+    assert says "coffee update zig";
+    pkgs.runCommand "coffee-check-zig-errors" { } "touch $out";
 }

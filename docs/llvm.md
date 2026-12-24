@@ -2,7 +2,7 @@
 
 # LLVM
 
-Crucible packages official `llvm/llvm-project` releases: clang, clang++, lld (`ld.lld`) and the LLVM tools from the upstream `.tar.zst` archives, pinned in `data/llvm/llvm.json` for `x86_64-linux`, `aarch64-linux` and `aarch64-darwin`.
+Coffee packages official `llvm/llvm-project` releases: clang, clang++, lld (`ld.lld`) and the LLVM tools from the upstream `.tar.zst` archives, pinned in `data/llvm/llvm.json` for `x86_64-linux`, `aarch64-linux` and `aarch64-darwin`.
 
 ## Toolchain attributes
 
@@ -16,29 +16,29 @@ Crucible packages official `llvm/llvm-project` releases: clang, clang++, lld (`l
 ### `toolchain`
 
 ```nix
-crucible.lib.${system}.llvm.toolchain {
+coffee.lib.${system}.llvm.toolchain {
   version ? "latest";  # "latest", a line ("23.1"), or an exact pinned release ("23.1.5")
 }
 ```
 
 - Releases live in a window of recent pins ordered by upstream publish date; `latest` picks the newest release in the window with a build for the current system, and a line picks the newest such release in that line.
 - Upstream does not build every platform for every release: the 23.1.6–23.1.8 releases published no macOS ARM64 archive. `latest` and a line skip releases that lack the current system; an exact release with no build fails at evaluation time and names the systems upstream ships.
-- Unpinned releases fail at evaluation time instead of substituting another version. `crucible update llvm` refreshes the window, and `crucible update llvm --version <release>` pins one release explicitly.
+- Unpinned releases fail at evaluation time instead of substituting another version. `coffee update llvm` refreshes the window, and `coffee update llvm --version <release>` pins one release explicitly.
 
 ### `devShell`
 
 ```nix
 devShells.default = pkgs.mkShell {
-  packages = [ (crucible.lib.${system}.llvm.toolchain { }) ];
+  packages = [ (coffee.lib.${system}.llvm.toolchain { }) ];
 };
 ```
 
 ## Home Manager
 
 ```nix
-programs.crucible.llvm = {
+programs.coffee.llvm = {
   enable = true;
-  # package = inputs.crucible.lib.${pkgs.stdenv.hostPlatform.system}.llvm.toolchain { version = "23.1"; };
+  # package = inputs.coffee.lib.${pkgs.stdenv.hostPlatform.system}.llvm.toolchain { version = "23.1"; };
   extraPackages = [ pkgs.cmake pkgs.ninja ];
 };
 ```
@@ -52,4 +52,4 @@ programs.crucible.llvm = {
 
 ## Pin verification
 
-`crucible update llvm` records GitHub's SHA-256 digest for every asset it pins in `data/llvm/llvm.json`. `crucible update --check` re-verifies every release in the window against those digests.
+`coffee update llvm` records GitHub's SHA-256 digest for every asset it pins in `data/llvm/llvm.json`. `coffee update --check` re-verifies every release in the window against those digests.

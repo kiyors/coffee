@@ -6,7 +6,7 @@
 # blaze's yet) and its own pinned Rust nightly, not the toolchain it runs
 # inside. It is experimental; keep cargo or CI as the final word. Upstream
 # publishes no x86_64-linux binary, so blaze is offered only where it ships:
-# `systems`. `crucible update blaze` refreshes the window; no hash is needed.
+# `systems`. `coffee update blaze` refreshes the window; no hash is needed.
 {
   lib,
   pkgs,
@@ -14,7 +14,7 @@
 let
   releases = import ../common/releases.nix { inherit lib; };
   # The Nix systems blaze publishes a release binary for, in
-  # lib/common/systems.nix order. Not all systems crucible supports.
+  # lib/common/systems.nix order. Not all systems coffee supports.
   systems = import ./systems.nix;
 in
 {

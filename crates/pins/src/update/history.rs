@@ -1,7 +1,7 @@
 //! The pinned window shared by the packages that keep more than their newest
 //! release: tsrs, the Laravel CLI, LLVM, Lean, blaze and forge.
 //!
-//! `crucible update` learns about one release per run, so pinning only that
+//! `coffee update` learns about one release per run, so pinning only that
 //! one meant every scheduled run evicted the release a project was still
 //! building with, and the project could not get it back. The pin is instead
 //!
@@ -73,7 +73,7 @@ pub(crate) fn merge(
     // Every released entry carries a date; without one the window cannot be
     // ordered, and Nix's resolver would silently fall back to key order.
     if release.get("date").and_then(Value::as_str).is_none() {
-        bail!("crucible: {version} has no publish date; the pinned window is ordered by date");
+        bail!("coffee: {version} has no publish date; the pinned window is ordered by date");
     }
 
     let mut ordered: Vec<(String, Value)> = releases

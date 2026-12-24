@@ -32,7 +32,7 @@ let
   vitePlusPkgs = pkgs.callPackage ./vite-plus.nix { };
   tsrsToolchain = import ../tsrs/toolchain.nix { inherit lib pkgs; };
 
-  # Pinned by `crucible update`: the newest release of every supported line,
+  # Pinned by `coffee update`: the newest release of every supported line,
   # and the exact package-manager release kept for each currently-relevant
   # major.
   pinned = lib.importJSON ../../data/node/node.json;
@@ -46,7 +46,7 @@ let
     aarch64-darwin = "darwin-arm64";
   };
 
-  # Must match the URL `crucible pin node` prints, in crates/pins/src/pin.rs.
+  # Must match the URL `coffee pin node` prints, in crates/pins/src/pin.rs.
   shasumsUrl = version: "https://nodejs.org/dist/v${version}/SHASUMS256.txt";
 
   exact = spec: match "v?([0-9]+\\.[0-9]+\\.[0-9]+)" spec;
@@ -62,13 +62,13 @@ let
       );
       version =
         if entries == [ ] then
-          throw "crucible: ${toString file} lists no node-v*.tar.xz; is it a Node.js SHASUMS256.txt?"
+          throw "coffee: ${toString file} lists no node-v*.tar.xz; is it a Node.js SHASUMS256.txt?"
         else
           elemAt (head entries) 2;
       tarball =
         platform:
         lib.findFirst (m: elemAt m 3 == platform) (throw ''
-          crucible: ${toString file} has no node-v${version}-${platform}.tar.xz.
+          coffee: ${toString file} has no node-v${version}-${platform}.tar.xz.
         '') entries;
     in
     {
@@ -93,7 +93,7 @@ let
       releases = lib.concatStringsSep ", " pinnedVersions;
       next = ''
         For another release, pass its SHASUMS256.txt as `shasums` (a `flake = false` input) or its
-        `sha256`; `nix run github:kiyors/crucible#crucible-full -- pin node <version>` prints both.
+        `sha256`; `nix run github:kiyors/coffee#coffee-full -- pin node <version>` prints both.
       '';
     };
 
@@ -120,7 +120,7 @@ let
           }
         else
           throw ''
-            crucible: `sha256` pins one exact Node.js release, so `version` must be one
+            coffee: `sha256` pins one exact Node.js release, so `version` must be one
             (such as "22.11.0"), not "${spec}".
           '';
       unpinned = fromShasums file;
@@ -130,7 +130,7 @@ let
         unpinned
       else
         throw ''
-          crucible: the SHASUMS256.txt given is for Node.js ${unpinned.version}, which "${spec}" does not allow.
+          coffee: the SHASUMS256.txt given is for Node.js ${unpinned.version}, which "${spec}" does not allow.
         ''
     else if spec == "lts" || spec == "lts/*" then
       pinned.releases.${pinned.lts}
@@ -153,14 +153,14 @@ let
 
   # The package manager a toolchain asks for: a spec such as "pnpm@12" or a
   # range such as "pnpm@^10", or a package with the manager's binary for an
-  # exact release crucible does not pin. A major with a pin gets that exact
+  # exact release coffee does not pin. A major with a pin gets that exact
   # release from npm; otherwise nixpkgs' one-release-per-major build is used,
   # but only when its release is inside the requested range. npm ships with
   # Node.js.
   #
   # Matching the range rather than the major alone matters: package.json pins
   # an exact release, and silently substituting the newest release of its major
-  # makes the shell disagree with package.json and `crucible doctor`.
+  # makes the shell disagree with package.json and `coffee doctor`.
   packageManagerFor =
     node: packageManager:
     if lib.isDerivation packageManager then
@@ -220,17 +220,12 @@ let
           else
             null;
         whatIsAvailable =
-          (
-            if pin != null then
-              "crucible pins ${name} ${pin.version}"
-            else
-              "crucible has no ${name} ${major} pin"
-          )
+          (if pin != null then "coffee pins ${name} ${pin.version}" else "coffee has no ${name} ${major} pin")
           + lib.optionalString (nixpkgsPackage != null) " and nixpkgs has ${nixpkgsPackage.version}";
       in
       if m == null then
         throw ''
-          crucible: packageManager "${spec}" is not <npm|pnpm|yarn|bun>@<version>.
+          coffee: packageManager "${spec}" is not <npm|pnpm|yarn|bun>@<version>.
         ''
       # npm ships with Node.js.
       else if name == "npm" then
@@ -239,8 +234,8 @@ let
         chosen
       else
         throw ''
-          crucible: packageManager "${spec}" asks for ${name} ${requested}, but ${whatIsAvailable}.
-          Use a major or range that crucible or nixpkgs satisfies, or pass a package built
+          coffee: packageManager "${spec}" asks for ${name} ${requested}, but ${whatIsAvailable}.
+          Use a major or range that coffee or nixpkgs satisfies, or pass a package built
           from the release you need as `packageManager`.
         '';
 
@@ -253,8 +248,8 @@ let
     }:
     assert (assertNative "Node.js" "");
     assert lib.assertMsg (builtins.isBool tsrs) ''
-      crucible: `tsrs` in node.toolchain is a boolean (true or false); got ${builtins.typeOf tsrs}.
-      Pass `tsrs = true` to include the pinned tsrs, or use `crucible.lib.<system>.tsrs.toolchain` on its own.
+      coffee: `tsrs` in node.toolchain is a boolean (true or false); got ${builtins.typeOf tsrs}.
+      Pass `tsrs = true` to include the pinned tsrs, or use `coffee.lib.<system>.tsrs.toolchain` on its own.
     '';
     let
       node = nodeFor release;
@@ -264,7 +259,7 @@ let
       extras = lib.optional (vp != null) "Vite+" ++ lib.optional (tsrsPkg != null) "tsrs";
     in
     assert lib.assertMsg (!vitePlus || semver.satisfies node.version vitePlusPkgs.engines.node) ''
-      crucible: Vite+ needs Node.js ${vitePlusPkgs.engines.node}, and this toolchain has ${node.version}.
+      coffee: Vite+ needs Node.js ${vitePlusPkgs.engines.node}, and this toolchain has ${node.version}.
       Pick another `version`, or pass `vitePlus = false`.
     '';
     joinWithSetupHook {

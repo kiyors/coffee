@@ -1,9 +1,9 @@
 # Runs the deno executable from the pinned release, so a zip that stops
 # installing fails a check rather than a downstream shell, and checks the
 # version resolution.
-{ pkgs, crucible }:
+{ pkgs, coffee }:
 let
-  inherit (crucible.deno) toolchain;
+  inherit (coffee.deno) toolchain;
   inherit (pkgs) lib;
   pins = lib.importJSON ../../data/deno/deno.json;
   majors = lib.attrNames pins;
@@ -39,7 +39,7 @@ let
     + "\ntouch $out";
 in
 {
-  deno = pkgs.runCommand "crucible-check-deno" {
+  deno = pkgs.runCommand "coffee-check-deno" {
     nativeBuildInputs = map (major: toolchain { version = major; }) majors;
   } denoScript;
 
@@ -47,7 +47,7 @@ in
   # resolves as itself.
   deno-resolve =
     assert newest.version == (lib.getAttr newestMajor pins).version;
-    pkgs.runCommand "crucible-check-deno-resolve" { } ''
+    pkgs.runCommand "coffee-check-deno-resolve" { } ''
       test "${
         (toolchain { version = newestMajor; }).version
       }" = "${(lib.getAttr newestMajor pins).version}"
@@ -70,7 +70,7 @@ in
     });
     # The error names the pins and how to stay on one that has left them.
     assert says "Only the current major is pinned";
-    assert says "keep the crucible revision";
+    assert says "keep the coffee revision";
     assert says "nix flake update nixpkgs";
-    pkgs.runCommand "crucible-check-deno-errors" { } "touch $out";
+    pkgs.runCommand "coffee-check-deno-errors" { } "touch $out";
 }

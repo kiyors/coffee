@@ -1,8 +1,8 @@
 # Builds and runs a hello program with the default toolchain, checks version
 # resolution and the missing-platform error.
-{ pkgs, crucible }:
+{ pkgs, coffee }:
 let
-  inherit (crucible.lean) toolchain;
+  inherit (coffee.lean) toolchain;
   inherit (pkgs) lib;
   system = pkgs.stdenv.hostPlatform.system;
   pins = lib.importJSON ../../data/lean/lean.json;
@@ -30,7 +30,7 @@ let
 in
 {
   lean =
-    pkgs.runCommand "crucible-check-lean"
+    pkgs.runCommand "coffee-check-lean"
       {
         nativeBuildInputs = [ lean ];
         # Lean's bundled clang/linker needs the macOS SDK; the Nix sandbox
@@ -50,13 +50,13 @@ in
         lean --version | grep -qF "Lean (version ${lean.version}"
         lake --version | grep -qF "(Lean version ${lean.version}"
         lean --run ${./hello.lean} > out
-        grep -qx "hello from crucible" out
+        grep -qx "hello from coffee" out
         mkdir lake-project
         cd lake-project
         cp ${./lakefile.lean} lakefile.lean
         cp ${./Main.lean} Main.lean
         lake build
-        test "$(.lake/build/bin/hello)" = "hello from crucible"
+        test "$(.lake/build/bin/hello)" = "hello from coffee"
         touch $out
       '';
 
@@ -73,8 +73,8 @@ in
     assert rejected missing;
     assert lib.any (release: release.version == pins.latest) window;
     assert says "matches no pinned release";
-    assert says "keep the crucible revision";
+    assert says "keep the coffee revision";
     assert says "has no build for";
     assert says "upstream ships";
-    pkgs.runCommand "crucible-check-lean-resolve" { } "touch $out";
+    pkgs.runCommand "coffee-check-lean-resolve" { } "touch $out";
 }

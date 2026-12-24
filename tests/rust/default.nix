@@ -1,13 +1,13 @@
 # Builds a small crate with each toolchain, so a fork release that cannot drive
 # the channel's rustc fails CI rather than a dev shell.
-{ pkgs, crucible }:
+{ pkgs, coffee }:
 let
   inherit (pkgs) lib;
-  inherit (crucible) rust;
+  inherit (coffee) rust;
   host = pkgs.stdenv.hostPlatform.rust.rustcTarget;
   blazePins = lib.importJSON ../../data/blaze/blaze.json;
   forgePins = lib.importJSON ../../data/rust/forge.json;
-  hasBlazeSystem = lib.elem pkgs.stdenv.hostPlatform.system crucible.blaze.systems;
+  hasBlazeSystem = lib.elem pkgs.stdenv.hostPlatform.system coffee.blaze.systems;
   hasForge = rust.forgeSupports rust.stable;
 
   src = ./hello;
@@ -42,7 +42,7 @@ let
   # writable HOME; it never touches the network for a crate without deps.
   cargoRun =
     name: toolchain: script:
-    pkgs.runCommand "crucible-check-rust-${name}"
+    pkgs.runCommand "coffee-check-rust-${name}"
       {
         # runCommand has no C compiler, which rustc needs as its linker driver;
         # a dev shell from mkShell always has one.
@@ -63,7 +63,7 @@ let
 
   runHello = ''
     cargo -V
-    test "$(cargo run --offline --quiet)" = "hello from crucible"
+    test "$(cargo run --offline --quiet)" = "hello from coffee"
   '';
 in
 {
@@ -81,7 +81,7 @@ in
   # A RUST_SRC_PATH inherited from the login shell (another release, or a
   # store path since collected) must not beat the toolchain's own sources.
   rust-src-path =
-    pkgs.runCommand "crucible-check-rust-src-path"
+    pkgs.runCommand "coffee-check-rust-src-path"
       {
         nativeBuildInputs = [ rust.stable ];
         RUST_SRC_PATH = "/nonexistent/lib/rustlib/src/rust/library";
@@ -148,7 +148,7 @@ in
       else
         withBlaze.blaze == null && fileWithBlaze.blaze == null
     );
-    pkgs.runCommand "crucible-check-rust-exclude-errors" { } "touch $out";
+    pkgs.runCommand "coffee-check-rust-exclude-errors" { } "touch $out";
 
   rust-from-manifest = cargoRun "from-manifest" fromManifest ''
     rustc -V | grep -q "rustc 1.99.0 "
@@ -165,7 +165,7 @@ in
         manifest = ./channel-rust-1.100.toml;
       }
     );
-    pkgs.runCommand "crucible-check-rust-manifest-errors" { } "touch $out";
+    pkgs.runCommand "coffee-check-rust-manifest-errors" { } "touch $out";
 
   # The stock-cargo sibling builds packages in the sandbox.
   rust-platform = rust.stable.rustPlatform.buildRustPackage {
@@ -175,7 +175,7 @@ in
     cargoLock.lockFile = ./hello/Cargo.lock;
     doInstallCheck = true;
     installCheckPhase = ''
-      test "$($out/bin/hello)" = "hello from crucible"
+      test "$($out/bin/hello)" = "hello from coffee"
     '';
   };
 
@@ -213,7 +213,7 @@ in
   # Forge compiles and runs the same crate through its own codegen backend.
   # `HOME` is writable because forge keeps its content-addressed store there.
   rust-forge =
-    pkgs.runCommand "crucible-check-rust-forge"
+    pkgs.runCommand "coffee-check-rust-forge"
       {
         nativeBuildInputs = [
           (rust.forge { })
@@ -243,7 +243,7 @@ in
         chmod -R u+w hello
         cd hello
         forge build
-        test "$(./target/debug/hello)" = "hello from crucible"
+        test "$(./target/debug/hello)" = "hello from coffee"
         touch $out
       '';
 
@@ -274,5 +274,5 @@ in
     # The error tells the user which releases the pin backs.
     assert forgeSays "ships no backend for Rust";
     assert forgeSays "a backend only loads into the exact rustc it was compiled against";
-    pkgs.runCommand "crucible-check-rust-forge-resolve" { } "touch $out";
+    pkgs.runCommand "coffee-check-rust-forge-resolve" { } "touch $out";
 }

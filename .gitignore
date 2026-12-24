@@ -6,5 +6,5 @@ result-*
 .pre-commit-config.yaml
 /fenix/
 /nix-vite-plus/
-.crucible-update.lock
+.coffee-update.lock
 /target/

@@ -12,7 +12,7 @@ let
   };
 
   forgeFor = pkgs.callPackage ./forge.nix { };
-  # Pinned by `crucible update forge`; no hash is needed here.
+  # Pinned by `coffee update forge`; no hash is needed here.
   forgePins = lib.importJSON ../../data/rust/forge.json;
   releases = import ../common/releases.nix { inherit lib; };
 
@@ -47,8 +47,8 @@ let
       next = ''
         Pass one of those, or a line such as "0.2". The pin keeps a window of recent
         releases, each for the rustc releases it names; to stay on one that has left
-        it, keep the crucible revision your flake.lock already has
-        (`nix flake update nixpkgs` moves nixpkgs without moving crucible).
+        it, keep the coffee revision your flake.lock already has
+        (`nix flake update nixpkgs` moves nixpkgs without moving coffee).
       '';
     in
     releases.resolve {
@@ -58,7 +58,7 @@ let
       data = forgePins;
       where = forgeBacks toolchain;
       noMatch = window: ''
-        crucible: no pinned forge release backs Rust ${rustc}, which this toolchain builds with.
+        coffee: no pinned forge release backs Rust ${rustc}, which this toolchain builds with.
         The window is ${lib.concatStringsSep ", " (map (release: release.version) window)}; forge
         releases back ${
           lib.concatStringsSep ", " (lib.unique (lib.concatMap (release: release.rustc_toolchains) window))

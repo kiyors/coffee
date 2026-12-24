@@ -1,3 +1,3 @@
 final: _prev: {
-  crucible = import ./default.nix { pkgs = final; };
+  coffee = import ./default.nix { pkgs = final; };
 }

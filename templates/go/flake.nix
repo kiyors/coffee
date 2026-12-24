@@ -1,19 +1,19 @@
 {
-  description = "Go with the newest supported release pinned from crucible";
+  description = "Go with the newest supported release pinned from coffee";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-    crucible = {
-      url = "github:kiyors/crucible";
+    coffee = {
+      url = "github:kiyors/coffee";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
   outputs =
-    { crucible, ... }:
+    { coffee, ... }:
     {
-      devShells = crucible.lib.forAllSystems (system: {
-        default = crucible.lib.${system}.toolchain {
+      devShells = coffee.lib.forAllSystems (system: {
+        default = coffee.lib.${system}.toolchain {
           go = true;
         };
       });

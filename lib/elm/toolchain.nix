@@ -19,7 +19,7 @@ let
   assertNative = import ../common/cross.nix { inherit lib pkgs; };
   errors = import ../common/errors.nix { };
 
-  # `crucible update elm` writes one pin, keyed by the elm.json-form version.
+  # `coffee update elm` writes one pin, keyed by the elm.json-form version.
   pinned = lib.importJSON ../../data/elm/elm.json;
   versions = lib.attrNames pinned;
   newest = lib.last (lib.sort lib.versionOlder versions);
@@ -34,7 +34,7 @@ let
 
   # npm wraps the compiler as elm@<version>-0; elm.json and `elm --version`
   # say <version>. `registry` and `npmSuffix` match `REGISTRY` and `NPM_SUFFIX`
-  # in crates/pins/src/update/elm.rs, and `crucible pin elm` prints this URL.
+  # in crates/pins/src/update/elm.rs, and `coffee pin elm` prints this URL.
   registry = "https://registry.npmjs.org";
   npmSuffix = "-0";
   tarballUrl =
@@ -54,15 +54,15 @@ let
       releases = lib.concatStringsSep ", " versions;
       next = ''
         Only versions in this flake's pinned data are supported: wait for the next
-        scheduled crucible update, or, if you maintain the pins yourself, use
-        `#crucible-full` and run `crucible pin elm ${spec}` for the `hashes` to pass.
+        scheduled coffee update, or, if you maintain the pins yourself, use
+        `#coffee-full` and run `coffee pin elm ${spec}` for the `hashes` to pass.
       '';
     };
 
   exact = spec: match "([0-9]+\\.[0-9]+\\.[0-9]+)" spec;
 
   # `version` is "latest" or an exact compiler version. An unpinned exact
-  # release needs `hashes`, its per-system SRI hashes from `crucible pin elm`.
+  # release needs `hashes`, its per-system SRI hashes from `coffee pin elm`.
   resolve =
     {
       version,
@@ -76,7 +76,7 @@ let
           null
         else if exact spec == null then
           throw ''
-            crucible: `hashes` pin one exact Elm release, so `version` must be one
+            coffee: `hashes` pin one exact Elm release, so `version` must be one
             (such as "0.19.3"), not "${spec}".
           ''
         else
@@ -86,7 +86,7 @@ let
               url = tarballUrl spec package;
               hash =
                 hashes.${system} or (throw ''
-                  crucible: `hashes` for Elm ${spec} has no entry for ${system}.
+                  coffee: `hashes` for Elm ${spec} has no entry for ${system}.
                 '');
             }) platforms;
           };
@@ -115,7 +115,7 @@ in
     });
 
   # Reads the compiler version from an elm.json. The field is matched in the
-  # file text so a malformed file gives a crucible: error pointing at the fix,
+  # file text so a malformed file gives a coffee: error pointing at the fix,
   # rather than a generic attribute-missing one. Nothing here touches the
   # network: the version must be pinned or come with `hashes`.
   fromElmJson =
@@ -129,7 +129,7 @@ in
       version =
         if matched == null then
           throw ''
-            crucible: ${toString file} has no "elm-version" compiler version; add one
+            coffee: ${toString file} has no "elm-version" compiler version; add one
             (such as "elm-version": "${newest}") to your elm.json.
           ''
         else

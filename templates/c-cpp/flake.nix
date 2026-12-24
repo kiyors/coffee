@@ -2,8 +2,8 @@
   description = "C/C++ tools from nixpkgs: clang, CMake, Conan, vcpkg, linters and gdb on Linux";
 
   inputs.nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable"; # stable Nixpkgs
-  # Nixpkgs-only by policy: this template installs no toolchain from crucible's
-  # pins, so it deliberately takes no crucible input (see docs/template-policy.md).
+  # Nixpkgs-only by policy: this template installs no toolchain from coffee's
+  # pins, so it deliberately takes no coffee input (see docs/template-policy.md).
 
   outputs =
     inputs:

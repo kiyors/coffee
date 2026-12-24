@@ -1,4 +1,4 @@
-//! `crucible init <directory>` and `crucible add`: create a new project, or
+//! `coffee init <directory>` and `coffee add`: create a new project, or
 //! add a template to one that already exists. Both shell out to the same
 //! `nix flake new` and `nix flake init --template` the user's shell functions
 //! used, so this flake's `templates/` is the single source of truth for what
@@ -12,7 +12,7 @@ use anyhow::{bail, Context, Result};
 /// The repo every supported template name is in. This flake is canonical: a
 /// second, external template repo would need another flake input and an
 /// offline check of its names, neither of which fits the one-input design.
-const NIX_TEMPLATE_URL: &str = "github:kiyors/crucible";
+const NIX_TEMPLATE_URL: &str = "github:kiyors/coffee";
 /// The template both commands fall back to.
 const DEFAULT_TEMPLATE: &str = "empty";
 
@@ -53,11 +53,11 @@ const TEMPLATE_DIRS: [(&str, &str); 30] = [
     ("laravel", "laravel-php"),
 ];
 
-/// `crucible init <directory>`: create a new project from a template.
+/// `coffee init <directory>`: create a new project from a template.
 pub fn init(directory: &Path, template: Option<&str>) -> Result<()> {
     if directory.exists() {
         bail!(
-            "directory {} already exists; `crucible init` creates new projects",
+            "directory {} already exists; `coffee init` creates new projects",
             directory.display()
         );
     }
@@ -78,7 +78,7 @@ pub fn init(directory: &Path, template: Option<&str>) -> Result<()> {
     Ok(())
 }
 
-/// `crucible add`: add a template to the project in the current directory.
+/// `coffee add`: add a template to the project in the current directory.
 pub fn add(template: Option<&str>) -> Result<()> {
     add_in(&std::env::current_dir()?, template)
 }
@@ -86,7 +86,7 @@ pub fn add(template: Option<&str>) -> Result<()> {
 fn add_in(dir: &Path, template: Option<&str>) -> Result<()> {
     let template = template.unwrap_or(DEFAULT_TEMPLATE);
     if dir_is_empty(dir) {
-        bail!("the directory is empty; use `crucible init <directory>` to start a new project");
+        bail!("the directory is empty; use `coffee init <directory>` to start a new project");
     }
     let ref_arg = template_ref(template)?;
     run_nix(
@@ -103,17 +103,17 @@ fn template_dir(name: &str) -> Result<&'static str> {
         return Ok(dir);
     }
     if let Some((attr, _)) = TEMPLATE_DIRS.iter().find(|(_, dir)| *dir == name) {
-        bail!("crucible: `{name}` is a template directory; use the flake attr `{attr}`");
+        bail!("coffee: `{name}` is a template directory; use the flake attr `{attr}`");
     }
     let names = TEMPLATE_DIRS
         .iter()
         .map(|(attr, _)| *attr)
         .collect::<Vec<_>>()
         .join(", ");
-    bail!("crucible: no template named `{name}` in {NIX_TEMPLATE_URL}; choose one of: {names}")
+    bail!("coffee: no template named `{name}` in {NIX_TEMPLATE_URL}; choose one of: {names}")
 }
 
-/// The `--template` ref for an attr: `github:kiyors/crucible#<name>`. The ref
+/// The `--template` ref for an attr: `github:kiyors/coffee#<name>`. The ref
 /// names the flake attr, not the directory it points at.
 fn template_ref(template: &str) -> Result<String> {
     template_dir(template)?;
@@ -144,7 +144,7 @@ mod tests {
 
     #[test]
     fn init_rejects_an_existing_directory() {
-        let dir = std::env::temp_dir().join("crucible-init-exists");
+        let dir = std::env::temp_dir().join("coffee-init-exists");
         std::fs::create_dir_all(&dir).unwrap();
         assert!(init(&dir, None).is_err());
         std::fs::remove_dir_all(&dir).ok();
@@ -152,7 +152,7 @@ mod tests {
 
     #[test]
     fn add_in_rejects_an_empty_directory() {
-        let dir = std::env::temp_dir().join("crucible-add-empty");
+        let dir = std::env::temp_dir().join("coffee-add-empty");
         std::fs::create_dir_all(&dir).unwrap();
         assert!(add_in(&dir, None).is_err());
         std::fs::remove_dir_all(&dir).ok();
@@ -160,7 +160,7 @@ mod tests {
 
     #[test]
     fn template_ref_names_the_repo_and_template() {
-        assert_eq!(template_ref("rust").unwrap(), "github:kiyors/crucible#rust");
+        assert_eq!(template_ref("rust").unwrap(), "github:kiyors/coffee#rust");
         assert_eq!(DEFAULT_TEMPLATE, "empty");
     }
 
@@ -170,7 +170,7 @@ mod tests {
             assert_eq!(template_dir(attr).unwrap(), dir);
             assert!(template_ref(attr)
                 .unwrap()
-                .starts_with("github:kiyors/crucible#"));
+                .starts_with("github:kiyors/coffee#"));
         }
         // The aliases name flake attrs, not directories.
         assert_eq!(template_dir("hash").unwrap(), "hashi");

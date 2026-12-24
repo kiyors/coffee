@@ -2,8 +2,8 @@
   description = "Elixir 1.17 and Erlang/OTP 27 from nixpkgs, with Hex, mix and rebar3";
 
   inputs.nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable"; # unstable Nixpkgs
-  # Nixpkgs-only by policy: this template installs no toolchain from crucible's
-  # pins, so it deliberately takes no crucible input (see docs/template-policy.md).
+  # Nixpkgs-only by policy: this template installs no toolchain from coffee's
+  # pins, so it deliberately takes no coffee input (see docs/template-policy.md).
 
   outputs =
     inputs:

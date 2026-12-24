@@ -13,8 +13,7 @@ release:
 let
   inherit (stdenvNoCC.hostPlatform) system;
   source =
-    release.platforms.${system}
-      or (throw "crucible: Go ${release.version} has no build for ${system}.");
+    release.platforms.${system} or (throw "coffee: Go ${release.version} has no build for ${system}.");
 in
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "go";

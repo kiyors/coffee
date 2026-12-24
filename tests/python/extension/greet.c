@@ -2,7 +2,7 @@
 #include <Python.h>
 
 static PyObject *hello(PyObject *self, PyObject *args) {
-  return PyUnicode_FromString("hello from crucible");
+  return PyUnicode_FromString("hello from coffee");
 }
 
 static PyMethodDef methods[] = {

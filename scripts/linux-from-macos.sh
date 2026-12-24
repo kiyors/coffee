@@ -27,7 +27,7 @@ fi
 # anything under the directory being edited.
 # One fixed copy, refreshed on every run: the VM mounts it once, so a fresh
 # temporary directory per run would leave a reused VM checking a stale copy.
-copy="${XDG_CACHE_HOME:-$HOME/.cache}/crucible/nixlinux-src"
+copy="${XDG_CACHE_HOME:-$HOME/.cache}/coffee/nixlinux-src"
 mkdir -p "$copy" || exit 1
 rsync -a --delete \
     --exclude fenix \

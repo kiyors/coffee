@@ -1,16 +1,16 @@
 {
-  description = "A Rust, Node.js, Deno, Python, Go, Zig and Elm project with crucible";
+  description = "A Rust, Node.js, Deno, Python, Go, Zig and Elm project with coffee";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-    crucible = {
-      url = "github:kiyors/crucible";
+    coffee = {
+      url = "github:kiyors/coffee";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
   outputs =
-    { crucible, ... }:
+    { coffee, ... }:
     {
       # Rust: rust-toolchain(.toml) -> rustc, huacnlee/cargo, rust-analyzer, RUST_SRC_PATH.
       # Node.js: package.json / .node-version / .nvmrc -> node, npm, vp, packageManager.
@@ -19,8 +19,8 @@
       # Go: go.mod -> go.dev release with GOTOOLCHAIN=local.
       # Zig: build.zig.zon -> pinned ziglang.org release.
       # Elm: elm.json -> compiler from signed @elm_binaries npm packages.
-      devShells = crucible.lib.forAllSystems (system: {
-        default = crucible.lib.${system}.toolchain {
+      devShells = coffee.lib.forAllSystems (system: {
+        default = coffee.lib.${system}.toolchain {
           dir = ./.;
         };
       });

@@ -22,7 +22,7 @@ let
   pinned = lib.importJSON ../../data/deno/deno.json;
   pinnedMajors = attrNames pinned;
 
-  # The newest release is the one of the highest major: `crucible update`
+  # The newest release is the one of the highest major: `coffee update`
   # writes the majors oldest first, so this is the last of them.
   newestMajor = lib.last (lib.sort lib.versionOlder pinnedMajors);
 
@@ -30,17 +30,17 @@ let
   # major's pin, and an exact release ("2.9.8") is used only as the one pinned
   # for its major. Nothing else: an unpinned release is an error rather than a
   # silent substitution, like the package-manager pins. Only the current major
-  # is pinned, so an older one needs the crucible revision that still had it.
+  # is pinned, so an older one needs the coffee revision that still had it.
   notPinned =
     spec:
     let
       pins = map (major: "${major} (${(getAttr major pinned).version})") pinnedMajors;
     in
     throw ''
-      crucible: Deno "${spec}" is not pinned; the pins are: ${lib.concatStringsSep ", " pins}.
+      coffee: Deno "${spec}" is not pinned; the pins are: ${lib.concatStringsSep ", " pins}.
       Pass one of those or its major. Only the current major is pinned; to stay on a
-      release that has left the pins, keep the crucible revision your flake.lock already
-      has (`nix flake update nixpkgs` moves nixpkgs without moving crucible).
+      release that has left the pins, keep the coffee revision your flake.lock already
+      has (`nix flake update nixpkgs` moves nixpkgs without moving coffee).
     '';
 
   resolve =

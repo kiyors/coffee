@@ -43,7 +43,7 @@ pub(super) fn check(checks: &mut Checks, cwd: &Path, env: &Env) {
     if gos.is_empty() {
         checks.warn(
             "no go is on PATH; use `lib.<system>.go.fromGoMod` in the dev shell, or enable \
-             `programs.crucible.go`"
+             `programs.coffee.go`"
                 .to_string(),
         );
     }
@@ -95,7 +95,7 @@ fn go_release(word: &str) -> String {
 }
 
 /// GOTOOLCHAIN as go resolves it: the environment, then the `go env -w` file,
-/// then the GOROOT's go.env (which says `local` in crucible's go). Anything
+/// then the GOROOT's go.env (which says `local` in coffee's go). Anything
 /// but `local` lets go fetch or switch to the toolchain a module asks for.
 fn check_gotoolchain(checks: &mut Checks, env: &Env, goenv: Option<&str>, goroot: Option<&str>) {
     let from_file = |file: PathBuf| {
@@ -126,7 +126,7 @@ fn check_gotoolchain(checks: &mut Checks, env: &Env, goenv: Option<&str>, goroot
         )),
         Some((value, None)) => checks.warn(format!(
             "GOTOOLCHAIN={value} lets go download and run the toolchain a module asks for \
-             instead of this one; unset it or set it to local, as crucible's go.env does"
+             instead of this one; unset it or set it to local, as coffee's go.env does"
         )),
         Some((value, Some((file, true)))) => checks.warn(format!(
             "{} sets GOTOOLCHAIN={value} (`go env -w`), which lets go download and run the \
@@ -134,9 +134,9 @@ fn check_gotoolchain(checks: &mut Checks, env: &Env, goenv: Option<&str>, goroot
             file.display()
         )),
         Some((value, Some((file, false)))) => checks.warn(format!(
-            "{} sets GOTOOLCHAIN={value}, so this go is not crucible's and downloads the \
+            "{} sets GOTOOLCHAIN={value}, so this go is not coffee's and downloads the \
              toolchain a module asks for; use `lib.<system>.go.toolchain` or \
-             `programs.crucible.go`",
+             `programs.coffee.go`",
             file.display()
         )),
         // No go to ask and no variable: nothing to judge.
@@ -172,7 +172,7 @@ fn check_gobin(checks: &mut Checks, env: &Env, gopath: Option<&str>, gobin: Opti
     } else {
         checks.warn(format!(
             "`go install` puts commands in {}, which is not on PATH; add it \
-             (`programs.crucible.go.goPath` does)",
+             (`programs.coffee.go.goPath` does)",
             dir.display()
         ));
     }
@@ -190,7 +190,7 @@ fn check_module(checks: &mut Checks, path: &Path, actual: &str) {
             return;
         }
     };
-    let fix = "use `lib.<system>.go.fromGoMod`, or a `programs.crucible.go.package` on a newer \
+    let fix = "use `lib.<system>.go.fromGoMod`, or a `programs.coffee.go.package` on a newer \
                release";
 
     if let Some(value) = directive(&text, "toolchain").filter(|value| value != "default") {
@@ -365,7 +365,7 @@ mod tests {
         let (lines, _) = run_check(|checks| check(checks, &project, &env));
         assert_line(
             &lines,
-            "go.env sets GOTOOLCHAIN=auto, so this go is not crucible's",
+            "go.env sets GOTOOLCHAIN=auto, so this go is not coffee's",
         );
 
         // A module without go says what to add.

@@ -1,7 +1,7 @@
 # Runs the pinned Laravel CLI and checks version resolution.
-{ pkgs, crucible }:
+{ pkgs, coffee }:
 let
-  inherit (crucible.laravel) toolchain;
+  inherit (coffee.laravel) toolchain;
   inherit (pkgs) lib;
   pins = lib.importJSON ../../data/laravel/laravel.json;
   laravel = toolchain { };
@@ -14,7 +14,7 @@ let
 in
 {
   laravel =
-    pkgs.runCommand "crucible-check-laravel"
+    pkgs.runCommand "coffee-check-laravel"
       {
         nativeBuildInputs = [ laravel ];
       }
@@ -43,7 +43,7 @@ in
       version = "0.0.0";
     });
     assert says "matches no pinned release";
-    assert says "keep the crucible revision";
+    assert says "keep the coffee revision";
     assert says "nix flake update nixpkgs";
-    pkgs.runCommand "crucible-check-laravel-resolve" { } "touch $out";
+    pkgs.runCommand "coffee-check-laravel-resolve" { } "touch $out";
 }

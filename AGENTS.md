@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for coding agents working in this repo. Read `README.md` (and `docs/`) for what crucible
+Guidance for coding agents working in this repo. Read `README.md` (and `docs/`) for what coffee
 does, `ARCHITECTURE.md` for how it is built, and `docs/agents/` for internal plans, decision logs,
 and research notes.
 
@@ -15,7 +15,7 @@ cd dev && nix flake check                 # git hooks (treefmt, gitleaks)
 nix shell .#rust.stock -c cargo test --workspace                         # unit tests
 nix shell .#rust.stock -c cargo test -p init --test sync                 # source sync pairs (skipped inside the restricted CLI package build)
 nix shell .#rust.stock -c cargo clippy --workspace --all-targets         # lints
-nix shell .#rust.stock -c cargo build -p crucible --no-default-features  # user build (no update/pin)
+nix shell .#rust.stock -c cargo build -p coffee --no-default-features  # user build (no update/pin)
 actionlint                                # the workflows
 shellcheck scripts/linux-from-macos.sh
 ```
@@ -37,7 +37,7 @@ shellcheck scripts/linux-from-macos.sh
   never push, force-push or rename the GitHub repo without asking first.
 - **Comments explain why, not what.** Match how densely the surrounding code is commented: most
   Nix functions open with a comment saying why they exist.
-- **Error messages** begin with `crucible:` and tell the user what to do next (see
+- **Error messages** begin with `coffee:` and tell the user what to do next (see
   `resolveManifest` and `assemble` in `lib/rust/toolchain.nix`).
 - **Document what users can see.** Any change to an argument, output or option updates the
   README, the Home Manager option `description`, and a check in `tests/`.
@@ -48,7 +48,7 @@ shellcheck scripts/linux-from-macos.sh
 
 ## Rules that are easy to break
 
-- **Never edit `data/**/*.json` by hand.** `crucible update` writes them, and treefmt excludes
+- **Never edit `data/**/*.json` by hand.** `coffee update` writes them, and treefmt excludes
   them, as it does `crates/*/tests/fixtures/*.json`. Reformatting them would churn every update.
 - **The main flake has one input, nixpkgs.** Development tools go in `dev/flake.nix`.
 - **Nix evaluation stays offline.** Network fetches belong in the CLI, and their results go into
@@ -80,12 +80,12 @@ shellcheck scripts/linux-from-macos.sh
   - `REPO`, `TAG_PREFIX`, `PLATFORMS` and the `lean-<version>-<platform>.tar.zst` asset name in
     `crates/pins/src/update/lean.rs` ↔ the archive URLs in `data/lean/lean.json`
   - template names in `templates.nix` ↔ the `templates/` directories (compared by `tests/init.nix`)
-    ↔ the `docs/templates.md` list ↔ the CLI's `crates/crucible/src/templates.rs` names
+    ↔ the `docs/templates.md` list ↔ the CLI's `crates/coffee/src/templates.rs` names
   - `systems` in `dev/flake.nix` ↔ `lib/common/systems.nix` (same systems, same order;
     `x86_64-darwin` is excluded because pinned nixpkgs dropped it)
   - `PLATFORMS` in `crates/pins/src/update/blaze.rs` ↔ `lib/blaze/systems.nix` ↔ `blazeSystems`
     in `flake.nix` (blaze ships arm64-only binaries: `aarch64-linux`, `aarch64-darwin`, not all
-    crucible systems; `crates/init/tests/sync.rs` checks all three)
+    coffee systems; `crates/init/tests/sync.rs` checks all three)
   - `REPO`, `PLATFORMS`, and the `forge-v<version>-<triple>.tar.gz` asset name in
     `crates/pins/src/update/forge.rs` ↔ the archive URLs in `data/rust/forge.json`;
     `rustc_toolchain`/`rustc_toolchains` there ↔ the `backend/` and `backend/<release>/` layout
@@ -94,15 +94,15 @@ shellcheck scripts/linux-from-macos.sh
     `lib/elm/toolchain.nix`; `REGISTRY` in `update/elm.rs` ↔ the npm tarball URL template in Nix
   - the `-0` suffix in `const NPM_SUFFIX` / `compiler_version` in `crates/pins/src/update/elm.rs`
     ↔ the `-0` kept in the Nix tarball URL ↔ the bare compiler version in `data/elm/elm.json`,
-    `elm.json`'s `elm-version`, `elm --version`, and `crucible pin elm`
+    `elm.json`'s `elm-version`, `elm --version`, and `coffee pin elm`
   - the `elm-version` parser in `lib/elm/toolchain.nix` ↔ `elm_version()` in `crates/init/src/lib.rs`
     ↔ the comparison in `crates/doctor/src/elm.rs` (both strip a possible `-0` from `elm --version`)
   - versions described as current in `docs/*.md` (`docs/{node,deno,go,python,zig,elm}.md`) ↔ the
     pins in `data/**/*.json`; the check reads the version from the prose and finds it in the data,
     never the reverse, so a scheduled pin update does not need a source edit
   - Swift, Elixir and HashiCorp stay nixpkgs-only (Phase 4.4 resolved by policy):
-    `crucible update`/`pin` for them must reach `pin::unsupported` rather than silently
-    doing nothing, and `templates/{swift,elixir,hashi}/flake.nix` must declare no `crucible`
+    `coffee update`/`pin` for them must reach `pin::unsupported` rather than silently
+    doing nothing, and `templates/{swift,elixir,hashi}/flake.nix` must declare no `coffee`
     input; `crates/init/tests/sync.rs` checks both
 - `crates/init/tests/sync.rs` enforces every pair above. Edit both sides of a pair together, or
   the check fails with the file names to fix.

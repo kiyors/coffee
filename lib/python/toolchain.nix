@@ -27,7 +27,7 @@ let
   pythonFor = pkgs.callPackage ./python.nix { };
   uvPkgs = pkgs.callPackage ./uv.nix { };
 
-  # Pinned by `crucible update`: the newest release of every line python.org
+  # Pinned by `coffee update`: the newest release of every line python.org
   # still fixes, all from one python-build-standalone build. The freethreaded
   # builds have their own lines, keyed with the trailing "t" next to the
   # regular ones, at the same versions.
@@ -107,7 +107,7 @@ let
         }) (lib.unique (filter (v: complete freethreaded v) (map (e: e.version) entries)));
     in
     if entries == [ ] then
-      throw "crucible: ${toString file} lists no cpython-*-install_only.tar.gz; is it a python-build-standalone SHA256SUMS?"
+      throw "coffee: ${toString file} lists no cpython-*-install_only.tar.gz; is it a python-build-standalone SHA256SUMS?"
     else
       pins false ++ pins true;
 
@@ -147,7 +147,7 @@ let
       lib.findFirst (r: r.version == newest) null releases
     else if sha256sums != null then
       throw ''
-        crucible: the SHA256SUMS given has no ${lib.optionalString freethreaded "freethreaded "}CPython that "${spec}" allows for every system
+        coffee: the SHA256SUMS given has no ${lib.optionalString freethreaded "freethreaded "}CPython that "${spec}" allows for every system
         (it has ${lib.concatMapStringsSep ", " label releases}).
       ''
     else
@@ -206,7 +206,7 @@ let
   # The request in a .python-version, as uv and pyenv write it: "3.14",
   # "3.14.2", "cpython@3.14", "cpython-3.14", "3.14t" for the freethreaded
   # build or a specifier. Only the first entry counts. Other implementations
-  # (PyPy, GraalPy) are not something crucible ships, so they fail here
+  # (PyPy, GraalPy) are not something coffee ships, so they fail here
   # rather than resolving to a different interpreter.
   readPythonVersion =
     file:
@@ -215,7 +215,7 @@ let
         map lib.trim (lib.splitString "\n" (readFile file))
       );
       entry =
-        if lines == [ ] then throw "crucible: ${toString file} names no Python version." else head lines;
+        if lines == [ ] then throw "coffee: ${toString file} names no Python version." else head lines;
       plain = match "(cpython[-@]|python)?([0-9]+(\\.[0-9]+){0,2}t?)" (lib.toLower entry);
     in
     if plain != null then
@@ -224,7 +224,7 @@ let
       entry
     else
       throw ''
-        crucible: ${toString file} asks for "${entry}", but crucible ships CPython only.
+        coffee: ${toString file} asks for "${entry}", but coffee ships CPython only.
         Use a version such as "3.14", "3.14.2" or "3.14t" for the freethreaded build.
       '';
 
@@ -283,7 +283,7 @@ let
     in
     if conflicting != [ ] then
       throw ''
-        crucible: Python ${release.version} for ${toString file} is not allowed by ${
+        coffee: Python ${release.version} for ${toString file} is not allowed by ${
           lib.concatMapStringsSep ", " (c: "\"${c}\"") conflicting
         }.
         Change .python-version or the project's Python constraints to agree.

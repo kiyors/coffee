@@ -1,6 +1,6 @@
-# crucible
+# Coffee and Co
 
-Language toolchains for Nix, built directly from upstream release archives rather than from source or third-party overlays, and pinned from the project files you already use.
+Language toolchains for Nix (`github:kiyors/coffee`), built directly from upstream release archives rather than from source or third-party overlays, and pinned from the project files you already use.
 
 - **Single flake input:** `nixpkgs` is the only input; pinned releases evaluate offline from `data/`.
 - **Supported systems:** `x86_64-linux`, `aarch64-linux`, `aarch64-darwin` (`blaze` is arm64-only).
@@ -26,26 +26,26 @@ Language toolchains for Nix, built directly from upstream release archives rathe
 ### 1. Generate a `flake.nix` from existing project files
 
 ```sh
-nix run github:kiyors/crucible -- init
-nix run github:kiyors/crucible -- doctor
+nix run github:kiyors/coffee -- init
+nix run github:kiyors/coffee -- doctor
 ```
 
 Or initialize from a starter template (see [docs/templates.md](docs/templates.md)):
 
 ```sh
-nix flake init -t github:kiyors/crucible#rust
-nix flake init -t github:kiyors/crucible#node
-nix flake init -t github:kiyors/crucible#laravel-php   # or #laravel-go, #laravel-rust
+nix flake init -t github:kiyors/coffee#rust
+nix flake init -t github:kiyors/coffee#node
+nix flake init -t github:kiyors/coffee#laravel-php   # or #laravel-go, #laravel-rust
 ```
 
 ### 2. Wire toolchains in a `devShell`
 
 ```nix
 outputs =
-  { crucible, ... }:
+  { coffee, ... }:
   {
-    devShells = crucible.lib.forAllSystems (system: {
-      default = crucible.lib.${system}.toolchain {
+    devShells = coffee.lib.forAllSystems (system: {
+      default = coffee.lib.${system}.toolchain {
         dir = ./.; # resolves rust-toolchain.toml, package.json, go.mod, pyproject.toml, ...
         rust.blaze = true;
         node.tsrs = true;
@@ -54,8 +54,8 @@ outputs =
   };
 ```
 
-Individual language builders (`crucible.lib.${system}.node.toolchain { ... }`,
-`crucible.lib.${system}.rust.fromToolchainFile { ... }`, etc.) also work on their
+Individual language builders (`coffee.lib.${system}.node.toolchain { ... }`,
+`coffee.lib.${system}.rust.fromToolchainFile { ... }`, etc.) also work on their
 own inside `pkgs.mkShell` or `packages`.
 
 ### 3. Install user-wide with Home Manager
@@ -63,9 +63,9 @@ own inside `pkgs.mkShell` or `packages`.
 ```nix
 { inputs, ... }:
 {
-  imports = [ inputs.crucible.homeManagerModules.default ];
+  imports = [ inputs.coffee.homeManagerModules.default ];
 
-  programs.crucible = {
+  programs.coffee = {
     cli.enable = true;
     rust = {
       enable = true;
@@ -102,39 +102,39 @@ own inside `pkgs.mkShell` or `packages`.
 | `lean`                  | Newest pinned Lean 4 release                                     |
 | `blaze`                 | Experimental `blaze` (`aarch64-linux` and `aarch64-darwin` only) |
 | `forge`                 | Experimental Forge codegen backend and shared build cache        |
-| `crucible`              | User CLI (`init`, `add`, `doctor`)                               |
-| `crucible-full`         | Maintainer CLI (`init`, `add`, `doctor`, `update`, `pin`)        |
+| `coffee`                | User CLI (`init`, `add`, `doctor`)                               |
+| `coffee-full`           | Maintainer CLI (`init`, `add`, `doctor`, `update`, `pin`)        |
 
 ### Library & modules
 
-| Output                                                                | Description                                                                             |
-| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `lib.systems`, `lib.forAllSystems`                                    | Supported systems and helper for `devShells` / `packages`                               |
-| `lib.<system>.toolchain`                                              | Composable devShell builder (auto-detects `dir`, supports per-language overrides)       |
-| `lib.<system>.rust.{toolchain,fromToolchainFile}`                     | Rust toolchains                                                                         |
-| `lib.<system>.node.{toolchain,fromPackageJson}`                       | Node.js toolchains (with optional `vitePlus`, `packageManager`, `tsrs`)                 |
-| `lib.<system>.python.{toolchain,fromPythonVersion,fromPyprojectToml}` | Python toolchains (with optional `uv`)                                                  |
-| `lib.<system>.go.{toolchain,fromGoMod}`                               | Go toolchains                                                                           |
-| `lib.<system>.zig.{toolchain,fromBuildZigZon}`                        | Zig toolchains                                                                          |
-| `lib.<system>.deno.toolchain`                                         | Deno toolchains                                                                         |
-| `lib.<system>.elm.{toolchain,fromElmJson}`                            | Elm compilers                                                                           |
-| `lib.<system>.laravel.toolchain`                                      | Laravel CLI                                                                             |
-| `lib.<system>.llvm.toolchain`                                         | LLVM toolchains                                                                         |
-| `lib.<system>.lean.toolchain`                                         | Lean 4 toolchains                                                                       |
-| `lib.<system>.tsrs.toolchain`                                         | Standalone `tsrs`                                                                       |
-| `lib.<system>.blaze.{toolchain,systems}`                              | Standalone `blaze` and supported systems                                                |
-| `lib.<system>.rust.{forge,forgeSupports}`                             | Forge wrapped around a Rust toolchain, and backend coverage                             |
-| `lib.<system>.options`                                                | Evaluated `programs.crucible.*` option tree for LSP tooling (for example, `nixd`)       |
-| `overlays.default`                                                    | `pkgs.crucible.*` overlay                                                               |
-| `homeManagerModules.default`                                          | `programs.crucible.{cli,rust,node,python,go,zig,deno,tsrs,laravel,blaze,elm,llvm,lean}` |
-| `templates.<name>`                                                    | Starter flakes ([docs/templates.md](docs/templates.md))                                 |
+| Output                                                                | Description                                                                           |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `lib.systems`, `lib.forAllSystems`                                    | Supported systems and helper for `devShells` / `packages`                             |
+| `lib.<system>.toolchain`                                              | Composable devShell builder (auto-detects `dir`, supports per-language overrides)     |
+| `lib.<system>.rust.{toolchain,fromToolchainFile}`                     | Rust toolchains                                                                       |
+| `lib.<system>.node.{toolchain,fromPackageJson}`                       | Node.js toolchains (with optional `vitePlus`, `packageManager`, `tsrs`)               |
+| `lib.<system>.python.{toolchain,fromPythonVersion,fromPyprojectToml}` | Python toolchains (with optional `uv`)                                                |
+| `lib.<system>.go.{toolchain,fromGoMod}`                               | Go toolchains                                                                         |
+| `lib.<system>.zig.{toolchain,fromBuildZigZon}`                        | Zig toolchains                                                                        |
+| `lib.<system>.deno.toolchain`                                         | Deno toolchains                                                                       |
+| `lib.<system>.elm.{toolchain,fromElmJson}`                            | Elm compilers                                                                         |
+| `lib.<system>.laravel.toolchain`                                      | Laravel CLI                                                                           |
+| `lib.<system>.llvm.toolchain`                                         | LLVM toolchains                                                                       |
+| `lib.<system>.lean.toolchain`                                         | Lean 4 toolchains                                                                     |
+| `lib.<system>.tsrs.toolchain`                                         | Standalone `tsrs`                                                                     |
+| `lib.<system>.blaze.{toolchain,systems}`                              | Standalone `blaze` and supported systems                                              |
+| `lib.<system>.rust.{forge,forgeSupports}`                             | Forge wrapped around a Rust toolchain, and backend coverage                           |
+| `lib.<system>.options`                                                | Evaluated `programs.coffee.*` option tree for LSP tooling (for example, `nixd`)       |
+| `overlays.default`                                                    | `pkgs.coffee.*` overlay                                                               |
+| `homeManagerModules.default`                                          | `programs.coffee.{cli,rust,node,python,go,zig,deno,tsrs,laravel,blaze,elm,llvm,lean}` |
+| `templates.<name>`                                                    | Starter flakes ([docs/templates.md](docs/templates.md))                               |
 
-To get `programs.crucible.*` completions in `nixd` without evaluating a full Home Manager config:
+To get `programs.coffee.*` completions in `nixd` without evaluating a full Home Manager config:
 
 ```nix
 # In your editor's nixd settings:
-settings.nixd.options.crucible.expr =
-  "(builtins.getFlake \"git+file:///path/to/project\").inputs.crucible.lib.${system}.options";
+settings.nixd.options.coffee.expr =
+  "(builtins.getFlake \"git+file:///path/to/project\").inputs.coffee.lib.${system}.options";
 ```
 
 ## Documentation
@@ -151,10 +151,10 @@ settings.nixd.options.crucible.expr =
 | [docs/laravel.md](docs/laravel.md)                 | Laravel CLI (`laravel/cli`) and PHP / Go / Rust templates          |
 | [docs/llvm.md](docs/llvm.md)                       | LLVM toolchains, clang wrapping, release window                    |
 | [docs/lean.md](docs/lean.md)                       | Lean 4 toolchains, Lake and the bundled toolchain                  |
-| [docs/templates.md](docs/templates.md)             | All templates, `crucible init` / `add`, overlay                    |
+| [docs/templates.md](docs/templates.md)             | All templates, `coffee init` / `add`, overlay                      |
 | [docs/versions.md](docs/versions.md)               | Pinned releases, the update window, staying on one release         |
 | [docs/template-policy.md](docs/template-policy.md) | Pinned vs. nixpkgs-only template policy                            |
-| [docs/cli.md](docs/cli.md)                         | `crucible` / `crucible-full`, `doctor`, `pin`, `update`, CI        |
+| [docs/cli.md](docs/cli.md)                         | `coffee` / `coffee-full`, `doctor`, `pin`, `update`, CI            |
 
 ## Development
 
@@ -166,4 +166,4 @@ nix shell .#rust.stock -c cargo test --workspace
 nix shell .#rust.stock -c cargo clippy --workspace --all-targets
 ```
 
-`nix flake check` also runs clippy (`checks.<system>.crucible-clippy`), so any warning fails CI. See [AGENTS.md](AGENTS.md) for repo rules and checks, [ARCHITECTURE.md](ARCHITECTURE.md) for internals, and [docs/agents/](docs/agents) for internal design plans and research notes.
+`nix flake check` also runs clippy (`checks.<system>.coffee-clippy`), so any warning fails CI. See [AGENTS.md](AGENTS.md) for repo rules and checks, [ARCHITECTURE.md](ARCHITECTURE.md) for internals, and [docs/agents/](docs/agents) for internal design plans and research notes.

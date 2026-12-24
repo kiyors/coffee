@@ -15,7 +15,7 @@ let
   inherit (stdenv.hostPlatform) system isLinux;
   source =
     release.platforms.${system}
-      or (throw "crucible: Python ${release.version} has no build for ${system}.");
+      or (throw "coffee: Python ${release.version} has no build for ${system}.");
   line = lib.versions.majorMinor release.version;
   # The freethreaded builds install under the same versions with a "t": the
   # include dir, the standard library and the interpreter are python3.14t.
@@ -26,7 +26,7 @@ let
   # Python, which is in the read-only store anyway, and say what to do instead.
   externallyManaged = ''
     [externally-managed]
-    Error=This Python is crucible's, in the read-only Nix store. Install packages into a
+    Error=This Python is coffee's, in the read-only Nix store. Install packages into a
      virtual environment instead (`uv venv` or `python3 -m venv .venv`), add them to the
      project with `uv add`, or install command-line tools with `uv tool install`.
   '';

@@ -1,6 +1,6 @@
 [package]
-name = "crucible"
-description = "Refresh crucible's pinned toolchains and diagnose the environment that uses them"
+name = "coffee"
+description = "Refresh Coffee and Co's pinned toolchains and diagnose the environment that uses them"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,7 +11,7 @@ publish.workspace = true
 default = ["net"]
 # `update` and `pin`, and everything they download and hash with. Without it
 # the binary is `doctor` alone, which skips compiling ring's C and rustls for
-# a bare `nix run github:kiyors/crucible`.
+# a bare `nix run github:kiyors/coffee`.
 net = ["dep:pins"]
 
 [dependencies]

@@ -1,10 +1,10 @@
 # Runs node, npm and vp from each kind of toolchain, and builds a package with
 # nixpkgs' npm helpers, so a release that cannot run in the store (or a vp that
 # reaches for a Node.js of its own) fails CI rather than a dev shell.
-{ pkgs, crucible }:
+{ pkgs, coffee }:
 let
   inherit (pkgs) lib;
-  inherit (crucible) node;
+  inherit (coffee) node;
 
   pins = lib.importJSON ../../data/node/node.json;
   lts = pins.releases.${pins.lts};
@@ -28,7 +28,7 @@ let
       got = if result.success then result.value else null;
     in
     assert lib.assertMsg (got == expected) ''
-      crucible: the shared semver corpus disagrees for ${range} / ${version}:
+      coffee: the shared semver corpus disagrees for ${range} / ${version}:
       expected ${builtins.toJSON expected}, got ${builtins.toJSON got}; edit
       lib/node/semver.nix or crates/doctor/src/lib.rs
     '';
@@ -58,7 +58,7 @@ let
   # so anything vp tried to download would fail the check.
   nodeRun =
     name: toolchain: script:
-    pkgs.runCommand "crucible-check-node-${name}"
+    pkgs.runCommand "coffee-check-node-${name}"
       {
         nativeBuildInputs = [ toolchain ];
       }
@@ -103,15 +103,15 @@ in
     vp test --globals
     # vp kept its state in its own root, seeded as system-first, and set
     # nothing up for itself: no shims, no managed runtimes.
-    grep -q system_first "$HOME/.local/share/crucible/vite-plus/config.json"
+    grep -q system_first "$HOME/.local/share/coffee/vite-plus/config.json"
     test ! -e "$HOME/.local/share/vite-plus"
     test ! -e "$HOME/.vite-plus"
-    test ! -e "$HOME/.local/share/crucible/vite-plus/js_runtime"
+    test ! -e "$HOME/.local/share/coffee/vite-plus/js_runtime"
   '';
 
   # The setup hook overwrites what a login shell may have exported.
   node-setup-hook =
-    pkgs.runCommand "crucible-check-node-setup-hook"
+    pkgs.runCommand "coffee-check-node-setup-hook"
       {
         nativeBuildInputs = [ node.lts ];
         VP_ENV_FORBIDDEN = "0";
@@ -148,12 +148,12 @@ in
   # runtimes before node.
   node-dev-engines =
     assert lib.versions.major fromDevEngines.version == "22";
-    pkgs.runCommand "crucible-check-node-dev-engines" { } "touch $out";
+    pkgs.runCommand "coffee-check-node-dev-engines" { } "touch $out";
 
   node-version-files =
     assert lib.versions.major fromNodeVersion.version == "24";
     assert lib.versions.major fromNvmrc.version == "22";
-    pkgs.runCommand "crucible-check-node-version-files" { } "touch $out";
+    pkgs.runCommand "coffee-check-node-version-files" { } "touch $out";
 
   node-from-shasums = nodeRun "from-shasums" fromShasums ''
     test "$(node --version)" = v24.11.0
@@ -220,7 +220,7 @@ in
         file = ./app/package.json;
         packageManager = "pnpm@${pmPins.pnpm."12".version}";
       }).packageManager.version == pmPins.pnpm."12".version;
-    pkgs.runCommand "crucible-check-node-package-manager-pins" { } "touch $out";
+    pkgs.runCommand "coffee-check-node-package-manager-pins" { } "touch $out";
 
   # Build and run every pinned pnpm, yarn and bun, so a tarball layout
   # change fails a check instead of a downstream shell. pnpm 10 is a raw
@@ -233,7 +233,7 @@ in
       berry = pinnedPm "yarn" "4";
       bun = pinnedPm "bun" "1";
     in
-    pkgs.runCommand "crucible-check-node-pinned-package-manager-builds"
+    pkgs.runCommand "coffee-check-node-pinned-package-manager-builds"
       {
         nativeBuildInputs = [
           classic
@@ -310,7 +310,7 @@ in
         file = ./app/package.json;
         tsrs = true;
       }).tsrs.version == tsrsPins.latest;
-    pkgs.runCommand "crucible-check-node-errors" { } "touch $out";
+    pkgs.runCommand "coffee-check-node-errors" { } "touch $out";
 
   # tsrs = true adds tsrs and tsrs-lint to a Node.js toolchain without needing
   # a separate tsrs.toolchain in the shell.
@@ -340,7 +340,7 @@ in
     dontNpmBuild = true;
     doInstallCheck = true;
     installCheckPhase = ''
-      test "$($out/bin/hello)" = "hello from crucible"
+      test "$($out/bin/hello)" = "hello from coffee"
       grep -q '${node.lts.node}/bin/node' "$(readlink -f $out/bin/hello)"
     '';
   };

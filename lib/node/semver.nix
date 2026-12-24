@@ -28,7 +28,7 @@ let
       num = x: if wildcard x then null else toInt x;
     in
     if m == null then
-      throw "crucible: \"${s}\" is not a version npm understands"
+      throw "coffee: \"${s}\" is not a version npm understands"
     else
       [
         (num (elemAt m 0))

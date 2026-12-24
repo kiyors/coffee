@@ -140,7 +140,7 @@ let
     in
     assert lib.assertMsg (
       src != null
-    ) "crucible: the ${manifest.version} (${manifest.date}) manifest has no ${pkg} for ${target}";
+    ) "coffee: the ${manifest.version} (${manifest.date}) manifest has no ${pkg} for ${target}";
     stdenv.mkDerivation (
       {
         pname = "${pkg}-${target}";

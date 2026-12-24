@@ -1,9 +1,9 @@
-//! `crucible init`: write a starter flake.nix whose dev shell takes its
+//! `coffee init`: write a starter flake.nix whose dev shell takes its
 //! toolchains from the files a project already has, the way the README and
-//! templates/ use crucible.
+//! templates/ use coffee.
 //!
 //! It never touches the network, so it is part of the user build that a
-//! bare `nix run github:kiyors/crucible` runs: starting a flake is a first-run
+//! bare `nix run github:kiyors/coffee` runs: starting a flake is a first-run
 //! command too, and a cold cache should not have to compile rustls for it.
 
 use std::env;
@@ -40,7 +40,7 @@ pub struct Rust {
     /// `rust-toolchain.toml` or `rust-toolchain`.
     pub file: &'static str,
     pub channel: String,
-    /// The `rust-manifest` input's URL, for a channel crucible does not pin.
+    /// The `rust-manifest` input's URL, for a channel coffee does not pin.
     pub manifest_url: Option<String>,
 }
 
@@ -63,7 +63,7 @@ pub struct Deno {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Python {
     /// `pyproject.toml` (fromPyprojectToml) or `.python-version`
-    /// (fromPythonVersion): the file the flake hands to crucible.
+    /// (fromPythonVersion): the file the flake hands to coffee.
     pub file: &'static str,
     /// Where the Python version comes from, as fromPyprojectToml reads it.
     pub version_from: String,
@@ -115,7 +115,7 @@ pub fn detect(dir: &Path) -> Result<Project> {
             } else {
                 Some(
                     channel::manifest_url(&channel)
-                        .with_context(|| format!("{file} names a channel crucible cannot pin"))?,
+                        .with_context(|| format!("{file} names a channel coffee cannot pin"))?,
                 )
             };
             Some(Rust {
@@ -340,9 +340,9 @@ pub fn render(project: &Project) -> String {
 
     let names: Vec<&str> = shells.iter().map(|shell| shell.name).collect();
     let description = match names.split_last() {
-        None => "A project with crucible".to_string(),
-        Some((last, [])) => format!("A {last} project with crucible"),
-        Some((last, rest)) => format!("A {} and {last} project with crucible", rest.join(", ")),
+        None => "A project with coffee".to_string(),
+        Some((last, [])) => format!("A {last} project with coffee"),
+        Some((last, rest)) => format!("A {} and {last} project with coffee", rest.join(", ")),
     };
 
     let mut out = String::new();
@@ -353,8 +353,8 @@ pub fn render(project: &Project) -> String {
 
   inputs = {{
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-    crucible = {{
-      url = "github:kiyors/crucible";
+    coffee = {{
+      url = "github:kiyors/coffee";
       inputs.nixpkgs.follows = "nixpkgs";
     }};
 "#
@@ -373,16 +373,16 @@ pub fn render(project: &Project) -> String {
     }
     out.push_str("  };\n\n  outputs =\n");
     if manifest.is_some() {
-        out.push_str("    { crucible, rust-manifest, ... }:\n");
+        out.push_str("    { coffee, rust-manifest, ... }:\n");
     } else {
-        out.push_str("    { crucible, ... }:\n");
+        out.push_str("    { coffee, ... }:\n");
     }
     out.push_str("    {\n");
     for shell in &shells {
         out.push_str(shell.comment);
     }
     out.push_str(
-        "      devShells = crucible.lib.forAllSystems (system: {\n        default = crucible.lib.${system}.toolchain {\n          dir = ./.;\n",
+        "      devShells = coffee.lib.forAllSystems (system: {\n        default = coffee.lib.${system}.toolchain {\n          dir = ./.;\n",
     );
     if manifest.is_some() {
         out.push_str("          rust.manifest = rust-manifest;\n");
@@ -399,7 +399,7 @@ struct Shell {
 }
 
 /// The project's languages in the README's order, describing what
-/// `crucible.lib.${system}.toolchain { dir = ./.; }` picks up offline.
+/// `coffee.lib.${system}.toolchain { dir = ./.; }` picks up offline.
 fn shells(project: &Project) -> Vec<Shell> {
     let mut shells = Vec::new();
 
@@ -463,7 +463,7 @@ pub fn run(dir: &Path, force: bool) -> Result<()> {
     }
     if shells(&project).is_empty() {
         anyhow::bail!(
-            "found no rust-toolchain.toml, rust-toolchain, package.json, deno.json, deno.jsonc, pyproject.toml, .python-version, go.mod, build.zig.zon or elm.json in {}; add one and run init again, or start a new project: `crucible init <directory>`",
+            "found no rust-toolchain.toml, rust-toolchain, package.json, deno.json, deno.jsonc, pyproject.toml, .python-version, go.mod, build.zig.zon or elm.json in {}; add one and run init again, or start a new project: `coffee init <directory>`",
             dir.display()
         );
     }
@@ -694,7 +694,7 @@ mod tests {
 
     #[test]
     fn reads_elm_version_from_elm_json() {
-        let dir = std::env::temp_dir().join(format!("crucible-init-elm-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("coffee-init-elm-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         fs::write(
             dir.join("elm.json"),
@@ -773,7 +773,7 @@ mod tests {
     fn shares_its_pieces_with_the_templates() {
         // The templates in templates/ — the user's nix-templates repo — and
         // the generated flakes share the nixpkgs input URL and the
-        // crucible input; when one changes, the other should follow.
+        // coffee input; when one changes, the other should follow.
         let templates = [
             ("rust", include_str!("../../../templates/default/flake.nix")),
             ("node", include_str!("../../../templates/node/flake.nix")),
@@ -790,7 +790,7 @@ mod tests {
         let shared = |flake: &str, template: &str| {
             assert!(template.contains("nixpkgs.url = \"github:nixos/nixpkgs/nixos-unstable\""));
             assert!(flake.contains("nixpkgs.url = \"github:nixos/nixpkgs/nixos-unstable\""));
-            assert!(flake.contains("url = \"github:kiyors/crucible\""));
+            assert!(flake.contains("url = \"github:kiyors/coffee\""));
             assert!(flake.contains("inputs.nixpkgs.follows = \"nixpkgs\""));
         };
         for (fixture, template) in templates {
@@ -801,7 +801,7 @@ mod tests {
 
     #[test]
     fn refuses_to_overwrite_without_force() {
-        let dir = std::env::temp_dir().join(format!("crucible-init-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("coffee-init-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         fs::write(
             dir.join("rust-toolchain.toml"),
@@ -816,7 +816,7 @@ mod tests {
 
         run(&dir, true).unwrap();
         let written = fs::read_to_string(dir.join("flake.nix")).unwrap();
-        assert!(written.contains("crucible.lib.${system}.toolchain"));
+        assert!(written.contains("coffee.lib.${system}.toolchain"));
         assert!(written.contains("dir = ./.;"));
 
         fs::remove_dir_all(&dir).unwrap();
@@ -824,7 +824,7 @@ mod tests {
 
     #[test]
     fn needs_a_project_file() {
-        let dir = std::env::temp_dir().join(format!("crucible-init-empty-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("coffee-init-empty-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join(".nvmrc"), "24\n").unwrap();
         let project = detect(&dir).unwrap();

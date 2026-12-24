@@ -1,6 +1,6 @@
 [package]
 name = "upstream"
-description = "Download, verify and parse upstream release metadata for crucible's pins"
+description = "Download, verify and parse upstream release metadata for Coffee and Co's pins"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

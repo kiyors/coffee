@@ -2,8 +2,8 @@
   description = "Scala 3 and sbt on Java 25 from nixpkgs";
 
   inputs.nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable"; # unstable Nixpkgs
-  # Nixpkgs-only by policy: this template installs no toolchain from crucible's
-  # pins, so it deliberately takes no crucible input (see docs/template-policy.md).
+  # Nixpkgs-only by policy: this template installs no toolchain from coffee's
+  # pins, so it deliberately takes no coffee input (see docs/template-policy.md).
 
   outputs =
     inputs:

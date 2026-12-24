@@ -156,35 +156,35 @@ pub fn verify_with<F: Fetch>(
     let body = match http.get(&url) {
         Ok(body) => body,
         Err(HttpError::NotFound { .. }) => bail!(
-            "crucible: GitHub has no attestation for {repo} {tag} asset {asset} \
+            "coffee: GitHub has no attestation for {repo} {tag} asset {asset} \
              (sha256:{digest_hex}); check the release and its asset digest at \
              https://github.com/{repo}/releases/tag/{tag}"
         ),
         Err(HttpError::Status { code: 403, .. }) => bail!(
-            "crucible: GitHub rate-limited the attestation lookup for {repo} {tag} asset {asset}; \
-             set GITHUB_TOKEN to a token with read access and retry `crucible update`"
+            "coffee: GitHub rate-limited the attestation lookup for {repo} {tag} asset {asset}; \
+             set GITHUB_TOKEN to a token with read access and retry `coffee update`"
         ),
         Err(err) => {
             return Err(err).with_context(|| {
                 format!(
-                    "crucible: could not look up the attestation for {repo} {tag} asset {asset}; \
-                     check network access to {url} and retry `crucible update`"
+                    "coffee: could not look up the attestation for {repo} {tag} asset {asset}; \
+                     check network access to {url} and retry `coffee update`"
                 )
             });
         }
     };
     let response: Response = serde_json::from_slice(&body).with_context(|| {
-        format!("crucible: failed to parse the attestation response for {asset} ({tag}) from {url}")
+        format!("coffee: failed to parse the attestation response for {asset} ({tag}) from {url}")
     })?;
 
     for attestation in &response.attestations {
         let bytes = STANDARD
             .decode(&attestation.bundle.dsse_envelope.payload)
             .context(
-                "crucible: an attestation's DSSE payload is not base64; check the GitHub response",
+                "coffee: an attestation's DSSE payload is not base64; check the GitHub response",
             )?;
         let statement: Statement = serde_json::from_slice(&bytes).context(
-            "crucible: an attestation's DSSE payload is not an in-toto statement; check the GitHub response",
+            "coffee: an attestation's DSSE payload is not an in-toto statement; check the GitHub response",
         )?;
         if predicate_matches(config, &statement, tag) && has_subject(&statement, asset, digest_hex)
         {
@@ -192,9 +192,9 @@ pub fn verify_with<F: Fetch>(
         }
     }
     bail!(
-        "crucible: GitHub has no release attestation for {repo} {tag}: {asset} at \
+        "coffee: GitHub has no release attestation for {repo} {tag}: {asset} at \
          sha256:{digest_hex} (see https://github.com/{repo}/attestations); check the release \
-         assets and retry `crucible update`"
+         assets and retry `coffee update`"
     )
 }
 
@@ -383,7 +383,7 @@ mod tests {
         });
         let err = verify(&http, DIGEST, ASSET, TAG).unwrap_err();
         let message = err.to_string();
-        assert!(message.starts_with("crucible:"), "{message}");
+        assert!(message.starts_with("coffee:"), "{message}");
         assert!(
             message.contains(ASSET) && message.contains(TAG),
             "{message}"
@@ -401,7 +401,7 @@ mod tests {
         let err = verify(&http, DIGEST, ASSET, TAG).unwrap_err();
         let message = err.to_string();
         assert!(message.contains("GITHUB_TOKEN"), "{message}");
-        assert!(message.contains("retry `crucible update`"), "{message}");
+        assert!(message.contains("retry `coffee update`"), "{message}");
     }
 
     #[test]
@@ -412,7 +412,7 @@ mod tests {
         });
         let err = verify(&http, DIGEST, ASSET, TAG).unwrap_err();
         let message = err.to_string();
-        assert!(message.starts_with("crucible:"), "{message}");
+        assert!(message.starts_with("coffee:"), "{message}");
         assert!(
             message.contains(ASSET) && message.contains(TAG),
             "{message}"

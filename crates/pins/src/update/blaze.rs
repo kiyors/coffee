@@ -6,7 +6,7 @@
 //! `https://blaze-releases.ix.dev`, with one `SHA256SUMS` listing every
 //! asset. The `SHA256SUMS` itself is checked against the sha256 GitHub
 //! recorded for it when it was uploaded; neither upstream nor GitHub signs
-//! the checksums beyond TLS. blaze ships no binary for every system crucible
+//! the checksums beyond TLS. blaze ships no binary for every system coffee
 //! supports: only `aarch64-linux` and `aarch64-darwin` are pinned.
 //!
 //! `Scope::Blaze` is deliberately not part of `Scope::All`: blaze is young
@@ -26,7 +26,7 @@ pub(crate) const REPO: &str = "indexable-inc/blaze";
 const PATH: &str = "data/blaze/blaze.json";
 
 /// Nix system -> the release triple in the archive name, in
-/// lib/common/systems.nix order. Not every crucible system has a build.
+/// lib/common/systems.nix order. Not every coffee system has a build.
 pub(crate) const PLATFORMS: [(&str, &str); 2] = [
     ("aarch64-linux", "aarch64-unknown-linux-gnu"),
     ("aarch64-darwin", "aarch64-apple-darwin"),

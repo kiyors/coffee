@@ -1,14 +1,14 @@
 //! Swift is a nixpkgs-only toolchain. Swift's release index has no toolchain
 //! checksum, macOS ships an Apple Developer-ID `.pkg` that CI cannot verify or
 //! unpack on Linux, and the official artifacts need Xcode/Apple SDK setup.
-//! There is nothing for crucible to pin, so doctor only says so: an info line,
+//! There is nothing for coffee to pin, so doctor only says so: an info line,
 //! never an error.
 
 use std::path::Path;
 
 use super::{find_nearest_file, Checks, Env};
 
-const FIX: &str = "Swift is nixpkgs-only in crucible (no release checksum, an Apple \
+const FIX: &str = "Swift is nixpkgs-only in coffee (no release checksum, an Apple \
                    Developer-ID .pkg on macOS and Xcode/Apple SDK setup); use the `swift` \
                    template and see docs/template-policy.md";
 

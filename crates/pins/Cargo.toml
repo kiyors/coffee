@@ -1,6 +1,6 @@
 [package]
 name = "pins"
-description = "`crucible update` and `crucible pin`: write the pins in data/ and print pins for projects"
+description = "`coffee update` and `coffee pin`: write the pins in data/ and print pins for projects"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

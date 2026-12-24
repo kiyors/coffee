@@ -1,20 +1,20 @@
 {
-  description = "Bun pinned from crucible, without Node.js";
+  description = "Bun pinned from coffee, without Node.js";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-    crucible = {
-      url = "github:kiyors/crucible";
+    coffee = {
+      url = "github:kiyors/coffee";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
   outputs =
-    { crucible, ... }:
+    { coffee, ... }:
     {
       # Standalone bun from oven-sh/bun's SHASUMS256.txt, without Node.js.
-      devShells = crucible.lib.forAllSystems (system: {
-        default = crucible.lib.${system}.toolchain {
+      devShells = coffee.lib.forAllSystems (system: {
+        default = coffee.lib.${system}.toolchain {
           bun = "1";
         };
       });

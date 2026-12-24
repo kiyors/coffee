@@ -1,5 +1,5 @@
 # The flake's starter projects, exposed as `templates.<name>` for
-# `nix flake init -t github:kiyors/crucible#<name>`. Each path is a template
+# `nix flake init -t github:kiyors/coffee#<name>`. Each path is a template
 # directory with its own flake.nix; `c` and `cpp` are aliases of `c-cpp`, and
 # `hash` points at the `hashi` directory.
 {
@@ -10,32 +10,32 @@
 
   node = {
     path = ./templates/node;
-    description = "Node.js with pnpm pinned from crucible and run by that Node.js";
+    description = "Node.js with pnpm pinned from coffee and run by that Node.js";
   };
 
   python = {
     path = ./templates/python;
-    description = "Python with CPython and uv pinned from crucible";
+    description = "Python with CPython and uv pinned from coffee";
   };
 
   go = {
     path = ./templates/go;
-    description = "Go with the newest supported release pinned from crucible";
+    description = "Go with the newest supported release pinned from coffee";
   };
 
   zig = {
     path = ./templates/zig;
-    description = "Zig with the newest stable release pinned from crucible";
+    description = "Zig with the newest stable release pinned from coffee";
   };
 
   deno = {
     path = ./templates/deno;
-    description = "Deno 2 pinned from crucible";
+    description = "Deno 2 pinned from coffee";
   };
 
   bun = {
     path = ./templates/bun;
-    description = "Bun pinned from crucible, without Node.js";
+    description = "Bun pinned from coffee, without Node.js";
   };
 
   c-cpp = {
@@ -50,7 +50,7 @@
 
   elm = {
     path = ./templates/elm;
-    description = "Elm pinned from elm.json by crucible, with elm2nix from nixpkgs";
+    description = "Elm pinned from elm.json by coffee, with elm2nix from nixpkgs";
   };
 
   empty = {
@@ -80,17 +80,17 @@
 
   laravel-php = {
     path = ./templates/laravel-php;
-    description = "Laravel CLI (PHP stack) and Node.js pinned from crucible, with PHP and Composer from nixpkgs";
+    description = "Laravel CLI (PHP stack) and Node.js pinned from coffee, with PHP and Composer from nixpkgs";
   };
 
   laravel-go = {
     path = ./templates/laravel-go;
-    description = "Laravel CLI (Go stack), Go, and Node.js pinned from crucible";
+    description = "Laravel CLI (Go stack), Go, and Node.js pinned from coffee";
   };
 
   laravel-rust = {
     path = ./templates/laravel-rust;
-    description = "Laravel CLI (Rust stack), Rust, and Node.js pinned from crucible";
+    description = "Laravel CLI (Rust stack), Rust, and Node.js pinned from coffee";
   };
 
   nim = {
@@ -115,7 +115,7 @@
 
   rust = {
     path = ./templates/rust;
-    description = "Rust toolchain pinned from crucible, with native build inputs";
+    description = "Rust toolchain pinned from coffee, with native build inputs";
   };
 
   scala = {
@@ -135,7 +135,7 @@
 
   uv = {
     path = ./templates/uv;
-    description = "Python (CPython + uv) and Node.js, both pinned from crucible, with a uv venv";
+    description = "Python (CPython + uv) and Node.js, both pinned from coffee, with a uv venv";
   };
 
   c = {

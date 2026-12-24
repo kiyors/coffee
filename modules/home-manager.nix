@@ -18,7 +18,7 @@ let
     ;
 
   inherit (pkgs.stdenv.hostPlatform) system;
-  crucibleLib = self.lib.${system};
+  coffeeLib = self.lib.${system};
   homeDir = config.home.homeDirectory;
   sessionVariables = config.home.sessionVariables;
 
@@ -29,13 +29,13 @@ let
   # absolute paths ("${config.xdg.dataHome}/pnpm").
   resolveHomePath = p: if lib.hasPrefix "/" p then p else "${homeDir}/${p}";
 
-  rustCfg = config.programs.crucible.rust;
-  nodeCfg = config.programs.crucible.node;
-  pythonCfg = config.programs.crucible.python;
-  goCfg = config.programs.crucible.go;
-  tsrsCfg = config.programs.crucible.tsrs;
-  blazeCfg = config.programs.crucible.blaze;
-  cliCfg = config.programs.crucible.cli;
+  rustCfg = config.programs.coffee.rust;
+  nodeCfg = config.programs.coffee.node;
+  pythonCfg = config.programs.coffee.python;
+  goCfg = config.programs.coffee.go;
+  tsrsCfg = config.programs.coffee.tsrs;
+  blazeCfg = config.programs.coffee.blaze;
+  cliCfg = config.programs.coffee.cli;
 
   cargoHome = resolveHomePath rustCfg.cargoHomeDir;
   cargoHomeRel =
@@ -47,30 +47,30 @@ let
       null;
 
   # Toolchains that install `{ package } ++ extraPackages` onto PATH and
-  # forward `version` to `crucible.lib.${system}.<name>.toolchain`.
+  # forward `version` to `coffee.lib.${system}.<name>.toolchain`.
   simpleTools = {
     zig = {
       enable = "a Zig toolchain from ziglang.org";
       versionExample = "0.15";
-      example = ''crucible.lib.''${system}.zig.toolchain { version = "0.15"; }'';
+      example = ''coffee.lib.''${system}.zig.toolchain { version = "0.15"; }'';
       description = ''
-        The toolchain to install: built from {option}`programs.crucible.zig.version`
+        The toolchain to install: built from {option}`programs.coffee.zig.version`
         by default, or any package with a `zig` executable.
       '';
       extraExample = "[ pkgs.zls ]";
       extraDescription = ''
         Other tools installed next to the toolchain. nixpkgs' `zls`, the Zig
         Language Server, is built against nixpkgs' zig and does not track
-        crucible's pins, so it is not wired in by the toolchain itself.
+        coffee's pins, so it is not wired in by the toolchain itself.
       '';
     };
 
     deno = {
       enable = "a Deno toolchain from denoland/deno";
       versionExample = "2";
-      example = ''crucible.lib.''${system}.deno.toolchain { version = "2"; }'';
+      example = ''coffee.lib.''${system}.deno.toolchain { version = "2"; }'';
       description = ''
-        The toolchain to install: built from {option}`programs.crucible.deno.version`
+        The toolchain to install: built from {option}`programs.coffee.deno.version`
         by default, or any package with a `deno` executable.
       '';
       extraDescription = "Other tools installed next to the Deno toolchain.";
@@ -80,12 +80,12 @@ let
       enable = "an Elm toolchain from the signed npm @elm_binaries packages";
       versionExample = "0.19.3";
       example = ''
-        crucible.lib.''${system}.elm.toolchain {
+        coffee.lib.''${system}.elm.toolchain {
           version = "0.19.3";
         }
       '';
       description = ''
-        The toolchain to install: built from {option}`programs.crucible.elm.version`
+        The toolchain to install: built from {option}`programs.coffee.elm.version`
         by default (the newest pinned compiler), or any package with a `bin/elm`. A
         project whose `elm.json` names another compiler gets its own dev shell built
         with `fromElmJson`; this one is for checks outside such projects and for editors.
@@ -100,7 +100,7 @@ let
     laravel = {
       enable = "the Laravel CLI (laravel/cli) for PHP, Rust, and Go Laravel apps";
       versionExample = "0.5";
-      example = "crucible.lib.\${system}.laravel.toolchain { }";
+      example = "coffee.lib.\${system}.laravel.toolchain { }";
       description = ''
         The Laravel CLI to install (`laravel new`, `laravel dev`, and `laravel <command>`
         for PHP, Rust, and Go applications).
@@ -116,10 +116,10 @@ let
       enable = "an official LLVM toolchain (clang, lld, lldb and the LLVM tools)";
       versionExample = "23.1";
       example = ''
-        crucible.lib.''${system}.llvm.toolchain { version = "23.1"; }
+        coffee.lib.''${system}.llvm.toolchain { version = "23.1"; }
       '';
       description = ''
-        The toolchain to install: built from {option}`programs.crucible.llvm.version`
+        The toolchain to install: built from {option}`programs.coffee.llvm.version`
         by default (the newest pinned LLVM release with a build for this system), or
         any package with a `bin/clang`. `latest` and a line skip releases upstream did
         not build for the current system; an exact release that has no build fails at
@@ -136,10 +136,10 @@ let
       enable = "a Lean 4 toolchain from lean-lang.org";
       versionExample = "4.37";
       example = ''
-        crucible.lib.''${system}.lean.toolchain { version = "4.37"; }
+        coffee.lib.''${system}.lean.toolchain { version = "4.37"; }
       '';
       description = ''
-        The toolchain to install: built from {option}`programs.crucible.lean.version`
+        The toolchain to install: built from {option}`programs.coffee.lean.version`
         by default (the newest pinned Lean release), or any package with a `bin/lean`.
         It includes `lake` and `leanc`, the bundled clang/LLVM tools and the Lean
         library tree. `latest` and a line skip releases upstream did not build for the
@@ -155,7 +155,7 @@ let
   simpleOption =
     name: spec:
     let
-      toolCfg = config.programs.crucible.${name};
+      toolCfg = config.programs.coffee.${name};
       args = optionalAttrs (toolCfg.version != null) { inherit (toolCfg) version; };
     in
     {
@@ -166,7 +166,7 @@ let
         default = null;
         example = spec.versionExample;
         description = ''
-          Release version or line passed to `crucible.lib.''${system}.${name}.toolchain`.
+          Release version or line passed to `coffee.lib.''${system}.${name}.toolchain`.
           `null` selects the default pinned release. Ignored when `package` is set
           explicitly.
         '';
@@ -174,8 +174,8 @@ let
 
       package = mkOption {
         type = types.package;
-        default = crucibleLib.${name}.toolchain args;
-        defaultText = literalExpression "crucible.packages.\${system}.${name}";
+        default = coffeeLib.${name}.toolchain args;
+        defaultText = literalExpression "coffee.packages.\${system}.${name}";
         example = literalExpression spec.example;
         inherit (spec) description;
       };
@@ -205,15 +205,15 @@ let
     '';
 in
 {
-  options.programs.crucible = (lib.mapAttrs simpleOption simpleTools) // {
+  options.programs.coffee = (lib.mapAttrs simpleOption simpleTools) // {
     cli = {
-      enable = mkEnableOption "the crucible CLI (`crucible init`, `crucible add`, `crucible doctor`)";
+      enable = mkEnableOption "the coffee CLI (`coffee init`, `coffee add`, `coffee doctor`)";
 
       package = mkOption {
         type = types.package;
-        default = self.packages.${system}.crucible;
-        defaultText = literalExpression "crucible.packages.\${system}.crucible";
-        description = "The crucible CLI package to install.";
+        default = self.packages.${system}.coffee;
+        defaultText = literalExpression "coffee.packages.\${system}.coffee";
+        description = "The coffee CLI package to install.";
       };
     };
 
@@ -230,7 +230,7 @@ in
         example = "nightly";
         description = ''
           Pinned Rust channel ("stable", "beta", or "nightly") passed to
-          `crucible.lib.''${system}.rust.toolchain`. Ignored when `package` is
+          `coffee.lib.''${system}.rust.toolchain`. Ignored when `package` is
           set explicitly.
         '';
       };
@@ -246,7 +246,7 @@ in
         ];
         description = ''
           Rustup component names to install instead of `defaultComponents`. `null`
-          uses crucible's default component set. Ignored when `package` is set
+          uses coffee's default component set. Ignored when `package` is set
           explicitly.
         '';
       };
@@ -275,7 +275,7 @@ in
 
       package = mkOption {
         type = types.package;
-        default = crucibleLib.rust.toolchain (
+        default = coffeeLib.rust.toolchain (
           {
             inherit (rustCfg)
               channel
@@ -286,9 +286,9 @@ in
           }
           // optionalAttrs (rustCfg.components != null) { inherit (rustCfg) components; }
         );
-        defaultText = literalExpression "crucible.packages.\${system}.rust";
+        defaultText = literalExpression "coffee.packages.\${system}.rust";
         example = literalExpression ''
-          crucible.lib.''${system}.rust.toolchain {
+          coffee.lib.''${system}.rust.toolchain {
             targets = [ "wasm32-unknown-unknown" ];
           }
         '';
@@ -297,7 +297,7 @@ in
           or any package with a `bin/cargo`. To leave components out, pass
           `exclude` or `components`; a toolchain built with
           `exclude = [ "rust-analyzer" ]` installs no rust-analyzer. Pass `blaze = true`
-          to include `blaze` on arm64 systems (or enable {option}`programs.crucible.blaze`).
+          to include `blaze` on arm64 systems (or enable {option}`programs.coffee.blaze`).
           The module does not set `RUST_SRC_PATH`: rust-analyzer finds the
           standard library in the sysroot of whichever `rustc` a project uses.
         '';
@@ -308,7 +308,7 @@ in
         default = null;
         example = literalExpression "pkgs.rust-analyzer";
         description = ''
-          A rust-analyzer to install next to the toolchain. crucible's toolchains
+          A rust-analyzer to install next to the toolchain. coffee's toolchains
           already include the one built for their rustc, so this is only for a
           `package` that lacks it.
         '';
@@ -326,7 +326,7 @@ in
         default = ".cargo";
         description = ''
           CARGO_HOME, relative to the home directory or as an absolute path.
-          When relative or inside `$HOME`, {option}`programs.crucible.rust.settings`
+          When relative or inside `$HOME`, {option}`programs.coffee.rust.settings`
           is written to `config.toml` there.
         '';
       };
@@ -354,7 +354,7 @@ in
         };
         description = ''
           Cargo configuration written to {file}`$CARGO_HOME/config.toml`, merged
-          with {option}`programs.crucible.rust.gc`.
+          with {option}`programs.coffee.rust.gc`.
         '';
       };
     };
@@ -368,7 +368,7 @@ in
         example = "24";
         description = ''
           Node.js version spec ("lts", "current", line, or range) passed to
-          `crucible.lib.''${system}.node.toolchain`. Ignored when `package` is
+          `coffee.lib.''${system}.node.toolchain`. Ignored when `package` is
           set explicitly.
         '';
       };
@@ -388,7 +388,7 @@ in
         example = "pnpm@12";
         description = ''
           Package manager spec (such as `"pnpm@12"`, `"bun@1"`, `"yarn@4"`) or
-          derivation passed to `crucible.lib.''${system}.node.toolchain`. Ignored
+          derivation passed to `coffee.lib.''${system}.node.toolchain`. Ignored
           when `package` is set explicitly.
         '';
       };
@@ -397,7 +397,7 @@ in
 
       package = mkOption {
         type = types.package;
-        default = crucibleLib.node.toolchain {
+        default = coffeeLib.node.toolchain {
           inherit (nodeCfg)
             version
             vitePlus
@@ -405,9 +405,9 @@ in
             tsrs
             ;
         };
-        defaultText = literalExpression "crucible.packages.\${system}.node";
+        defaultText = literalExpression "coffee.packages.\${system}.node";
         example = literalExpression ''
-          crucible.lib.''${system}.node.toolchain {
+          coffee.lib.''${system}.node.toolchain {
             version = "24";
             packageManager = "pnpm@12";
           }
@@ -417,7 +417,7 @@ in
           (node, npm and vp on the pinned LTS), or any package with a `bin/node`.
           Its vp uses this Node.js and never downloads one of its own. If it includes a pinned
           pnpm, `pn` and `pnx`/`pnpx` are on PATH too, running on that Node.js. Pass
-          `tsrs = true` (or enable {option}`programs.crucible.tsrs`) to include
+          `tsrs = true` (or enable {option}`programs.coffee.tsrs`) to include
           `tsrs` and `tsrs-lint`.
         '';
       };
@@ -478,7 +478,7 @@ in
         example = "3.14";
         description = ''
           Python version spec ("3", "3.14", "3.14t", or PEP 440 specifier) passed
-          to `crucible.lib.''${system}.python.toolchain`. Ignored when `package` is
+          to `coffee.lib.''${system}.python.toolchain`. Ignored when `package` is
           set explicitly.
         '';
       };
@@ -494,12 +494,12 @@ in
 
       package = mkOption {
         type = types.package;
-        default = crucibleLib.python.toolchain {
+        default = coffeeLib.python.toolchain {
           inherit (pythonCfg) version uv;
         };
-        defaultText = literalExpression "crucible.packages.\${system}.python";
+        defaultText = literalExpression "coffee.packages.\${system}.python";
         example = literalExpression ''
-          crucible.lib.''${system}.python.toolchain {
+          coffee.lib.''${system}.python.toolchain {
             version = "3.13";
           }
         '';
@@ -555,26 +555,26 @@ in
         example = "1.26";
         description = ''
           Go version spec ("stable", line, or exact pinned release) passed to
-          `crucible.lib.''${system}.go.toolchain`. Ignored when `package` is set
+          `coffee.lib.''${system}.go.toolchain`. Ignored when `package` is set
           explicitly.
         '';
       };
 
       package = mkOption {
         type = types.package;
-        default = crucibleLib.go.toolchain {
+        default = coffeeLib.go.toolchain {
           inherit (goCfg) version;
         };
-        defaultText = literalExpression "crucible.packages.\${system}.go";
+        defaultText = literalExpression "coffee.packages.\${system}.go";
         example = literalExpression ''
-          crucible.lib.''${system}.go.toolchain { version = "1.26"; }
+          coffee.lib.''${system}.go.toolchain { version = "1.26"; }
         '';
         description = ''
-          The toolchain to install: built from {option}`programs.crucible.go.version`
+          The toolchain to install: built from {option}`programs.coffee.go.version`
           by default (the newest pinned release), or any package with a `bin/go`.
-          crucible's toolchains default to `GOTOOLCHAIN=local` in their own
+          coffee's toolchains default to `GOTOOLCHAIN=local` in their own
           {file}`go.env`, so `go` never downloads the toolchain a module asks for.
-          gopls is not included; add it to {option}`programs.crucible.go.extraPackages`.
+          gopls is not included; add it to {option}`programs.coffee.go.extraPackages`.
         '';
       };
 
@@ -609,7 +609,7 @@ in
         default = null;
         example = "7.1";
         description = ''
-          Release version or line passed to `crucible.lib.''${system}.tsrs.toolchain`.
+          Release version or line passed to `coffee.lib.''${system}.tsrs.toolchain`.
           `null` selects the default pinned release. Ignored when `package` is set
           explicitly.
         '';
@@ -617,10 +617,10 @@ in
 
       package = mkOption {
         type = types.package;
-        default = crucibleLib.tsrs.toolchain (
+        default = coffeeLib.tsrs.toolchain (
           optionalAttrs (tsrsCfg.version != null) { inherit (tsrsCfg) version; }
         );
-        defaultText = literalExpression "crucible.packages.\${system}.tsrs";
+        defaultText = literalExpression "coffee.packages.\${system}.tsrs";
         description = ''
           The tsrs to install: `tsrs` (a drop-in for `tsc`, and `tsrs --lsp` for editors)
           and `tsrs-lint`, the backend Oxlint uses for its type-aware rules. It is the
@@ -646,7 +646,7 @@ in
         default = null;
         example = "0.20261127";
         description = ''
-          Release version or line passed to `crucible.lib.''${system}.blaze.toolchain`.
+          Release version or line passed to `coffee.lib.''${system}.blaze.toolchain`.
           `null` selects the default pinned release. Ignored when `package` is set
           explicitly.
         '';
@@ -655,22 +655,20 @@ in
       package = mkOption {
         type = types.package;
         default =
-          if lib.elem system crucibleLib.blaze.systems then
-            crucibleLib.blaze.toolchain (
-              optionalAttrs (blazeCfg.version != null) { inherit (blazeCfg) version; }
-            )
+          if lib.elem system coffeeLib.blaze.systems then
+            coffeeLib.blaze.toolchain (optionalAttrs (blazeCfg.version != null) { inherit (blazeCfg) version; })
           else
             throw ''
-              crucible: blaze has no package for ${system}.
+              coffee: blaze has no package for ${system}.
               Upstream blaze publishes arm64-only binaries (aarch64-linux, aarch64-darwin);
               there is nothing to install on this system.
             '';
-        defaultText = literalExpression "crucible.packages.\${system}.blaze";
+        defaultText = literalExpression "coffee.packages.\${system}.blaze";
         example = literalExpression ''
-          crucible.lib.''${system}.blaze.toolchain { }
+          coffee.lib.''${system}.blaze.toolchain { }
         '';
         description = ''
-          The blaze to install: one from crucible's `packages` or `lib.<system>.blaze`.
+          The blaze to install: one from coffee's `packages` or `lib.<system>.blaze`.
           `blaze` needs a C compiler for linking on PATH (`cc`, `clang` or `gcc`,
           or Apple's command line tools on macOS); it is not wrapped in one.
           blaze itself is experimental: `blaze build`, `check`, `run`, `test` and
@@ -699,7 +697,7 @@ in
       })
 
       (mkIf (ensureDirs != [ ]) {
-        home.activation.crucibleDirs = lib.hm.dag.entryAfter [ "writeBoundary" ] (
+        home.activation.coffeeDirs = lib.hm.dag.entryAfter [ "writeBoundary" ] (
           lib.concatStrings ensureDirs
         );
       })
@@ -707,26 +705,26 @@ in
       (mkIf rustCfg.enable {
         warnings =
           optional ((sessionVariables.CARGO_INCREMENTAL or null) == "0") ''
-            programs.crucible.rust: CARGO_INCREMENTAL=0 turns off the incremental caches
+            programs.coffee.rust: CARGO_INCREMENTAL=0 turns off the incremental caches
             huacnlee/cargo shares between worktrees, so undoing an edit or switching
             back to a branch rebuilds from scratch.
           ''
           ++ optional (sessionVariables ? CARGO_TARGET_DIR) ''
-            programs.crucible.rust: huacnlee/cargo ignores CARGO_TARGET_DIR and always
+            programs.coffee.rust: huacnlee/cargo ignores CARGO_TARGET_DIR and always
             builds in ./target and ~/.cargo/targets.
           ''
           ++ optional (sessionVariables ? RUSTC_WRAPPER) ''
-            programs.crucible.rust: RUSTC_WRAPPER is set. huacnlee/cargo already shares
+            programs.coffee.rust: RUSTC_WRAPPER is set. huacnlee/cargo already shares
             compiled dependencies between projects, so a compiler cache such as
             sccache or kache stores everything a second time.
           ''
           ++ optional (sessionVariables ? RUST_SRC_PATH) ''
-            programs.crucible.rust: RUST_SRC_PATH is set globally. rust-analyzer finds the
+            programs.coffee.rust: RUST_SRC_PATH is set globally. rust-analyzer finds the
             standard library through `rustc --print sysroot`, and a global value points it
             at one release inside projects that use another.
           '';
 
-        programs.crucible.rust.settings = mkIf (rustCfg.gc != { }) { build.gc = rustCfg.gc; };
+        programs.coffee.rust.settings = mkIf (rustCfg.gc != { }) { build.gc = rustCfg.gc; };
 
         home = {
           packages = [
@@ -751,16 +749,16 @@ in
       (mkIf nodeCfg.enable {
         warnings =
           optional (sessionVariables ? VP_HOME) ''
-            programs.crucible.node: VP_HOME is set, so crucible's vp shares that root (and its
+            programs.coffee.node: VP_HOME is set, so coffee's vp shares that root (and its
             config.json) with any other vp. If that config manages Node.js itself, vp stops
             with "VP_ENV_FORBIDDEN=1: Vite+ does not manage Node.js"; run `vp env off` there.
           ''
           ++ optional ((sessionVariables.VP_ENV_FORBIDDEN or "1") != "1") ''
-            programs.crucible.node: VP_ENV_FORBIDDEN=${toString sessionVariables.VP_ENV_FORBIDDEN}
+            programs.coffee.node: VP_ENV_FORBIDDEN=${toString sessionVariables.VP_ENV_FORBIDDEN}
             allows Vite+ to manage its own Node.js instead of using the toolchain's Node.js on PATH.
           ''
           ++ optional (sessionVariables ? NODE_PATH) ''
-            programs.crucible.node: NODE_PATH is set, injecting external modules across projects
+            programs.coffee.node: NODE_PATH is set, injecting external modules across projects
             instead of resolving from each project's own node_modules.
           '';
 
@@ -787,7 +785,7 @@ in
       (mkIf pythonCfg.enable {
         warnings =
           optional (sessionVariables ? PYTHONHOME) ''
-            programs.crucible.python: PYTHONHOME is set, so python3 looks for its standard
+            programs.coffee.python: PYTHONHOME is set, so python3 looks for its standard
             library there instead of next to itself, and fails to start or runs another
             release's modules.
           ''
@@ -800,8 +798,8 @@ in
                 "UV_PYTHON_PREFERENCE"
               ])
               ''
-                programs.crucible.python: a UV_PYTHON* or UV_MANAGED_PYTHON session variable
-                overrides what crucible's uv sets, so uv may use or download another Python
+                programs.coffee.python: a UV_PYTHON* or UV_MANAGED_PYTHON session variable
+                overrides what coffee's uv sets, so uv may use or download another Python
                 than the toolchain's.
               '';
 
@@ -817,11 +815,11 @@ in
       (mkIf goCfg.enable {
         warnings =
           optional (sessionVariables ? GOROOT) ''
-            programs.crucible.go: GOROOT is set, so the toolchain's go uses the standard library
+            programs.coffee.go: GOROOT is set, so the toolchain's go uses the standard library
             and tools under it instead of its own. Go finds its GOROOT by itself; remove it.
           ''
           ++ optional ((sessionVariables.GOTOOLCHAIN or "local") != "local") ''
-            programs.crucible.go: GOTOOLCHAIN=${toString sessionVariables.GOTOOLCHAIN} lets go
+            programs.coffee.go: GOTOOLCHAIN=${toString sessionVariables.GOTOOLCHAIN} lets go
             download and run the toolchain a module asks for instead of this one.
           '';
 
@@ -845,7 +843,7 @@ in
     ++ lib.mapAttrsToList (
       name: _:
       let
-        toolCfg = config.programs.crucible.${name};
+        toolCfg = config.programs.coffee.${name};
       in
       mkIf toolCfg.enable {
         home.packages = [ toolCfg.package ] ++ toolCfg.extraPackages;

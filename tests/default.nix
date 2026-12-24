@@ -1,34 +1,34 @@
 # The flake's checks, one set per language.
 {
   pkgs,
-  crucible,
+  coffee,
   options,
 }:
 let
   inherit (pkgs) lib;
 in
-import ./rust { inherit pkgs crucible; }
-// import ./node { inherit pkgs crucible; }
-// import ./init.nix { inherit pkgs crucible; }
-// import ./deno { inherit pkgs crucible; }
-// import ./elm { inherit pkgs crucible; }
-// import ./python { inherit pkgs crucible; }
-// import ./go { inherit pkgs crucible; }
-// import ./zig { inherit pkgs crucible; }
-// import ./tsrs { inherit pkgs crucible; }
-// import ./laravel { inherit pkgs crucible; }
-// import ./llvm { inherit pkgs crucible; }
-// import ./lean { inherit pkgs crucible; }
-// import ./toolchain.nix { inherit pkgs crucible; }
-// lib.optionalAttrs (lib.elem pkgs.stdenv.hostPlatform.system crucible.blaze.systems) (
-  import ./blaze { inherit pkgs crucible; }
+import ./rust { inherit pkgs coffee; }
+// import ./node { inherit pkgs coffee; }
+// import ./init.nix { inherit pkgs coffee; }
+// import ./deno { inherit pkgs coffee; }
+// import ./elm { inherit pkgs coffee; }
+// import ./python { inherit pkgs coffee; }
+// import ./go { inherit pkgs coffee; }
+// import ./zig { inherit pkgs coffee; }
+// import ./tsrs { inherit pkgs coffee; }
+// import ./laravel { inherit pkgs coffee; }
+// import ./llvm { inherit pkgs coffee; }
+// import ./lean { inherit pkgs coffee; }
+// import ./toolchain.nix { inherit pkgs coffee; }
+// lib.optionalAttrs (lib.elem pkgs.stdenv.hostPlatform.system coffee.blaze.systems) (
+  import ./blaze { inherit pkgs coffee; }
 )
 // {
   # Verify the standalone Home Manager options tree used by LSP tooling
   # (such as nixd) evaluates and keeps `rust.channel` constrained as an enum.
   options-schema =
     let
-      crucibleOpts = options.programs.crucible;
+      coffeeOpts = options.programs.coffee;
       expected = [
         "blaze"
         "cli"
@@ -44,22 +44,22 @@ import ./rust { inherit pkgs crucible; }
         "tsrs"
         "zig"
       ];
-      channelType = crucibleOpts.rust.channel.type.description;
+      channelType = coffeeOpts.rust.channel.type.description;
     in
-    assert builtins.all (name: crucibleOpts ? ${name}) expected;
+    assert builtins.all (name: coffeeOpts ? ${name}) expected;
     assert channelType == ''one of "stable", "beta", "nightly"'';
-    pkgs.runCommand "crucible-check-options-schema" { } "touch $out";
+    pkgs.runCommand "coffee-check-options-schema" { } "touch $out";
 
   # Built and unit-tested by the stable toolchain's rustPlatform, with and
   # without the `net` feature.
-  crucible = crucible.cli;
-  crucible-full = crucible.cli-full;
+  coffee = coffee.cli;
+  coffee-full = coffee.cli-full;
 
   # `cargo clippy --workspace --all-targets` with every warning an error.
   # It reuses the CLI package's vendored dependencies, since the sandbox
   # cannot download crates, and its stock toolchain, which carries clippy.
-  crucible-clippy = crucible.cli-full.overrideAttrs {
-    pname = "crucible-clippy";
+  coffee-clippy = coffee.cli-full.overrideAttrs {
+    pname = "coffee-clippy";
     buildPhase = ''
       runHook preBuild
       cargo clippy --offline --workspace --all-targets -- -D warnings
@@ -85,22 +85,22 @@ import ./rust { inherit pkgs crucible; }
             && builtins.match "pnpm@[0-9]+" args.packageManager != null
           )
           ''
-            crucible: the node template's dev shell must request a pinned pnpm package manager
+            coffee: the node template's dev shell must request a pinned pnpm package manager
           '';
         marker;
-      stubCrucible = crucible // {
-        node = crucible.node // {
+      stubCoffee = coffee // {
+        node = coffee.node // {
           toolchain = nodeToolchain;
         };
       };
       outputs = (import ../templates/node/flake.nix).outputs {
-        crucible = {
+        coffee = {
           lib = {
             forAllSystems = lib.genAttrs [ system ];
             ${system} = {
               toolchain = import ../lib/common/toolchain.nix {
                 inherit pkgs;
-                crucible = stubCrucible;
+                coffee = stubCoffee;
               };
             };
           };
@@ -109,26 +109,26 @@ import ./rust { inherit pkgs crucible; }
       shell = outputs.devShells.${system}.default;
     in
     assert lib.assertMsg (lib.elem marker shell.nativeBuildInputs) ''
-      crucible: the node template's dev shell must use its pnpm toolchain
+      coffee: the node template's dev shell must use its pnpm toolchain
     '';
-    pkgs.runCommand "crucible-check-node-template" { } "touch $out";
+    pkgs.runCommand "coffee-check-node-template" { } "touch $out";
 
-  # `crucible doctor`, run here with the fork first on PATH so it passes. The
-  # user build is what `nix run github:kiyors/crucible` starts, so it must say
+  # `coffee doctor`, run here with the fork first on PATH so it passes. The
+  # user build is what `nix run github:kiyors/coffee` starts, so it must say
   # the same thing as the full one, list only its own commands, and point
-  # `pin` and `update` at `crucible-full`. A bare `crucible` prints the
+  # `pin` and `update` at `coffee-full`. A bare `coffee` prints the
   # commands. It runs in a project with every language's files and none of
   # their toolchains, so each language's checks speak up without failing the
   # run.
-  crucible-commands =
-    pkgs.runCommand "crucible-check-commands"
+  coffee-commands =
+    pkgs.runCommand "coffee-check-commands"
       {
-        nativeBuildInputs = [ crucible.rust.stable ];
+        nativeBuildInputs = [ coffee.rust.stable ];
       }
       ''
         export HOME=$TMPDIR
-        full=${lib.getExe crucible.cli-full}
-        slim=${lib.getExe crucible.cli}
+        full=${lib.getExe coffee.cli-full}
+        slim=${lib.getExe coffee.cli}
         mkdir project && cd project
         echo 3.14 > .python-version
         printf 'module example.com/m\n\ngo 1.26\n' > go.mod
@@ -140,7 +140,7 @@ import ./rust { inherit pkgs crucible; }
         echo '// swift-tools-version: 5.10' > Package.swift
         echo 'elixir 1.17.3-otp-27' > .tool-versions
         echo 'resource "null_resource" "x" {}' > main.tf
-        # A bare `crucible` lists the commands and does nothing else.
+        # A bare `coffee` lists the commands and does nothing else.
         ! $slim > help 2>&1
         for cmd in init add doctor; do grep -qE "^  $cmd " help; done
         ! grep -qE '^  (update|pin) ' help
@@ -156,22 +156,22 @@ import ./rust { inherit pkgs crucible; }
         grep -q 'no zig is on PATH' full
         grep -q 'deno.json is here, but no deno is on PATH' full
         grep -q 'elm.json is here, but no elm is on PATH' full
-        grep -q 'Swift is nixpkgs-only in crucible' full
-        grep -q 'Elixir is nixpkgs-only in crucible' full
-        grep -q 'HashiCorp tools are nixpkgs-only in crucible' full
+        grep -q 'Swift is nixpkgs-only in coffee' full
+        grep -q 'Elixir is nixpkgs-only in coffee' full
+        grep -q 'HashiCorp tools are nixpkgs-only in coffee' full
         $slim doctor > slim
         diff full slim
         ! $slim pin rust 1.99 2> missing
-        grep -q 'github:kiyors/crucible#crucible-full -- pin rust 1.99' missing
+        grep -q 'github:kiyors/coffee#coffee-full -- pin rust 1.99' missing
         ! $slim update 2> missing
-        grep -q 'github:kiyors/crucible#crucible-full -- update' missing
+        grep -q 'github:kiyors/coffee#coffee-full -- update' missing
         touch $out
       '';
 
   # The package manager checks with fake executables: devEngines as the
   # fallback for packageManager, a range, a second pnpm further down PATH, and
   # a pnpm wrapper that runs on another node than the one on PATH.
-  crucible-doctor-package-manager = pkgs.runCommand "crucible-check-doctor-package-manager" { } ''
+  coffee-doctor-package-manager = pkgs.runCommand "coffee-check-doctor-package-manager" { } ''
     export HOME=$TMPDIR
     root=$PWD
     mkdir -p first second other/bin project
@@ -184,7 +184,7 @@ import ./rust { inherit pkgs crucible; }
     echo '{"devEngines":{"packageManager":[{"name":"pnpm","version":">=10 <11"}]}}' \
       > project/package.json
     cd project
-    PATH=$root/first:$root/second:$PATH ${lib.getExe crucible.cli} doctor > out || true
+    PATH=$root/first:$root/second:$PATH ${lib.getExe coffee.cli} doctor > out || true
     cat out
     grep -q 'is pnpm 10.4.1, which matches pnpm@>=10 <11' out
     grep -q 'another pnpm is on PATH: .*/second/pnpm' out

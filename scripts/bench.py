@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Reproduce the crucible performance baselines.
+"""Reproduce the coffee performance baselines.
 
 Run from the repo root:
 
     python3 scripts/bench.py
 
-`crucible update` and `crucible pin` are deliberately not timed: they are
+`coffee update` and `coffee pin` are deliberately not timed: they are
 network-bound and their cost is dominated by upstream servers, not by this
 code. Their startup is covered by the CLI numbers below.
 """
@@ -52,9 +52,9 @@ def build(skip):
     TMP.mkdir(parents=True, exist_ok=True)
     for profile, flag in (("debug", []), ("release", ["--release"])):
         for variant, features in (("user", ["--no-default-features"]), ("full", [])):
-            cargo("build", *flag, "-p", "crucible", *features)
-            shutil.copy(ROOT / "target" / profile / "crucible",
-                        TMP / f"crucible-{variant}-{profile}")
+            cargo("build", *flag, "-p", "coffee", *features)
+            shutil.copy(ROOT / "target" / profile / "coffee",
+                        TMP / f"coffee-{variant}-{profile}")
 
 
 def main():
@@ -72,7 +72,7 @@ def main():
                           capture_output=True, text=True).stdout.strip()}
     for profile in ("debug", "release"):
         for variant in ("user", "full"):
-            binary = str(TMP / f"crucible-{variant}-{profile}")
+            binary = str(TMP / f"coffee-{variant}-{profile}")
             results[f"cli_{variant}_{profile}_help"] = timed([binary, "--help"], args.runs)
     results["flake_show"] = timed(["nix", "flake", "show", "--json"], min(args.runs, 10))
     results["cargo_test_workspace"] = timed(

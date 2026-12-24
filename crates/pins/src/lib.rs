@@ -1,4 +1,4 @@
-//! Everything behind `crucible update` and `crucible pin`: both turn
+//! Everything behind `coffee update` and `coffee pin`: both turn
 //! upstream metadata into pins, one into data/, the other for a project.
 
 // The modules stay in `upstream`; this alias only lets internal code keep

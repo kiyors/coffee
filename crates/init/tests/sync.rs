@@ -28,7 +28,7 @@ fn text(rel: &str) -> String {
     let path = repo().join(rel);
     fs::read_to_string(&path).unwrap_or_else(|e| {
         panic!(
-            "crucible: cannot read {} ({e}); restore or edit {rel}",
+            "coffee: cannot read {} ({e}); restore or edit {rel}",
             path.display()
         )
     })
@@ -36,9 +36,8 @@ fn text(rel: &str) -> String {
 
 fn data(rel: &str) -> Value {
     let raw = text(rel);
-    serde_json::from_str(&raw).unwrap_or_else(|e| {
-        panic!("crucible: cannot parse {rel}: {e}; `crucible update` writes {rel}")
-    })
+    serde_json::from_str(&raw)
+        .unwrap_or_else(|e| panic!("coffee: cannot parse {rel}: {e}; `coffee update` writes {rel}"))
 }
 
 /// The part of `source` from `from` through the first `to` after it. All the
@@ -47,10 +46,10 @@ fn data(rel: &str) -> Value {
 fn fragment<'a>(source: &'a str, file: &str, from: &str, to: &str) -> &'a str {
     let start = source
         .find(from)
-        .unwrap_or_else(|| panic!("crucible: `{from}` is missing from {file}; edit {file}"));
+        .unwrap_or_else(|| panic!("coffee: `{from}` is missing from {file}; edit {file}"));
     let tail = &source[start..];
     let end = tail.find(to).unwrap_or_else(|| {
-        panic!("crucible: `{to}` is missing after `{from}` in {file}; edit {file}")
+        panic!("coffee: `{to}` is missing after `{from}` in {file}; edit {file}")
     });
     &tail[..end + to.len()]
 }
@@ -74,11 +73,11 @@ fn strings(source: &str) -> Vec<String> {
 fn const_string(source: &str, file: &str, marker: &str) -> String {
     let start = source
         .find(marker)
-        .unwrap_or_else(|| panic!("crucible: `{marker}` is missing from {file}; edit {file}"));
+        .unwrap_or_else(|| panic!("coffee: `{marker}` is missing from {file}; edit {file}"));
     let value = strings(&source[start..])
         .into_iter()
         .next()
-        .unwrap_or_else(|| panic!("crucible: `{marker}` in {file} has no string; edit {file}"));
+        .unwrap_or_else(|| panic!("coffee: `{marker}` in {file} has no string; edit {file}"));
     value
 }
 
@@ -114,7 +113,7 @@ fn rust_pairs(source: &str, file: &str, marker: &str) -> Vec<(String, String)> {
 fn assert_systems(actual: &[String], systems: &[String], file: &str) {
     assert_eq!(
         actual, systems,
-        "crucible: the system list in {file} must match lib/common/systems.nix (same systems, \
+        "coffee: the system list in {file} must match lib/common/systems.nix (same systems, \
          same order); edit {file} or lib/common/systems.nix"
     );
 }
@@ -127,7 +126,7 @@ fn host(system: &str) -> &'static str {
         "aarch64-linux" => "aarch64-unknown-linux-gnu",
         "aarch64-darwin" => "aarch64-apple-darwin",
         other => panic!(
-            "crucible: no Rust host triple for {other}; edit \\
+            "coffee: no Rust host triple for {other}; edit \\
                         lib/common/systems.nix and crates/upstream/src/manifest.rs"
         ),
     }
@@ -164,10 +163,10 @@ fn versions(value: &Value) -> BTreeSet<String> {
 fn between(source: &str, file: &str, label: &str, end: &str) -> String {
     let start = source
         .find(label)
-        .unwrap_or_else(|| panic!("crucible: `{label}` is missing from {file}; edit {file}"));
+        .unwrap_or_else(|| panic!("coffee: `{label}` is missing from {file}; edit {file}"));
     let tail = &source[start + label.len()..];
     let stop = tail.find(end).unwrap_or_else(|| {
-        panic!("crucible: `{end}` is missing after `{label}` in {file}; edit {file}")
+        panic!("coffee: `{end}` is missing after `{label}` in {file}; edit {file}")
     });
     tail[..stop].to_string()
 }
@@ -175,7 +174,7 @@ fn between(source: &str, file: &str, label: &str, end: &str) -> String {
 fn version_after(source: &str, file: &str, label: &str) -> String {
     let start = source
         .find(label)
-        .unwrap_or_else(|| panic!("crucible: `{label}` is missing from {file}; edit {file}"));
+        .unwrap_or_else(|| panic!("coffee: `{label}` is missing from {file}; edit {file}"));
     let tail = &source[start + label.len()..];
     let end = tail
         .find(|c: char| !c.is_ascii_digit() && c != '.')
@@ -183,7 +182,7 @@ fn version_after(source: &str, file: &str, label: &str) -> String {
     let version = tail[..end].trim_end_matches('.');
     assert!(
         !version.is_empty(),
-        "crucible: no version after `{label}` in {file}; edit {file}"
+        "coffee: no version after `{label}` in {file}; edit {file}"
     );
     version.to_string()
 }
@@ -192,14 +191,14 @@ fn version_after(source: &str, file: &str, label: &str) -> String {
 fn systems_nix_matches_hosts_systems_and_dev_flake() {
     if !repo_available() {
         eprintln!(
-            "crucible: skipping source sync check: repo-root sources are absent from this build"
+            "coffee: skipping source sync check: repo-root sources are absent from this build"
         );
         return;
     }
     let systems = strings(&text("lib/common/systems.nix"));
     assert!(
         !systems.is_empty(),
-        "crucible: lib/common/systems.nix lists no systems; edit lib/common/systems.nix"
+        "coffee: lib/common/systems.nix lists no systems; edit lib/common/systems.nix"
     );
 
     let init = text("crates/init/src/lib.rs");
@@ -221,7 +220,7 @@ fn systems_nix_matches_hosts_systems_and_dev_flake() {
     let expected: Vec<String> = systems.iter().map(|s| host(s).to_string()).collect();
     assert_eq!(
         hosts, expected,
-        "crucible: HOSTS must mirror the systems of lib/common/systems.nix in order; edit \\
+        "coffee: HOSTS must mirror the systems of lib/common/systems.nix in order; edit \\
          crates/upstream/src/manifest.rs or lib/common/systems.nix"
     );
 
@@ -234,7 +233,7 @@ fn systems_nix_matches_hosts_systems_and_dev_flake() {
 fn rust_manifest_url_matches_nix_manifest_url() {
     if !repo_available() {
         eprintln!(
-            "crucible: skipping source sync check: repo-root sources are absent from this build"
+            "coffee: skipping source sync check: repo-root sources are absent from this build"
         );
         return;
     }
@@ -247,20 +246,20 @@ fn rust_manifest_url_matches_nix_manifest_url() {
     let nix = text("lib/rust/toolchain.nix");
     assert!(
         nix.contains(&dist),
-        "crucible: lib/rust/toolchain.nix's manifestUrl must use the same base as \\
+        "coffee: lib/rust/toolchain.nix's manifestUrl must use the same base as \\
          manifest_url's DIST; edit lib/rust/toolchain.nix or crates/init/src/channel.rs"
     );
     for piece in ["channel-rust-", ".toml", "${date}", "/${date}"] {
         assert!(
             nix.contains(piece),
-            "crucible: manifestUrl in lib/rust/toolchain.nix lost `{piece}`; edit \\
+            "coffee: manifestUrl in lib/rust/toolchain.nix lost `{piece}`; edit \\
              lib/rust/toolchain.nix"
         );
     }
     for piece in ["channel-rust-", ".toml", "{date}", "/{date}"] {
         assert!(
             channel.contains(piece),
-            "crucible: manifest_url in crates/init/src/channel.rs lost `{piece}`; edit \\
+            "coffee: manifest_url in crates/init/src/channel.rs lost `{piece}`; edit \\
              crates/init/src/channel.rs"
         );
     }
@@ -270,7 +269,7 @@ fn rust_manifest_url_matches_nix_manifest_url() {
 fn node_platforms_and_shasums_url_match_nix() {
     if !repo_available() {
         eprintln!(
-            "crucible: skipping source sync check: repo-root sources are absent from this build"
+            "coffee: skipping source sync check: repo-root sources are absent from this build"
         );
         return;
     }
@@ -288,7 +287,7 @@ fn node_platforms_and_shasums_url_match_nix() {
     assert_systems(&systems_in_rust, &systems, "crates/pins/src/update/node.rs");
     assert_eq!(
         nix_platforms, rust_platforms,
-        "crucible: Node.js platforms disagree; edit lib/node/toolchain.nix or \\
+        "coffee: Node.js platforms disagree; edit lib/node/toolchain.nix or \\
          crates/pins/src/update/node.rs"
     );
 
@@ -301,13 +300,13 @@ fn node_platforms_and_shasums_url_match_nix() {
     assert_eq!(
         url,
         format!("{dist}/v${{version}}/SHASUMS256.txt"),
-        "crucible: shasumsUrl and the URL `pin node` prints disagree; edit \\
+        "coffee: shasumsUrl and the URL `pin node` prints disagree; edit \\
          lib/node/toolchain.nix or crates/pins/src/update/node.rs"
     );
     let pin = text("crates/pins/src/pin.rs");
     assert!(
         pin.contains("v{version}/SHASUMS256.txt") && pin.contains("crate::update::node::DIST"),
-        "crucible: `pin node` must print shasumsUrl from lib/node/toolchain.nix; edit \\
+        "coffee: `pin node` must print shasumsUrl from lib/node/toolchain.nix; edit \\
          crates/pins/src/pin.rs"
     );
 }
@@ -316,7 +315,7 @@ fn node_platforms_and_shasums_url_match_nix() {
 fn python_platforms_release_url_and_freethreaded_names_match_nix() {
     if !repo_available() {
         eprintln!(
-            "crucible: skipping source sync check: repo-root sources are absent from this build"
+            "coffee: skipping source sync check: repo-root sources are absent from this build"
         );
         return;
     }
@@ -338,7 +337,7 @@ fn python_platforms_release_url_and_freethreaded_names_match_nix() {
     );
     assert_eq!(
         nix_platforms, rust_platforms,
-        "crucible: python-build-standalone platforms disagree; edit \\
+        "coffee: python-build-standalone platforms disagree; edit \\
          lib/python/toolchain.nix or crates/pins/src/update/python.rs"
     );
 
@@ -346,13 +345,13 @@ fn python_platforms_release_url_and_freethreaded_names_match_nix() {
         nix.contains(
             "https://github.com/astral-sh/python-build-standalone/releases/download/${build}/"
         ) && nix.contains("lib.replaceStrings [ \"+\" ] [ \"%2B\" ]"),
-        "crucible: releaseUrl must match release_url's base and %2B encoding; edit \\
+        "coffee: releaseUrl must match release_url's base and %2B encoding; edit \\
          lib/python/toolchain.nix"
     );
     assert!(
         rust.contains("https://github.com/{repo}/releases/download/{tag}/{}")
             && rust.contains("file.replace('+', \"%2B\")"),
-        "crucible: release_url must match releaseUrl in lib/python/toolchain.nix; edit \\
+        "coffee: release_url must match releaseUrl in lib/python/toolchain.nix; edit \\
          crates/pins/src/update/python.rs"
     );
 
@@ -362,19 +361,19 @@ fn python_platforms_release_url_and_freethreaded_names_match_nix() {
     assert!(
         interpreter.contains("python3.14t")
             && interpreter.contains("lib.optionalString (release.freethreaded or false) \"t\""),
-        "crucible: the freethreaded interpreter name changed; edit lib/python/python.nix"
+        "coffee: the freethreaded interpreter name changed; edit lib/python/python.nix"
     );
     assert!(
         nix.contains("\"-freethreaded\"")
             && rust.contains("\"freethreaded-\"")
             && rust.contains("ends_with('t')"),
-        "crucible: the freethreaded archive infix and line suffix disagree; edit \\
+        "coffee: the freethreaded archive infix and line suffix disagree; edit \\
          lib/python/toolchain.nix, lib/python/python.nix or \\
          crates/pins/src/update/python.rs"
     );
     let pinned = data("data/python/python.json");
     let releases = pinned["releases"].as_object().unwrap_or_else(|| {
-        panic!("crucible: data/python/python.json has no releases; run `crucible update python`")
+        panic!("coffee: data/python/python.json has no releases; run `coffee update python`")
     });
     for (line, release) in releases {
         if !line.ends_with('t') {
@@ -382,7 +381,7 @@ fn python_platforms_release_url_and_freethreaded_names_match_nix() {
         }
         assert_eq!(
             release["freethreaded"], true,
-            "crucible: data/python/python.json line {line} must be marked freethreaded; run `crucible update python`"
+            "coffee: data/python/python.json line {line} must be marked freethreaded; run `coffee update python`"
         );
         for platform in release["platforms"]
             .as_object()
@@ -393,8 +392,8 @@ fn python_platforms_release_url_and_freethreaded_names_match_nix() {
             let url = platform["url"].as_str().unwrap_or_default();
             assert!(
                 url.contains("-freethreaded-"),
-                "crucible: data/python/python.json line {line} has an archive without the \\
-                 -freethreaded- infix; run `crucible update python`"
+                "coffee: data/python/python.json line {line} has an archive without the \\
+                 -freethreaded- infix; run `coffee update python`"
             );
         }
     }
@@ -404,7 +403,7 @@ fn python_platforms_release_url_and_freethreaded_names_match_nix() {
 fn go_platforms_and_download_url_match_nix() {
     if !repo_available() {
         eprintln!(
-            "crucible: skipping source sync check: repo-root sources are absent from this build"
+            "coffee: skipping source sync check: repo-root sources are absent from this build"
         );
         return;
     }
@@ -422,7 +421,7 @@ fn go_platforms_and_download_url_match_nix() {
     assert_systems(&systems_in_rust, &systems, "crates/pins/src/update/go.rs");
     assert_eq!(
         nix_platforms, rust_platforms,
-        "crucible: Go platforms disagree; edit lib/go/toolchain.nix or \\
+        "coffee: Go platforms disagree; edit lib/go/toolchain.nix or \\
          crates/pins/src/update/go.rs"
     );
 
@@ -435,7 +434,7 @@ fn go_platforms_and_download_url_match_nix() {
         nix.contains(&format!("{dl}/go${{version}}.${{platform}}.tar.gz"))
             && rust.contains("format!(\"{DL}/{filename}\")")
             && rust.contains("format!(\"{}.{platform}.tar.gz\", release.version)"),
-        "crucible: downloadUrl and `DL` must build the same Go archive URLs; edit \\
+        "coffee: downloadUrl and `DL` must build the same Go archive URLs; edit \\
          lib/go/toolchain.nix or crates/pins/src/update/go.rs"
     );
 }
@@ -444,14 +443,14 @@ fn go_platforms_and_download_url_match_nix() {
 fn package_manager_layout_matches_nix() {
     if !repo_available() {
         eprintln!(
-            "crucible: skipping source sync check: repo-root sources are absent from this build"
+            "coffee: skipping source sync check: repo-root sources are absent from this build"
         );
         return;
     }
     let nix = text("lib/node/package-manager.nix");
     assert!(
         nix.contains("layout = pin.layout or \"tarball\";"),
-        "crucible: package-manager.nix must default a pin without `layout` to tarball; \\
+        "coffee: package-manager.nix must default a pin without `layout` to tarball; \\
          edit lib/node/package-manager.nix"
     );
 
@@ -465,7 +464,7 @@ fn package_manager_layout_matches_nix() {
         .collect();
     assert!(
         !from_data.is_empty(),
-        "crucible: data/node/package-managers.json pins no pnpm layout; run `crucible update node`"
+        "coffee: data/node/package-managers.json pins no pnpm layout; run `coffee update node`"
     );
 
     let rust = text("crates/pins/src/update/package_managers.rs");
@@ -484,14 +483,14 @@ fn package_manager_layout_matches_nix() {
         .collect();
     assert_eq!(
         from_data, from_rust,
-        "crucible: pnpm layouts in data/node/package-managers.json must match the ones \\
-         crates/pins/src/update/package_managers.rs verifies; run `crucible update node` or \\
+        "coffee: pnpm layouts in data/node/package-managers.json must match the ones \\
+         crates/pins/src/update/package_managers.rs verifies; run `coffee update node` or \\
          edit crates/pins/src/update/package_managers.rs"
     );
     // The Nix fallback must itself be a real layout, not a spelling drift.
     assert!(
         from_rust.contains("tarball"),
-        "crucible: package-manager.nix's `tarball` fallback is not a layout in \\
+        "coffee: package-manager.nix's `tarball` fallback is not a layout in \\
          crates/pins/src/update/package_managers.rs; edit both files"
     );
 }
@@ -500,7 +499,7 @@ fn package_manager_layout_matches_nix() {
 fn npm_keys_endpoint_matches_pinned_keys() {
     if !repo_available() {
         eprintln!(
-            "crucible: skipping source sync check: repo-root sources are absent from this build"
+            "coffee: skipping source sync check: repo-root sources are absent from this build"
         );
         return;
     }
@@ -508,19 +507,19 @@ fn npm_keys_endpoint_matches_pinned_keys() {
     let endpoint = "https://registry.npmjs.org/-/npm/v1/keys";
     assert!(
         npm.contains(endpoint),
-        "crucible: crates/upstream/src/npm.rs must document the keys endpoint it pins; \\
+        "coffee: crates/upstream/src/npm.rs must document the keys endpoint it pins; \\
          edit crates/upstream/src/npm.rs"
     );
     assert!(
         npm.contains("const KEYS: [Key;")
             && npm.contains("update KEYS in")
             && npm.contains("crates/upstream/src/npm.rs"),
-        "crucible: npm key rotation must point at the pinned KEYS array in \\
+        "coffee: npm key rotation must point at the pinned KEYS array in \\
          crates/upstream/src/npm.rs; edit crates/upstream/src/npm.rs"
     );
     let marker = "const KEYS: [Key; ";
     let start = npm.find(marker).unwrap_or_else(|| {
-        panic!("crucible: no pinned KEYS in crates/upstream/src/npm.rs; edit that file")
+        panic!("coffee: no pinned KEYS in crates/upstream/src/npm.rs; edit that file")
     }) + marker.len();
     let declared: String = npm[start..]
         .chars()
@@ -536,7 +535,7 @@ fn npm_keys_endpoint_matches_pinned_keys() {
     assert_eq!(
         declared,
         entries.to_string(),
-        "crucible: KEYS in crates/upstream/src/npm.rs declares {declared} keys but has {entries}; \\
+        "coffee: KEYS in crates/upstream/src/npm.rs declares {declared} keys but has {entries}; \\
          edit crates/upstream/src/npm.rs"
     );
 }
@@ -545,7 +544,7 @@ fn npm_keys_endpoint_matches_pinned_keys() {
 fn pnpm_attestation_matches_the_assets_nix_fetches() {
     if !repo_available() {
         eprintln!(
-            "crucible: skipping source sync check: repo-root sources are absent from this build"
+            "coffee: skipping source sync check: repo-root sources are absent from this build"
         );
         return;
     }
@@ -557,15 +556,15 @@ fn pnpm_attestation_matches_the_assets_nix_fetches() {
     assert_eq!(
         api,
         format!("https://api.github.com/repos/{repository}/attestations/sha256:"),
-        "crucible: the attestation API must query REPOSITORY; edit {file}"
+        "coffee: the attestation API must query REPOSITORY; edit {file}"
     );
     assert_eq!(
         release, "https://in-toto.io/attestation/release/v0.2",
-        "crucible: the attestation predicate type changed; edit {file} and its test fixture"
+        "coffee: the attestation predicate type changed; edit {file} and its test fixture"
     );
     assert!(
         attestation.contains(&format!("\"predicateType\": \"{release}\"")),
-        "crucible: the attestation test fixture must use the pinned predicate type; edit {file}"
+        "coffee: the attestation test fixture must use the pinned predicate type; edit {file}"
     );
 
     let pins = data("data/node/package-managers.json");
@@ -591,7 +590,7 @@ fn pnpm_attestation_matches_the_assets_nix_fetches() {
     }
     assert!(
         rust.contains("attestation::verify(http, hex, asset, tag)?"),
-        "crucible: every pinned pnpm asset must be attestation-checked; edit \\
+        "coffee: every pinned pnpm asset must be attestation-checked; edit \\
          crates/pins/src/update/package_managers.rs"
     );
 
@@ -606,13 +605,13 @@ fn pnpm_attestation_matches_the_assets_nix_fetches() {
             let url = platform["url"].as_str().unwrap_or_default();
             assert!(
                 url.starts_with(&prefix),
-                "crucible: pnpm {major} must fetch assets from {repository}, the repo the \\
-                 attestation checks; run `crucible update node` or edit {file}"
+                "coffee: pnpm {major} must fetch assets from {repository}, the repo the \\
+                 attestation checks; run `coffee update node` or edit {file}"
             );
             let asset = url.rsplit('/').next().unwrap_or_default();
             assert!(
                 assets.iter().any(|a| a == asset),
-                "crucible: pnpm {major} asset {asset} is fetched by Nix but not attestation-checked; \\
+                "coffee: pnpm {major} asset {asset} is fetched by Nix but not attestation-checked; \\
                  edit data/node/package-managers.json or \\
                  crates/pins/src/update/package_managers.rs"
             );
@@ -624,7 +623,7 @@ fn pnpm_attestation_matches_the_assets_nix_fetches() {
 fn all_platform_tables_match_systems_nix() {
     if !repo_available() {
         eprintln!(
-            "crucible: skipping source sync check: repo-root sources are absent from this build"
+            "coffee: skipping source sync check: repo-root sources are absent from this build"
         );
         return;
     }
@@ -696,7 +695,7 @@ fn all_platform_tables_match_systems_nix() {
         let value = strings(rest)
             .first()
             .unwrap_or_else(|| {
-                panic!("crucible: no system name after `system:` in {file}; edit {file}")
+                panic!("coffee: no system name after `system:` in {file}; edit {file}")
             })
             .clone();
         listed.push(value.clone());
@@ -721,7 +720,7 @@ fn all_platform_tables_match_systems_nix() {
     assert_eq!(
         listed.len() % systems.len(),
         0,
-        "crucible: pnpm's asset tables in {file} do not have one row per system; edit {file}"
+        "coffee: pnpm's asset tables in {file} do not have one row per system; edit {file}"
     );
     for table in listed.chunks(systems.len()) {
         assert_systems(table, &systems, file);
@@ -732,7 +731,7 @@ fn all_platform_tables_match_systems_nix() {
 fn elm_pin_shape_matches_the_data() {
     if !repo_available() {
         eprintln!(
-            "crucible: skipping source sync check: repo-root sources are absent from this build"
+            "coffee: skipping source sync check: repo-root sources are absent from this build"
         );
         return;
     }
@@ -742,11 +741,11 @@ fn elm_pin_shape_matches_the_data() {
     let suffix = const_string(&source, file, "const NPM_SUFFIX: &str = ");
     assert_eq!(
         registry, "https://registry.npmjs.org",
-        "crucible: the npm registry base changed; edit {file} or lib/elm/toolchain.nix"
+        "coffee: the npm registry base changed; edit {file} or lib/elm/toolchain.nix"
     );
     assert_eq!(
         suffix, "-0",
-        "crucible: npm's Elm package suffix changed; edit {file}, lib/elm/toolchain.nix and data/elm/elm.json"
+        "coffee: npm's Elm package suffix changed; edit {file}, lib/elm/toolchain.nix and data/elm/elm.json"
     );
 
     let systems = strings(&text("lib/common/systems.nix"));
@@ -764,12 +763,12 @@ fn elm_pin_shape_matches_the_data() {
         assert_eq!(
             release["version"].as_str(),
             Some(version.as_str()),
-            "crucible: data/elm/elm.json's inner version must be the compiler version; run `crucible update elm`"
+            "coffee: data/elm/elm.json's inner version must be the compiler version; run `coffee update elm`"
         );
         for (system, platform) in release["platforms"].as_object().into_iter().flatten() {
             assert!(
                 systems.contains(system),
-                "crucible: Elm pin {version} uses system {system}, which lib/common/systems.nix does not; run `crucible update elm`"
+                "coffee: Elm pin {version} uses system {system}, which lib/common/systems.nix does not; run `coffee update elm`"
             );
             let package = pairs
                 .iter()
@@ -781,13 +780,13 @@ fn elm_pin_shape_matches_the_data() {
             let npm_version = format!("{version}{suffix}");
             assert!(
                 url.starts_with(&expected) && url.ends_with(&format!("-{npm_version}.tgz")),
-                "crucible: Elm pin {version} on {system} has URL {url}, which does not use {package} and the -0 suffix; edit {file} or run `crucible update elm`"
+                "coffee: Elm pin {version} on {system} has URL {url}, which does not use {package} and the -0 suffix; edit {file} or run `coffee update elm`"
             );
             assert!(
                 platform["hash"]
                     .as_str()
                     .is_some_and(|h| h.starts_with("sha512-")),
-                "crucible: Elm pin {version} on {system} must carry an SRI hash; run `crucible update elm`"
+                "coffee: Elm pin {version} on {system} must carry an SRI hash; run `coffee update elm`"
             );
         }
     }
@@ -803,24 +802,24 @@ fn window_entries<'a>(
 ) -> &'a serde_json::Map<String, Value> {
     let latest = pins["latest"]
         .as_str()
-        .unwrap_or_else(|| panic!("crucible: {data_file} has no latest; run `{update_cmd}`"));
+        .unwrap_or_else(|| panic!("coffee: {data_file} has no latest; run `{update_cmd}`"));
     let window = pins["releases"]
         .as_object()
-        .unwrap_or_else(|| panic!("crucible: {data_file} has no releases; run `{update_cmd}`"));
+        .unwrap_or_else(|| panic!("coffee: {data_file} has no releases; run `{update_cmd}`"));
     assert!(
         window.contains_key(latest),
-        "crucible: {data_file}'s latest {latest} is not in its releases window; run `{update_cmd}`"
+        "coffee: {data_file}'s latest {latest} is not in its releases window; run `{update_cmd}`"
     );
     for (version, pin) in window {
         assert_eq!(
             pin["version"].as_str(),
             Some(version.as_str()),
-            "crucible: {name} {version} names another version; run `{update_cmd}`"
+            "coffee: {name} {version} names another version; run `{update_cmd}`"
         );
         assert_eq!(
             pin["date"].as_str().map(str::len),
             Some(10),
-            "crucible: {name} {version} needs a YYYY-MM-DD date; run `{update_cmd}`"
+            "coffee: {name} {version} needs a YYYY-MM-DD date; run `{update_cmd}`"
         );
     }
     window
@@ -846,12 +845,12 @@ fn assert_github_asset_window(spec: &GithubAssetWindow) {
     );
     assert_eq!(
         repo, spec.expected_repo,
-        "crucible: {}'s GitHub repository changed; edit {} or {}",
+        "coffee: {}'s GitHub repository changed; edit {} or {}",
         spec.name, spec.updater_file, spec.data_file
     );
     assert_eq!(
         prefix, spec.expected_tag_prefix,
-        "crucible: {}'s release tag prefix changed; edit {} or {}",
+        "coffee: {}'s release tag prefix changed; edit {} or {}",
         spec.name, spec.updater_file, spec.data_file
     );
 
@@ -864,18 +863,18 @@ fn assert_github_asset_window(spec: &GithubAssetWindow) {
     );
 
     let pins = data(spec.data_file);
-    let update_cmd = format!("crucible update {}", spec.scope);
+    let update_cmd = format!("coffee update {}", spec.scope);
     let window = window_entries(&pins, spec.data_file, spec.name, &update_cmd);
     for (version, pin) in window {
         let platforms = pin["platforms"].as_object().unwrap_or_else(|| {
             panic!(
-                "crucible: {}'s {version} has no platforms; run `{update_cmd}`",
+                "coffee: {}'s {version} has no platforms; run `{update_cmd}`",
                 spec.data_file
             )
         });
         assert!(
             !platforms.is_empty(),
-            "crucible: {}'s {version} pins no platform; run `{update_cmd}`",
+            "coffee: {}'s {version} pins no platform; run `{update_cmd}`",
             spec.data_file
         );
         for (system, platform) in platforms {
@@ -885,7 +884,7 @@ fn assert_github_asset_window(spec: &GithubAssetWindow) {
                 .map(|pair| pair.1.as_str())
                 .unwrap_or_else(|| {
                     panic!(
-                        "crucible: {}'s {version} uses system {system}, which \
+                        "coffee: {}'s {version} uses system {system}, which \
                          lib/common/systems.nix does not; run `{update_cmd}`",
                         spec.data_file
                     )
@@ -897,7 +896,7 @@ fn assert_github_asset_window(spec: &GithubAssetWindow) {
             assert_eq!(
                 platform["url"].as_str(),
                 Some(expected.as_str()),
-                "crucible: {} {version} on {system} does not use the archive name {} builds; \
+                "coffee: {} {version} on {system} does not use the archive name {} builds; \
                  edit {} or run `{update_cmd}`",
                 spec.name,
                 spec.updater_file,
@@ -907,7 +906,7 @@ fn assert_github_asset_window(spec: &GithubAssetWindow) {
                 platform["hash"]
                     .as_str()
                     .is_some_and(|hash| hash.starts_with("sha256-")),
-                "crucible: {} {version} on {system} must carry an SRI hash; run `{update_cmd}`",
+                "coffee: {} {version} on {system} must carry an SRI hash; run `{update_cmd}`",
                 spec.name
             );
         }
@@ -918,7 +917,7 @@ fn assert_github_asset_window(spec: &GithubAssetWindow) {
 fn llvm_pin_shape_matches_the_data() {
     if !repo_available() {
         eprintln!(
-            "crucible: skipping source sync check: repo-root sources are absent from this build"
+            "coffee: skipping source sync check: repo-root sources are absent from this build"
         );
         return;
     }
@@ -937,7 +936,7 @@ fn llvm_pin_shape_matches_the_data() {
 fn lean_pin_shape_matches_the_data() {
     if !repo_available() {
         eprintln!(
-            "crucible: skipping source sync check: repo-root sources are absent from this build"
+            "coffee: skipping source sync check: repo-root sources are absent from this build"
         );
         return;
     }
@@ -956,7 +955,7 @@ fn lean_pin_shape_matches_the_data() {
 fn forge_pin_shape_matches_the_data() {
     if !repo_available() {
         eprintln!(
-            "crucible: skipping source sync check: repo-root sources are absent from this build"
+            "coffee: skipping source sync check: repo-root sources are absent from this build"
         );
         return;
     }
@@ -967,7 +966,7 @@ fn forge_pin_shape_matches_the_data() {
         &pins,
         "data/rust/forge.json",
         "forge",
-        "crucible update forge",
+        "coffee update forge",
     );
     let repo = const_string(&source, file, "pub(crate) const REPO: &str = ");
 
@@ -979,7 +978,7 @@ fn forge_pin_shape_matches_the_data() {
         // release lives under backend/<release>. Nix decides between the two
         // from the same fields, so both must be present and consistent.
         let root = pin["rustc_toolchain"].as_str().unwrap_or_else(|| {
-            panic!("crucible: data/rust/forge.json's {version} has no rustc_toolchain")
+            panic!("coffee: data/rust/forge.json's {version} has no rustc_toolchain")
         });
         let releases: Vec<String> = pin["rustc_toolchains"]
             .as_array()
@@ -989,8 +988,8 @@ fn forge_pin_shape_matches_the_data() {
             .collect();
         assert!(
             releases.iter().any(|release| release == root),
-            "crucible: data/rust/forge.json's {version} rustc_toolchain {root} is not in \
-             rustc_toolchains; run `crucible update forge`"
+            "coffee: data/rust/forge.json's {version} rustc_toolchain {root} is not in \
+             rustc_toolchains; run `coffee update forge`"
         );
 
         let platforms = pin["platforms"].as_object().cloned().unwrap_or_default();
@@ -1002,7 +1001,7 @@ fn forge_pin_shape_matches_the_data() {
 
         for (system, triple) in &pairs {
             let platform = platforms.get(system).unwrap_or_else(|| {
-                panic!("crucible: data/rust/forge.json has no {version} {system} archive")
+                panic!("coffee: data/rust/forge.json has no {version} {system} archive")
             });
             let url = platform["url"].as_str().unwrap_or_default();
             assert_eq!(
@@ -1010,15 +1009,15 @@ fn forge_pin_shape_matches_the_data() {
                 format!(
                     "https://github.com/{repo}/releases/download/v{version}/forge-v{version}-{triple}.tar.gz"
                 ),
-                "crucible: forge {version} on {system} does not use the archive name {file} builds; \
-                 run `crucible update forge`"
+                "coffee: forge {version} on {system} does not use the archive name {file} builds; \
+                 run `coffee update forge`"
             );
             assert!(
                 platform["hash"]
                     .as_str()
                     .is_some_and(|hash| hash.starts_with("sha256-")),
-                "crucible: forge {version} on {system} must carry an SRI hash; \
-                 run `crucible update forge`"
+                "coffee: forge {version} on {system} must carry an SRI hash; \
+                 run `coffee update forge`"
             );
         }
     }
@@ -1028,14 +1027,14 @@ fn forge_pin_shape_matches_the_data() {
 fn template_name_lists_match() {
     if !repo_available() {
         eprintln!(
-            "crucible: skipping source sync check: repo-root sources are absent from this build"
+            "coffee: skipping source sync check: repo-root sources are absent from this build"
         );
         return;
     }
     let flake = text("flake.nix");
     assert!(
         flake.contains("templates = import ./templates.nix;"),
-        "crucible: flake.nix must expose templates.nix; edit flake.nix"
+        "coffee: flake.nix must expose templates.nix; edit flake.nix"
     );
 
     let templates = text("templates.nix");
@@ -1053,7 +1052,7 @@ fn template_name_lists_match() {
     }
     assert!(
         !attrs.is_empty(),
-        "crucible: templates.nix declares no templates; edit templates.nix"
+        "coffee: templates.nix declares no templates; edit templates.nix"
     );
 
     // The Nix check derives the list from templates.nix and the directories
@@ -1064,12 +1063,12 @@ fn template_name_lists_match() {
         init.contains("declared = import ../templates.nix;")
             && init.contains("builtins.readDir ../templates")
             && init.contains("evaluate attrs"),
-        "crucible: tests/init.nix must compare templates.nix attrs with the templates/ \\
+        "coffee: tests/init.nix must compare templates.nix attrs with the templates/ \\
          directories and evaluate them; edit tests/init.nix"
     );
     let dir = repo().join("templates");
     let mut expected: BTreeSet<String> = fs::read_dir(&dir)
-        .unwrap_or_else(|e| panic!("crucible: cannot read templates/ ({e})"))
+        .unwrap_or_else(|e| panic!("coffee: cannot read templates/ ({e})"))
         .filter_map(|entry| entry.ok())
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
         .filter_map(|entry| entry.file_name().into_string().ok())
@@ -1082,7 +1081,7 @@ fn template_name_lists_match() {
     expected.insert("laravel".to_string());
     assert_eq!(
         attrs, expected,
-        "crucible: template attrs and template directories disagree; edit templates.nix, \\
+        "coffee: template attrs and template directories disagree; edit templates.nix, \\
          tests/init.nix and docs/templates.md"
     );
     // docs/templates.md lists canonical template names, not the aliases.
@@ -1094,7 +1093,7 @@ fn template_name_lists_match() {
     let templates_doc = text("docs/templates.md");
     let mut documented = BTreeSet::new();
     for line in templates_doc.lines() {
-        let Some(tail) = line.strip_prefix("nix flake init -t github:kiyors/crucible") else {
+        let Some(tail) = line.strip_prefix("nix flake init -t github:kiyors/coffee") else {
             continue;
         };
         if tail.contains("`default` template") {
@@ -1106,31 +1105,31 @@ fn template_name_lists_match() {
     }
     assert_eq!(
         documented, named,
-        "crucible: docs/templates.md's template list disagrees with templates.nix; edit \\
+        "coffee: docs/templates.md's template list disagrees with templates.nix; edit \\
          docs/templates.md or templates.nix"
     );
 
     // 4.6 made this flake the single template source. Both the CLI and
     // docs/templates.md must name it, and the CLI's accepted names must be the
     // flake attrs.
-    let cli = text("crates/crucible/src/templates.rs");
+    let cli = text("crates/coffee/src/templates.rs");
     assert!(
-        cli.contains("github:kiyors/crucible")
+        cli.contains("github:kiyors/coffee")
             && templates_doc.contains("[`templates/`](../templates)"),
-        "crucible: the CLI and docs/templates.md must name this flake's templates; edit \\
-         crates/crucible/src/templates.rs or docs/templates.md"
+        "coffee: the CLI and docs/templates.md must name this flake's templates; edit \\
+         crates/coffee/src/templates.rs or docs/templates.md"
     );
     let entries = strings(fragment(
         &cli,
-        "crates/crucible/src/templates.rs",
+        "crates/coffee/src/templates.rs",
         "const TEMPLATE_DIRS",
         "];",
     ));
     let accepted: BTreeSet<String> = entries.iter().step_by(2).cloned().collect();
     assert_eq!(
         accepted, attrs,
-        "crucible: TEMPLATE_DIRS in crates/crucible/src/templates.rs must cover the \\
-         templates.nix attrs; edit crates/crucible/src/templates.rs or templates.nix"
+        "coffee: TEMPLATE_DIRS in crates/coffee/src/templates.rs must cover the \\
+         templates.nix attrs; edit crates/coffee/src/templates.rs or templates.nix"
     );
 }
 
@@ -1142,7 +1141,7 @@ fn template_name_lists_match() {
 fn nixpkgs_only_languages_are_explicitly_unsupported() {
     if !repo_available() {
         eprintln!(
-            "crucible: skipping source sync check: repo-root sources are absent from this build"
+            "coffee: skipping source sync check: repo-root sources are absent from this build"
         );
         return;
     }
@@ -1152,53 +1151,53 @@ fn nixpkgs_only_languages_are_explicitly_unsupported() {
     let table = fragment(&pin, pin_file, "pub(crate) const UNSUPPORTED", "];");
     let update_file = "crates/pins/src/update/mod.rs";
     let update = text(update_file);
-    let main_file = "crates/crucible/src/main.rs";
+    let main_file = "crates/coffee/src/main.rs";
     let main = text(main_file);
     let policy = text("docs/template-policy.md");
 
     for name in ["swift", "elixir", "hashi"] {
         assert!(
             table.contains(&format!("\"{name}\"")),
-            "crucible: pin::UNSUPPORTED lost {name}; edit {pin_file}"
+            "coffee: pin::UNSUPPORTED lost {name}; edit {pin_file}"
         );
         assert!(
             update.contains(&format!("\"{name}\" => Ok(Scope::Unsupported(\"{name}\"))")),
-            "crucible: {name} must be accepted by update so it can be explained; edit {update_file}"
+            "coffee: {name} must be accepted by update so it can be explained; edit {update_file}"
         );
         assert!(
             main.contains(&format!("pin::unsupported(\"{name}\")")),
-            "crucible: `pin {name}` must reach the shared helper; edit {main_file}"
+            "coffee: `pin {name}` must reach the shared helper; edit {main_file}"
         );
         assert!(
             policy.contains(name),
-            "crucible: docs/template-policy.md lost {name}; edit docs/template-policy.md"
+            "coffee: docs/template-policy.md lost {name}; edit docs/template-policy.md"
         );
     }
     for snippet in [
-        "is not pinned by crucible",
+        "is not pinned by coffee",
         "nixpkgs-only toolchain",
         "docs/template-policy.md",
     ] {
         assert!(
             pin.contains(snippet),
-            "crucible: the shared unsupported error lost {snippet:?}; edit {pin_file}"
+            "coffee: the shared unsupported error lost {snippet:?}; edit {pin_file}"
         );
     }
     assert!(
         update.contains("Scope::Unsupported(language) => return crate::pin::unsupported(language)")
             && main.contains("Command::Pin(Pin::Swift { .. }) => pin::unsupported(\"swift\")"),
-        "crucible: update and pin must fail on an nixpkgs-only language; edit {update_file} or \\
+        "coffee: update and pin must fail on an nixpkgs-only language; edit {update_file} or \\
          {main_file}"
     );
 
     // (b) A nixpkgs-only template must declare only nixpkgs. An accidental
-    // `inputs.crucible` here would be a half-promotion with no pin pipeline.
+    // `inputs.coffee` here would be a half-promotion with no pin pipeline.
     for dir in ["swift", "elixir", "hashi"] {
         let file = format!("templates/{dir}/flake.nix");
         let flake = text(&file);
         assert!(
-            !flake.contains("inputs.crucible"),
-            "crucible: {file} declares a crucible input; nixpkgs-only templates must not, see \\
+            !flake.contains("inputs.coffee"),
+            "coffee: {file} declares a coffee input; nixpkgs-only templates must not, see \\
              docs/template-policy.md"
         );
     }
@@ -1208,7 +1207,7 @@ fn nixpkgs_only_languages_are_explicitly_unsupported() {
 fn docs_versions_match_the_data_pins() {
     if !repo_available() {
         eprintln!(
-            "crucible: skipping source sync check: repo-root sources are absent from this build"
+            "coffee: skipping source sync check: repo-root sources are absent from this build"
         );
         return;
     }
@@ -1219,8 +1218,8 @@ fn docs_versions_match_the_data_pins() {
     let pm = data("data/node/package-managers.json");
     assert!(
         versions(&pm).contains(&pnpm),
-        "crucible: docs/node.md documents pnpm {pnpm}, which is not pinned in \\
-         data/node/package-managers.json; edit docs/node.md or run `crucible update node`"
+        "coffee: docs/node.md documents pnpm {pnpm}, which is not pinned in \\
+         data/node/package-managers.json; edit docs/node.md or run `coffee update node`"
     );
     let lines = between(
         &node_doc,
@@ -1232,8 +1231,8 @@ fn docs_versions_match_the_data_pins() {
     for major in &majors {
         assert!(
             pm["pnpm"].get(*major).is_some(),
-            "crucible: docs/node.md lists pnpm line {major}, which data/node/package-managers.json \\
-             does not pin; edit docs/node.md or run `crucible update node`"
+            "coffee: docs/node.md lists pnpm line {major}, which data/node/package-managers.json \\
+             does not pin; edit docs/node.md or run `coffee update node`"
         );
     }
 
@@ -1245,13 +1244,13 @@ fn docs_versions_match_the_data_pins() {
     );
     let node = data("data/node/node.json");
     let node_releases = node["releases"].as_object().unwrap_or_else(|| {
-        panic!("crucible: data/node/node.json has no releases; run `crucible update node`")
+        panic!("coffee: data/node/node.json has no releases; run `coffee update node`")
     });
     for major in node_lines.split(", ").flat_map(|s| s.split(" and ")) {
         assert!(
             node_releases.contains_key(major),
-            "crucible: docs/node.md documents Node.js line {major}, which data/node/node.json does \\
-             not pin; edit docs/node.md or run `crucible update node`"
+            "coffee: docs/node.md documents Node.js line {major}, which data/node/node.json does \\
+             not pin; edit docs/node.md or run `coffee update node`"
         );
     }
 
@@ -1260,21 +1259,21 @@ fn docs_versions_match_the_data_pins() {
     let deno = data("data/deno/deno.json");
     assert!(
         versions(&deno).contains(&deno_version),
-        "crucible: docs/deno.md documents Deno {deno_version}, which is not pinned in \\
-         data/deno/deno.json; edit docs/deno.md or run `crucible update deno`"
+        "coffee: docs/deno.md documents Deno {deno_version}, which is not pinned in \\
+         data/deno/deno.json; edit docs/deno.md or run `coffee update deno`"
     );
 
     let go_doc = text("docs/go.md");
     let go = data("data/go/go.json");
     let go_lines = between(&go_doc, "docs/go.md", "the two newest (", " today");
     let go_releases = go["releases"].as_object().unwrap_or_else(|| {
-        panic!("crucible: data/go/go.json has no releases; run `crucible update go`")
+        panic!("coffee: data/go/go.json has no releases; run `coffee update go`")
     });
     for line in go_lines.split_whitespace().filter(|word| *word != "and") {
         assert!(
             go_releases.contains_key(line),
-            "crucible: docs/go.md documents Go line {line}, which data/go/go.json does not pin; \\
-             edit docs/go.md or run `crucible update go`"
+            "coffee: docs/go.md documents Go line {line}, which data/go/go.json does not pin; \\
+             edit docs/go.md or run `coffee update go`"
         );
     }
     let pinned = between(&go_doc, "docs/go.md", "as new: the pinned ", " release (");
@@ -1283,8 +1282,8 @@ fn docs_versions_match_the_data_pins() {
     assert_eq!(
         go_releases[&pinned]["version"].as_str().unwrap_or_default(),
         pinned_version,
-        "crucible: docs/go.md's pinned Go release disagrees with data/go/go.json; edit \\
-         docs/go.md or run `crucible update go`"
+        "coffee: docs/go.md's pinned Go release disagrees with data/go/go.json; edit \\
+         docs/go.md or run `coffee update go`"
     );
 
     let python_doc = text("docs/python.md");
@@ -1297,7 +1296,7 @@ fn docs_versions_match_the_data_pins() {
         " today",
     );
     let python_releases = python["releases"].as_object().unwrap_or_else(|| {
-        panic!("crucible: data/python/python.json has no releases; run `crucible update python`")
+        panic!("coffee: data/python/python.json has no releases; run `coffee update python`")
     });
     let endpoints = python_lines
         .split_whitespace()
@@ -1306,8 +1305,8 @@ fn docs_versions_match_the_data_pins() {
     for endpoint in endpoints {
         assert!(
             python_releases.contains_key(endpoint),
-            "crucible: docs/python.md documents Python line {endpoint}, which \\
-             data/python/python.json does not pin; edit docs/python.md or run `crucible update python`"
+            "coffee: docs/python.md documents Python line {endpoint}, which \\
+             data/python/python.json does not pin; edit docs/python.md or run `coffee update python`"
         );
     }
 
@@ -1316,8 +1315,8 @@ fn docs_versions_match_the_data_pins() {
     let zig = data("data/zig/zig.json");
     assert!(
         versions(&zig).contains(&zig_version),
-        "crucible: docs/zig.md documents Zig {zig_version}, which is not pinned in \\
-         data/zig/zig.json; edit docs/zig.md or run `crucible update zig`"
+        "coffee: docs/zig.md documents Zig {zig_version}, which is not pinned in \\
+         data/zig/zig.json; edit docs/zig.md or run `coffee update zig`"
     );
 
     let elm_doc = text("docs/elm.md");
@@ -1325,15 +1324,15 @@ fn docs_versions_match_the_data_pins() {
     let elm = data("data/elm/elm.json");
     assert!(
         versions(&elm).contains(&elm_version),
-        "crucible: docs/elm.md documents Elm {elm_version}, which is not pinned in \\
-         data/elm/elm.json; edit docs/elm.md or run `crucible update elm`"
+        "coffee: docs/elm.md documents Elm {elm_version}, which is not pinned in \\
+         data/elm/elm.json; edit docs/elm.md or run `coffee update elm`"
     );
 }
 
 #[test]
 fn blaze_platforms_match_blaze_systems_nix() {
     if !repo_available() {
-        eprintln!("crucible: skipping source sync check: repo-root sources are not present");
+        eprintln!("coffee: skipping source sync check: repo-root sources are not present");
         return;
     }
     // blaze ships arm64-only binaries, so its platform table is a subset of
@@ -1350,7 +1349,7 @@ fn blaze_platforms_match_blaze_systems_nix() {
     .collect();
     assert_eq!(
         nix, rust,
-        "crucible: lib/blaze/systems.nix and PLATFORMS in {file} disagree"
+        "coffee: lib/blaze/systems.nix and PLATFORMS in {file} disagree"
     );
 
     // flake.nix repeats the same subset to decide which outputs exist. A
@@ -1360,14 +1359,14 @@ fn blaze_platforms_match_blaze_systems_nix() {
     let exported = strings(fragment(&flake, "flake.nix", "blazeSystems = [", "];"));
     assert_eq!(
         exported, nix,
-        "crucible: blazeSystems in flake.nix must match lib/blaze/systems.nix; edit flake.nix"
+        "coffee: blazeSystems in flake.nix must match lib/blaze/systems.nix; edit flake.nix"
     );
 }
 
 #[test]
 fn main_flake_has_only_the_nixpkgs_input() {
     if !repo_available() {
-        eprintln!("crucible: skipping source sync check: repo-root sources are not present");
+        eprintln!("coffee: skipping source sync check: repo-root sources are not present");
         return;
     }
     // The pinned releases must evaluate offline, so no development tool may
@@ -1381,19 +1380,19 @@ fn main_flake_has_only_the_nixpkgs_input() {
     assert_eq!(
         urls.len(),
         1,
-        "crucible: flake.nix must have exactly one input; found {:?}; edit flake.nix",
+        "coffee: flake.nix must have exactly one input; found {:?}; edit flake.nix",
         urls
     );
     assert!(
         urls[0].trim_start().starts_with("nixpkgs.url = "),
-        "crucible: flake.nix's only input must be nixpkgs; edit flake.nix"
+        "coffee: flake.nix's only input must be nixpkgs; edit flake.nix"
     );
 }
 
 #[test]
 fn elm_version_readers_agree_on_the_exact_release() {
     if !repo_available() {
-        eprintln!("crucible: skipping source sync check: repo-root sources are not present");
+        eprintln!("coffee: skipping source sync check: repo-root sources are not present");
         return;
     }
     // elm.json's `elm-version` is an exact `X.Y.Z`, while npm's tarball
@@ -1403,18 +1402,18 @@ fn elm_version_readers_agree_on_the_exact_release() {
         nix.contains(
             "\\\"elm-version\\\"[[:space:]]*:[[:space:]]*\\\"([0-9]+\\\\.[0-9]+\\\\.[0-9]+)\\\""
         ),
-        "crucible: lib/elm/toolchain.nix must read a strict X.Y.Z elm-version; edit \\
+        "coffee: lib/elm/toolchain.nix must read a strict X.Y.Z elm-version; edit \\
          lib/elm/toolchain.nix"
     );
     let init = text("crates/init/src/lib.rs");
     assert!(
         init.contains(".get(\"elm-version\")"),
-        "crucible: init must read elm.json's elm-version; edit crates/init/src/lib.rs"
+        "coffee: init must read elm.json's elm-version; edit crates/init/src/lib.rs"
     );
     let doctor = text("crates/doctor/src/elm.rs");
     assert!(
         doctor.contains("strip_suffix(\"-0\")"),
-        "crucible: doctor must compare the bare elm release, not npm's -0 version; edit \\
+        "coffee: doctor must compare the bare elm release, not npm's -0 version; edit \\
          crates/doctor/src/elm.rs"
     );
 }

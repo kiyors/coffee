@@ -1,5 +1,5 @@
 # The public API: an official Zig release from ziglang.org, pinned in
-# data/zig/zig.json by `crucible update`.
+# data/zig/zig.json by `coffee update`.
 {
   lib,
   pkgs,
@@ -20,11 +20,11 @@ let
   pinnedVersions = map (r: r.version) pinnedLines;
 
   notPinned = spec: ''
-    crucible: Zig "${spec}" is not a pinned release (${lib.concatStringsSep ", " pinnedVersions}).
+    coffee: Zig "${spec}" is not a pinned release (${lib.concatStringsSep ", " pinnedVersions}).
     Pass a line ("0.15") or an exact pinned release ("0.15.2"). Only versions in
     this flake's pinned data are supported: wait for the next scheduled
-    crucible update, or, if you maintain the pins yourself, use `#crucible-full`
-    and run `crucible update zig`.
+    coffee update, or, if you maintain the pins yourself, use `#coffee-full`
+    and run `coffee update zig`.
   '';
 
   # The versions `toolchain` accepts: "stable" (the default: the line of the
@@ -103,15 +103,15 @@ let
         toolchain { }
       else
         throw ''
-          crucible: ${toString file} has no .minimum_zig_version, so there is no version to
+          coffee: ${toString file} has no .minimum_zig_version, so there is no version to
           resolve. Pass the version your project needs to `toolchain { version = ...; }` instead.
         ''
     else if pinnedLine == null then
       throw (notPinned minimum)
     else if compareVersions pinnedLine.version minimum < 0 then
       throw ''
-        crucible: ${toString file} needs Zig ${minimum}, which is newer than the pinned
-        ${pinnedLine.version}. Update crucible, or lower .minimum_zig_version.
+        coffee: ${toString file} needs Zig ${minimum}, which is newer than the pinned
+        ${pinnedLine.version}. Update coffee, or lower .minimum_zig_version.
       ''
     else
       assemble { release = pinnedLine; };

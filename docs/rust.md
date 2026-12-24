@@ -2,7 +2,7 @@
 
 # Rust
 
-Crucible builds Rust toolchains straight from official `static.rust-lang.org` channel manifests with [huacnlee/cargo](https://github.com/huacnlee/cargo) as `cargo` (a Cargo fork whose projects and git worktrees share one size-bounded build directory under `~/.cargo/targets`, with `CARGO_FORK_AUTO_UPDATE=0` inside the read-only store). The fork is pinned once in `data/rust/cargo.json` and is not a `version` argument; see [Pinned versions](versions.md).
+Coffee builds Rust toolchains straight from official `static.rust-lang.org` channel manifests with [huacnlee/cargo](https://github.com/huacnlee/cargo) as `cargo` (a Cargo fork whose projects and git worktrees share one size-bounded build directory under `~/.cargo/targets`, with `CARGO_FORK_AUTO_UPDATE=0` inside the read-only store). The fork is pinned once in `data/rust/cargo.json` and is not a `version` argument; see [Pinned versions](versions.md).
 
 ## Toolchain attributes
 
@@ -24,7 +24,7 @@ Crucible builds Rust toolchains straight from official `static.rust-lang.org` ch
 ### `toolchain`
 
 ```nix
-crucible.lib.${system}.rust.toolchain {
+coffee.lib.${system}.rust.toolchain {
   channel ? "stable";   # "stable" | "beta" | "nightly", pinned in data/rust/;
                         # or any rustup channel ("1.99", "1.99.0", "nightly-2026-11-01")
                         # with `manifest` or `sha256`
@@ -50,8 +50,8 @@ For a numbered channel, lock its manifest as a `flake = false` input so `nix fla
 {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    crucible = {
-      url = "github:kiyors/crucible";
+    coffee = {
+      url = "github:kiyors/coffee";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Must match `channel` in rust-toolchain.toml.
@@ -62,12 +62,12 @@ For a numbered channel, lock its manifest as a `flake = false` input so `nix fla
   };
 
   outputs =
-    { nixpkgs, crucible, rust-manifest, ... }:
+    { nixpkgs, coffee, rust-manifest, ... }:
     let
       forAllSystems = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
       rustFor =
         system:
-        crucible.lib.${system}.rust.fromToolchainFile {
+        coffee.lib.${system}.rust.fromToolchainFile {
           file = ./rust-toolchain.toml;
           manifest = rust-manifest;
         };
@@ -90,7 +90,7 @@ For a numbered channel, lock its manifest as a `flake = false` input so `nix fla
 ```
 
 - `"stable"`, `"beta"`, and `"nightly"` need neither `manifest` nor `sha256`.
-- For numbered channels, crucible checks the manifest version against the requested series at evaluation time so stale inputs fail early.
+- For numbered channels, coffee checks the manifest version against the requested series at evaluation time so stale inputs fail early.
 
 ## Leaving components out
 
@@ -101,7 +101,7 @@ Every component except `rustc` and `rust-std` is optional:
 - **`exclude`**: removes components after defaults or profiles resolve (matching either `clippy` or `clippy-preview`; missing components are ignored):
 
   ```nix
-  crucible.lib.${system}.rust.fromToolchainFile {
+  coffee.lib.${system}.rust.fromToolchainFile {
     file = ./rust-toolchain.toml;
     exclude = [ "rust-docs" "rust-analyzer" ]; # drops ~75 MB rust-analyzer
   }
@@ -119,7 +119,7 @@ Every component except `rustc` and `rust-std` is optional:
 ```nix
 devShells.default = pkgs.mkShell {
   packages = [
-    (crucible.lib.${system}.rust.toolchain {
+    (coffee.lib.${system}.rust.toolchain {
       targets = [ "wasm32-unknown-unknown" ];
     })
   ];
@@ -131,11 +131,11 @@ devShells.default = pkgs.mkShell {
 ```nix
 { inputs, pkgs, ... }:
 {
-  imports = [ inputs.crucible.homeManagerModules.default ];
+  imports = [ inputs.coffee.homeManagerModules.default ];
 
-  programs.crucible.rust = {
+  programs.coffee.rust = {
     enable = true;
-    # package = inputs.crucible.lib.${pkgs.stdenv.hostPlatform.system}.rust.toolchain { ... };
+    # package = inputs.coffee.lib.${pkgs.stdenv.hostPlatform.system}.rust.toolchain { ... };
     extraPackages = [ pkgs.cargo-edit pkgs.bacon ];
     gc = {
       max-size = "auto";
@@ -166,19 +166,19 @@ devShells.default = pkgs.mkShell {
 - **Not in default toolchains:** `blaze` is opt-in via `blaze = true` inside `rust.toolchain` / `rust.fromToolchainFile` (skipped cleanly on `x86_64-linux`, kept out of `.stock` and `.rustPlatform`), or standalone:
 
 ```nix
-crucible.lib.${system}.blaze.toolchain {
+coffee.lib.${system}.blaze.toolchain {
   version ? "latest";  # "latest", a line such as "0.20261127", or an exact release in the window
 }
 # packages.${system}.blaze is the same package.
 ```
 
 > [!NOTE]
-> `nixpkgs.blaze` is an unrelated C++ math library; this is `indexable-inc/blaze`. The pin keeps a window of recent releases in `data/blaze/blaze.json`, refreshed on request with `crucible-full update blaze [--version <x.y.z>]` (not part of `update all`). On first run, `bin/blaze` seeds `$HOME/.blaze/v2/toolchain` from `$out/share/blaze/toolchain`.
+> `nixpkgs.blaze` is an unrelated C++ math library; this is `indexable-inc/blaze`. The pin keeps a window of recent releases in `data/blaze/blaze.json`, refreshed on request with `coffee-full update blaze [--version <x.y.z>]` (not part of `update all`). On first run, `bin/blaze` seeds `$HOME/.blaze/v2/toolchain` from `$out/share/blaze/toolchain`.
 
 ### Home Manager (`blaze`)
 
 ```nix
-programs.crucible.blaze = {
+programs.coffee.blaze = {
   enable = true;
   extraPackages = [ pkgs.clang ];  # a C compiler for linking, if not already on PATH
 };
@@ -188,13 +188,13 @@ programs.crucible.blaze = {
 
 [forge](https://github.com/0xtlt/forge) is a drop-in `cargo` replacement that swaps rustc's LLVM codegen for its own backend and shares compiled crates through a content-addressed store (`~/.forge/store`). **It is not the default Rust builder: keep `cargo check` or CI as the final word.**
 
-- **Platforms:** all crucible systems (`x86_64-linux`, `aarch64-linux`, `aarch64-darwin`).
+- **Platforms:** all coffee systems (`x86_64-linux`, `aarch64-linux`, `aarch64-darwin`).
 - **One backend per rustc release:** forge's backend is a plugin for one exact `rustc`. `data/rust/forge.json` records the releases each forge release backs; the wrapper installs the matching backend and rejects any other toolchain at evaluation time.
 - **Standalone:**
 
 ```nix
-crucible.lib.${system}.rust.forge {
-  toolchain ? crucible.lib.${system}.rust.stable;  # any crucible Rust toolchain
+coffee.lib.${system}.rust.forge {
+  toolchain ? coffee.lib.${system}.rust.stable;  # any coffee Rust toolchain
   version ? "latest";                              # "latest", a line ("0.2"), or an exact release
 }
 # packages.${system}.forge is forge over rust.stable. It exists only while the
@@ -212,4 +212,4 @@ forge doctor       # verify the backend, rustc, and store
 ```
 
 > [!NOTE]
-> `data/rust/forge.json` keeps a window of recent releases, each with the rustc releases its archive backs. `crucible-full update forge [--version <x.y.z>]` refreshes it, and it is part of `update all` so the window moves with the stable rustc. Forge keeps its store under `$HOME/.forge`, so a sandboxed build needs a writable `HOME`. There is no Home Manager option for forge; wire `rust.forge` into a dev shell instead.
+> `data/rust/forge.json` keeps a window of recent releases, each with the rustc releases its archive backs. `coffee-full update forge [--version <x.y.z>]` refreshes it, and it is part of `update all` so the window moves with the stable rustc. Forge keeps its store under `$HOME/.forge`, so a sandboxed build needs a writable `HOME`. There is no Home Manager option for forge; wire `rust.forge` into a dev shell instead.

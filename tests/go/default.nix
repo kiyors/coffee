@@ -2,10 +2,10 @@
 # package with nixpkgs' buildGoModule, so a release that cannot run in the
 # store (or a go that reaches for a toolchain of its own) fails CI rather than
 # a dev shell.
-{ pkgs, crucible }:
+{ pkgs, coffee }:
 let
   inherit (pkgs) lib;
-  inherit (crucible) go;
+  inherit (coffee) go;
 
   pins = lib.importJSON ../../data/go/go.json;
   stable = pins.releases.${pins.stable};
@@ -27,7 +27,7 @@ let
   # a clear message instead of a DNS error.
   goRun =
     name: toolchain: script:
-    pkgs.runCommand "crucible-check-go-${name}"
+    pkgs.runCommand "coffee-check-go-${name}"
       {
         nativeBuildInputs = [ toolchain ];
       }
@@ -49,8 +49,8 @@ in
     go vet ./...
     go test ./...
     go build -o hello .
-    test "$(./hello)" = "hello from crucible"
-    test "$(go run .)" = "hello from crucible"
+    test "$(./hello)" = "hello from coffee"
+    test "$(go run .)" = "hello from coffee"
   '';
 
   # Every pinned line runs, not just the default one.
@@ -79,7 +79,7 @@ in
 
   # The setup hook overwrites what a login shell may have exported.
   go-setup-hook =
-    pkgs.runCommand "crucible-check-go-setup-hook"
+    pkgs.runCommand "coffee-check-go-setup-hook"
       {
         nativeBuildInputs = [ go.stable ];
         GOTOOLCHAIN = "auto";
@@ -98,7 +98,7 @@ in
   # runCommandCC, not runCommand plus a compiler: like mkShell it builds with
   # stdenv, whose macOS SDK brings the libresolv that net's cgo resolver links.
   go-cgo =
-    pkgs.runCommandCC "crucible-check-go-cgo"
+    pkgs.runCommandCC "coffee-check-go-cgo"
       {
         nativeBuildInputs = [ go.stable ];
       }
@@ -197,9 +197,9 @@ in
           hashes.${pkgs.stdenv.hostPlatform.system} = lib.fakeHash;
         }
       );
-    pkgs.runCommand "crucible-check-go-errors" { } "touch $out";
+    pkgs.runCommand "coffee-check-go-errors" { } "touch $out";
 
-  # The release `crucible pin go` documents, built from its hashes.
+  # The release `coffee pin go` documents, built from its hashes.
   go-from-hashes = goRun "from-hashes" (go.toolchain {
     version = "1.25.3";
     hashes = {
@@ -218,7 +218,7 @@ in
     vendorHash = null;
     doInstallCheck = true;
     installCheckPhase = ''
-      test "$($out/bin/hello)" = "hello from crucible"
+      test "$($out/bin/hello)" = "hello from coffee"
     '';
   };
 }

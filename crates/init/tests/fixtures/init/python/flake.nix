@@ -1,20 +1,20 @@
 {
-  description = "A Python project with crucible";
+  description = "A Python project with coffee";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-    crucible = {
-      url = "github:kiyors/crucible";
+    coffee = {
+      url = "github:kiyors/coffee";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
   outputs =
-    { crucible, ... }:
+    { coffee, ... }:
     {
       # Python: pyproject.toml / .python-version -> CPython and uv.
-      devShells = crucible.lib.forAllSystems (system: {
-        default = crucible.lib.${system}.toolchain {
+      devShells = coffee.lib.forAllSystems (system: {
+        default = coffee.lib.${system}.toolchain {
           dir = ./.;
         };
       });

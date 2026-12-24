@@ -1,6 +1,6 @@
 [package]
 name = "init"
-description = "`crucible init`: write a starter flake.nix for a project"
+description = "`coffee init`: write a starter flake.nix for a project"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -94,7 +94,7 @@ pub(crate) fn plan(http: &Http, root: &Path) -> Result<Plan> {
     };
     for major in pins.keys() {
         major.parse::<u64>().with_context(|| {
-            format!("{PATH} has a non-numeric major {major:?}; run `crucible update deno`")
+            format!("{PATH} has a non-numeric major {major:?}; run `coffee update deno`")
         })?;
     }
 

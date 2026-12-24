@@ -3,7 +3,7 @@
 #
 # tsrs has no release lines to choose between: every version is a prerelease
 # against one TypeScript release. The window still keeps the recent ones, so a
-# project that named a release keeps building after `crucible update` pins a
+# project that named a release keeps building after `coffee update` pins a
 # newer one; the resolution rules live in lib/common/releases.nix.
 {
   lib,

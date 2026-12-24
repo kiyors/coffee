@@ -13,7 +13,7 @@ let
   pins = lib.importJSON ../../data/python/uv.json;
   inherit (pins) version;
 
-  source = pins.platforms.${system} or (throw "crucible: uv ${version} has no build for ${system}.");
+  source = pins.platforms.${system} or (throw "coffee: uv ${version} has no build for ${system}.");
 
   unwrapped = stdenv.mkDerivation {
     pname = "uv-unwrapped";

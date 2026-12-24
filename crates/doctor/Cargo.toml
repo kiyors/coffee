@@ -1,6 +1,6 @@
 [package]
 name = "doctor"
-description = "`crucible doctor`: check the environment that uses crucible's toolchains"
+description = "`coffee doctor`: check the environment that uses Coffee and Co's toolchains"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 # Nothing here may reach the network: it is part of the user
-# build that a bare `nix run github:kiyors/crucible` compiles.
+# build that a bare `nix run github:kiyors/coffee` compiles.
 [dependencies]
 anyhow.workspace = true
 serde_json.workspace = true

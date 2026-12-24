@@ -9,7 +9,7 @@ use std::path::Path;
 
 use super::{Checks, Env};
 
-const FIX: &str = "HashiCorp tools are nixpkgs-only in crucible (no project version file, \
+const FIX: &str = "HashiCorp tools are nixpkgs-only in coffee (no project version file, \
                    damon has no release assets, tflint and terragrunt need bespoke handlers, \
                    and four tools are unfree); use the `hash` template and see \
                    docs/template-policy.md";

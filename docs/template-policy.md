@@ -2,7 +2,7 @@
 
 Templates are starter projects exposed as `templates.<name>` by this flake's
 [`templates.nix`](../templates.nix), with the files under [`templates/`](../templates).
-This document says which templates crucible supports with pinned toolchains, why
+This document says which templates coffee supports with pinned toolchains, why
 the rest deliberately use nixpkgs, and where the names come from. [Templates & Overlay](templates.md) has
 the user-facing list of `nix flake init -t` commands.
 
@@ -11,14 +11,14 @@ the user-facing list of `nix flake init -t` commands.
 The attrs in `templates.nix` are the names, and the directories they point at are
 the content. `hash` is the flake attr for the `hashi` directory; `c` and `cpp`
 alias `c-cpp` and have no directories of their own. There is no second template
-repo: `crucible init <directory> [template]` and `crucible add [template]` shell
+repo: `coffee init <directory> [template]` and `coffee add [template]` shell
 out to `nix flake new`/`nix flake init --template` with
-`github:kiyors/crucible#<name>`, and `crates/crucible/src/templates.rs` keeps an
+`github:kiyors/coffee#<name>`, and `crates/coffee/src/templates.rs` keeps an
 explicit accepted-name list derived from the same attrs. A separate external
 flake as the CLI's template source would add a second flake input and need an
 offline check of its names, against both the one-input rule and offline
 evaluation. The accepted names are validated before `nix` runs, so a typo gets a
-`crucible:` error listing the choices instead of a flake-not-found error.
+`coffee:` error listing the choices instead of a flake-not-found error.
 
 `tests/init.nix` compares every `templates.nix` attr with the template
 directories (including the aliases) and evaluates each flake's outputs with stub
@@ -30,9 +30,9 @@ a name to all of those places together.
 A **supported template** is the intersection of:
 
 1. an attr in `templates.nix`,
-2. a toolchain whose releases crucible pins in `data/` and exposes through
+2. a toolchain whose releases coffee pins in `data/` and exposes through
    `lib.<system>.<lang>`, and
-3. a template whose dev shell actually calls that `crucible.lib` function with
+3. a template whose dev shell actually calls that `coffee.lib` function with
    no project-supplied archive hashes.
 
 The intersection is exactly these thirteen attrs (plus the `laravel` alias for `laravel-php`):
@@ -54,12 +54,12 @@ The intersection is exactly these thirteen attrs (plus the `laravel` alias for `
 | `laravel-rust` | `laravel.toolchain`, `rust`, and `node`  | pinned Laravel + Rust + Node |
 
 These are the only templates whose dev shells `tests/init.nix` forces to
-evaluate with a real `crucible.lib`. `default` is also the only template with a
+evaluate with a real `coffee.lib`. `default` is also the only template with a
 package output (`buildRustPackage`); every other template, supported or not, is
 dev-shell-only. There is no tsrs template yet, although the toolchain exists.
 
 Everything else in `templates.nix` is **nixpkgs-only**: it installs packages
-straight from nixpkgs and is not a claim that crucible pins, detects or verifies
+straight from nixpkgs and is not a claim that coffee pins, detects or verifies
 that language. A nixpkgs-only template should declare only the nixpkgs input.
 
 ## Why the other templates stay nixpkgs-only
@@ -86,13 +86,13 @@ pipeline.
 ### Swift, Elixir and HashiCorp are explicitly unsupported
 
 Phase 4.4 of the plan is **resolved by policy**: these three stay nixpkgs-only
-rather than receiving invented pins. `crucible update swift|elixir|hashi`,
-`crucible update --check swift|elixir|hashi` and
-`crucible pin swift|elixir|hashi <version>` all fail with a `crucible:` error
+rather than receiving invented pins. `coffee update swift|elixir|hashi`,
+`coffee update --check swift|elixir|hashi` and
+`coffee pin swift|elixir|hashi <version>` all fail with a `coffee:` error
 that names the tool, gives the short reason in the table above and points back
 to this document. There is deliberately no `data/swift`, `data/elixir` or
 `data/hashi`, and `crates/init/tests/sync.rs` guards that their templates
-declare no `crucible` input. `crucible doctor` prints an info line when it sees
+declare no `coffee` input. `coffee doctor` prints an info line when it sees
 `Package.swift`/`.swift-version`, `mix.exs`/a BEAM `.tool-versions`, or a `*.tf`
 file; those lines never fail the run.
 

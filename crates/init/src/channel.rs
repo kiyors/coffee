@@ -35,7 +35,7 @@ pub fn toolchain_channel(path: &Path, text: &str) -> Result<String> {
         .with_context(|| format!("{} sets no toolchain.channel", path.display()))
 }
 
-/// Whether crucible pins `channel` in data/rust/, so a flake needs no
+/// Whether coffee pins `channel` in data/rust/, so a flake needs no
 /// manifest input for it.
 pub fn is_pinned(channel: &str) -> bool {
     matches!(channel, "stable" | "beta" | "nightly")

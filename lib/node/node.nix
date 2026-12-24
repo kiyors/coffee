@@ -14,7 +14,7 @@ let
   inherit (stdenv.hostPlatform) system isLinux;
   source =
     release.platforms.${system}
-      or (throw "crucible: Node.js ${release.version} has no build for ${system}.");
+      or (throw "coffee: Node.js ${release.version} has no build for ${system}.");
 in
 stdenv.mkDerivation {
   pname = "nodejs";

@@ -2,16 +2,16 @@
   description = "Jupyter with the Python pinned by pyproject.toml, Poetry, ipykernel and a .venv";
 
   inputs.nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable"; # unstable Nixpkgs
-  inputs.crucible = {
-    url = "github:kiyors/crucible";
+  inputs.coffee = {
+    url = "github:kiyors/coffee";
     inputs.nixpkgs.follows = "nixpkgs";
   };
 
   outputs =
-    { crucible, ... }:
+    { coffee, ... }:
     {
-      devShells = crucible.lib.forAllSystems (system: {
-        default = crucible.lib.${system}.toolchain {
+      devShells = coffee.lib.forAllSystems (system: {
+        default = coffee.lib.${system}.toolchain {
           # Poetry's "^3.11" in pyproject.toml is resolved offline to a pinned
           # CPython; Poetry and ipykernel stay app-level nixpkgs packages.
           python.file = ./pyproject.toml;

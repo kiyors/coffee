@@ -1,9 +1,9 @@
 # Runs the pinned blaze on a small project, so a package that stops
 # installing (or loses its toolchain shelf or sibling programs) fails a
 # check rather than a downstream shell, and checks the version resolution.
-{ pkgs, crucible }:
+{ pkgs, coffee }:
 let
-  inherit (crucible.blaze) toolchain systems;
+  inherit (coffee.blaze) toolchain systems;
   inherit (pkgs) lib;
   pins = lib.importJSON ../../data/blaze/blaze.json;
   blaze = toolchain { };
@@ -18,7 +18,7 @@ in
   # `blaze build` on a plain cargo project, with a C compiler for linking;
   # the sandbox has no home, so HOME points at a scratch directory.
   blaze =
-    pkgs.runCommand "crucible-check-blaze"
+    pkgs.runCommand "coffee-check-blaze"
       {
         nativeBuildInputs = [
           blaze
@@ -49,7 +49,7 @@ in
         }; then
           cp -R ${./app} app && chmod -R u+w app && cd app
           blaze build
-          blaze run | grep -qF "crucible blaze check"
+          blaze run | grep -qF "coffee blaze check"
         fi
         touch $out
       '';
@@ -70,6 +70,6 @@ in
     });
     assert lib.elem pkgs.stdenv.hostPlatform.system systems;
     assert says "matches no pinned release";
-    assert says "keep the crucible revision";
-    pkgs.runCommand "crucible-check-blaze-resolve" { } "touch $out";
+    assert says "keep the coffee revision";
+    pkgs.runCommand "coffee-check-blaze-resolve" { } "touch $out";
 }

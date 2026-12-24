@@ -2,9 +2,9 @@
 # (or loses the lib.*.d.ts files the executable reads from beside itself)
 # fails a check rather than a downstream shell, and checks the version
 # resolution.
-{ pkgs, crucible }:
+{ pkgs, coffee }:
 let
-  inherit (crucible.tsrs) toolchain;
+  inherit (coffee.tsrs) toolchain;
   inherit (pkgs) lib;
   pins = lib.importJSON ../../data/tsrs/tsrs.json;
   tsrs = toolchain { };
@@ -19,7 +19,7 @@ in
   # The project type-checks; a type error is reported with its code and fails
   # the run, through tsrs and through the Oxlint backend's tsrs-lint.
   tsrs =
-    pkgs.runCommand "crucible-check-tsrs"
+    pkgs.runCommand "coffee-check-tsrs"
       {
         nativeBuildInputs = [ tsrs ];
       }
@@ -57,7 +57,7 @@ in
       version = "7.0.0";
     });
     assert says "matches no pinned release";
-    assert says "keep the crucible revision";
+    assert says "keep the coffee revision";
     assert says "nix flake update nixpkgs";
-    pkgs.runCommand "crucible-check-tsrs-resolve" { } "touch $out";
+    pkgs.runCommand "coffee-check-tsrs-resolve" { } "touch $out";
 }

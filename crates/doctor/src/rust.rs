@@ -131,7 +131,7 @@ fn check_env(checks: &mut Checks, env: &Env, cargo: Option<&Path>) {
         ));
     }
 
-    // crucible's wrapper sets CARGO_FORK_AUTO_UPDATE=0 for its own process,
+    // coffee's wrapper sets CARGO_FORK_AUTO_UPDATE=0 for its own process,
     // so the shell's value only matters for a cargo from outside the store.
     let from_store = cargo
         .and_then(|cargo| fs::canonicalize(cargo).ok())
@@ -195,7 +195,7 @@ fn check_rust_src(checks: &mut Checks, env: &Env) {
 }
 
 /// Variables the checks above judge, and that Home Manager configs commonly
-/// set. Not CARGO_FORK_AUTO_UPDATE: crucible's cargo wrapper exports it to
+/// set. Not CARGO_FORK_AUTO_UPDATE: coffee's cargo wrapper exports it to
 /// everything cargo runs, and it does no harm when stale.
 const SESSION_VARS: [&str; 5] = [
     "RUSTC_WRAPPER",
@@ -488,8 +488,7 @@ mod tests {
 
     #[test]
     fn finds_the_nearest_toolchain_file_upwards() {
-        let root =
-            std::env::temp_dir().join(format!("crucible-doctor-rust-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("coffee-doctor-rust-{}", std::process::id()));
         let nested = root.join("crates/app/src");
         fs::create_dir_all(&nested).unwrap();
         assert_eq!(find_toolchain_file(&nested), None);

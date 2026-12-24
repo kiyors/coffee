@@ -3,9 +3,9 @@
 # needs no package registry, so this stays offline; an Elm app would need the
 # registry to resolve dependencies. The other checks are pure evaluation of
 # version resolution and elm.json reading.
-{ pkgs, crucible }:
+{ pkgs, coffee }:
 let
-  inherit (crucible.elm) toolchain fromElmJson;
+  inherit (coffee.elm) toolchain fromElmJson;
   inherit (pkgs) lib;
   pins = lib.importJSON ../../data/elm/elm.json;
   versions = lib.attrNames pins;
@@ -45,7 +45,7 @@ let
 in
 {
   elm =
-    pkgs.runCommand "crucible-check-elm"
+    pkgs.runCommand "coffee-check-elm"
       {
         nativeBuildInputs = [ elm ];
       }
@@ -80,11 +80,11 @@ in
       }).version == "0.99.0";
     # The error tells the user where the pin comes from and what to do next.
     assert says "Only versions in this flake's pinned data are supported";
-    assert says "wait for the next scheduled crucible update";
-    assert says "#crucible-full";
-    assert says "crucible pin elm";
+    assert says "wait for the next scheduled coffee update";
+    assert says "#coffee-full";
+    assert says "coffee pin elm";
     assert says "`hashes` pin one exact Elm release";
-    pkgs.runCommand "crucible-check-elm-resolve" { } "touch $out";
+    pkgs.runCommand "coffee-check-elm-resolve" { } "touch $out";
 
   # fromElmJson reads "elm-version" and resolves that exact version. A file
   # without the field, or naming an unpinned version without `hashes`, fails
@@ -102,5 +102,5 @@ in
         hashes = lib.mapAttrs (_: source: source.hash) pins.${newest}.platforms;
       }).version == "0.99.0";
     assert says "has no \"elm-version\" compiler version; add one";
-    pkgs.runCommand "crucible-check-elm-from-elm-json" { } "touch $out";
+    pkgs.runCommand "coffee-check-elm-from-elm-json" { } "touch $out";
 }

@@ -24,9 +24,9 @@ let
 
   source =
     pins.platforms.${system} or (throw ''
-      crucible: Vite+ ${version} has no build for ${system}. Use a system in
-      lib/common/systems.nix, or wait for the next scheduled crucible update to pin one.
-      If you maintain the pins yourself, use `#crucible-full` and run `crucible update node`.
+      coffee: Vite+ ${version} has no build for ${system}. Use a system in
+      lib/common/systems.nix, or wait for the next scheduled coffee update to pin one.
+      If you maintain the pins yourself, use `#coffee-full` and run `coffee update node`.
     '');
 
   packages = lib.filterAttrs (_: p: !(p ? systems) || builtins.elem system p.systems) pins.packages;
@@ -162,7 +162,7 @@ in
         # place rather than linked.
         makeWrapper ${unwrapped}/bin/vp $out/bin/vp \
           --set-default VP_ENV_FORBIDDEN 1 \
-          --run 'export VP_HOME="''${VP_HOME:-''${XDG_DATA_HOME:-$HOME/.local/share}/crucible/vite-plus}"' \
+          --run 'export VP_HOME="''${VP_HOME:-''${XDG_DATA_HOME:-$HOME/.local/share}/coffee/vite-plus}"' \
           --run '[ -e "$VP_HOME/config.json" ] || ${coreutils}/bin/install -Dm644 ${systemFirst} "$VP_HOME/config.json" 2>/dev/null || true' \
           --suffix PATH : ${lib.makeBinPath [ node ]}
         # vpr and vpx are vp under another name; the wrapper keeps argv[0].

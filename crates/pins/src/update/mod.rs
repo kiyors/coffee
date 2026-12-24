@@ -1,5 +1,5 @@
-//! `crucible update`: rewrite the pinned JSON in `data/`, and
-//! `crucible update --check`: re-verify the provenance of what is already there.
+//! `coffee update`: rewrite the pinned JSON in `data/`, and
+//! `coffee update --check`: re-verify the provenance of what is already there.
 //!
 //! Every pin is fetched and checked before the first file is touched, so a
 //! failed update leaves the previous pins intact instead of a mixed set. All
@@ -149,7 +149,7 @@ pub fn parse_scope(value: &str) -> Result<Scope> {
                 "elixir" => Ok(Scope::Unsupported("elixir")),
                 "hashi" => Ok(Scope::Unsupported("hashi")),
                 other => bail!(
-                    "crucible: unknown update scope {other:?}; expected one of {}",
+                    "coffee: unknown update scope {other:?}; expected one of {}",
                     SCOPES.join(", ")
                 ),
             }
@@ -162,7 +162,7 @@ pub fn parse_scope(value: &str) -> Result<Scope> {
 type Plan = Vec<(PathBuf, Vec<u8>)>;
 
 /// The lock lives in the repo root the run modifies, next to the pins.
-const LOCK: &str = ".crucible-update.lock";
+const LOCK: &str = ".coffee-update.lock";
 
 pub fn run(scope: Scope, version: Option<String>, root: &Path) -> Result<()> {
     let _lock = Lock::acquire(root)?;
@@ -266,7 +266,7 @@ fn check_with<F: Fetch>(scope: Scope, root: &Path, http: &F) -> Result<()> {
         Ok(())
     } else {
         bail!(
-            "crucible: {} provenance check(s) failed:\n  - {}",
+            "coffee: {} provenance check(s) failed:\n  - {}",
             failures.len(),
             failures.join("\n  - ")
         )
@@ -276,10 +276,10 @@ fn check_with<F: Fetch>(scope: Scope, root: &Path, http: &F) -> Result<()> {
 /// Keep going after a failed family and collect its error for the final report.
 fn record(name: &str, result: Result<()>, failures: &mut Vec<String>) {
     match result {
-        Ok(()) => println!("crucible: {name}: provenance verified"),
+        Ok(()) => println!("coffee: {name}: provenance verified"),
         Err(err) => {
             let message = format!("{name}: {err:#}");
-            eprintln!("crucible: {message}");
+            eprintln!("coffee: {message}");
             failures.push(message);
         }
     }
@@ -306,7 +306,7 @@ pub(crate) fn parse_sha256sums(text: &str) -> Vec<(String, String)> {
             // few files, so say which line was ignored and why. The strict
             // parser below still rejects the same row for verified files.
             None => eprintln!(
-                "crucible: warning: ignoring malformed checksum row on line {}: {line:?}; \
+                "coffee: warning: ignoring malformed checksum row on line {}: {line:?}; \
                  expected 64 lowercase hex digits, two spaces or `*`, then a filename",
                 index + 1
             ),
@@ -479,7 +479,7 @@ where
             };
             if let Err(err) = restored {
                 eprintln!(
-                    "crucible: warning: could not restore {}: {err}",
+                    "coffee: warning: could not restore {}: {err}",
                     path.display()
                 );
             }
@@ -500,7 +500,7 @@ mod tests {
     fn temp_dir(name: &str) -> PathBuf {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "crucible-update-{}-{}-{name}",
+            "coffee-update-{}-{}-{name}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -559,10 +559,7 @@ mod tests {
     #[test]
     fn every_advertised_scope_parses() {
         for value in SCOPES {
-            assert!(
-                parse_scope(value).is_ok(),
-                "crucible: {value} is advertised"
-            );
+            assert!(parse_scope(value).is_ok(), "coffee: {value} is advertised");
         }
         assert!(parse_scope("nope").is_err());
     }
@@ -581,7 +578,7 @@ mod tests {
             ] {
                 let message = format!("{err:#}");
                 assert!(
-                    message.contains(&format!("{name} is not pinned by crucible")),
+                    message.contains(&format!("{name} is not pinned by coffee")),
                     "{message}"
                 );
                 assert!(message.contains("docs/template-policy.md"), "{message}");

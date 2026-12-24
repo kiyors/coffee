@@ -1,3 +1,3 @@
 pub fn greeting() -> &'static str {
-    "hello from crucible"
+    "hello from coffee"
 }

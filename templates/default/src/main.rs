@@ -1,3 +1,3 @@
 fn main() {
-    println!("hello from crucible");
+    println!("hello from coffee");
 }

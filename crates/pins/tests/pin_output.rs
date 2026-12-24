@@ -1,4 +1,4 @@
-//! Stability of what `crucible pin` prints.
+//! Stability of what `coffee pin` prints.
 //!
 //! The Nix side reads these snippets by hand (AGENTS.md's `shasumsUrl`,
 //! `releaseUrl` and `downloadUrl` pairs), so a changed label or URL shape is a
@@ -19,7 +19,7 @@ const SOURCE: &str = include_str!("../src/source.rs");
 fn has(source: &str, file: &str, snippet: &str) {
     assert!(
         source.contains(snippet),
-        "crucible: {file} lost the printed snippet {snippet:?}; edit {file}"
+        "coffee: {file} lost the printed snippet {snippet:?}; edit {file}"
     );
 }
 
@@ -204,9 +204,9 @@ fn nixpkgs_only_languages_get_a_policy_error_not_a_bare_clap_message() {
         ("hashi", "damon has no release assets"),
     ] {
         let err = pins::pin::unsupported(name).unwrap_err().to_string();
-        assert!(err.starts_with("crucible: "), "{err}");
+        assert!(err.starts_with("coffee: "), "{err}");
         assert!(
-            err.contains(&format!("{name} is not pinned by crucible")),
+            err.contains(&format!("{name} is not pinned by coffee")),
             "{err}"
         );
         assert!(err.contains("nixpkgs-only toolchain"), "{err}");

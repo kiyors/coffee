@@ -3,7 +3,7 @@
 #
 # The backend is a dylib built for one exact rustc release, and it only loads
 # into that release. So this wraps the pinned archive around an existing
-# crucible toolchain's `.stock` cargo and rustc: a release's root `backend/` is
+# coffee toolchain's `.stock` cargo and rustc: a release's root `backend/` is
 # the rustc its `manifest.json` names as `rustc_toolchain`, and the other
 # releases it backs live beside it under `backend/<release>`.
 #
@@ -19,7 +19,7 @@
 # { version, rustc_toolchain, rustc_toolchains, platforms.<system> = { url, hash } }:
 # data/rust/forge.json.
 release:
-# A crucible Rust toolchain: forge compiles with its `.stock` cargo and rustc.
+# A coffee Rust toolchain: forge compiles with its `.stock` cargo and rustc.
 toolchain:
 let
   inherit (stdenv.hostPlatform)
@@ -50,13 +50,13 @@ let
   plugin = "librustc_codegen_forge.${if isDarwin then "dylib" else "so"}";
 in
 assert lib.assertMsg (toolchain ? stock) ''
-  crucible: rust.forge needs a crucible Rust toolchain, the kind lib.<system>.rust builds.
+  coffee: rust.forge needs a coffee Rust toolchain, the kind lib.<system>.rust builds.
   The package given has no `.stock` (the channel's own cargo and rustc), which forge needs to
   compile with.
 '';
 if !(elem rustc release.rustc_toolchains) then
   throw ''
-    crucible: forge ${release.version} ships no backend for Rust ${rustc}, which this toolchain builds with.
+    coffee: forge ${release.version} ships no backend for Rust ${rustc}, which this toolchain builds with.
     It backs ${concatStringsSep ", " release.rustc_toolchains}. Use cargo, or build forge around one of those
     releases (see docs/rust.md); a backend only loads into the exact rustc it was compiled against.
   ''

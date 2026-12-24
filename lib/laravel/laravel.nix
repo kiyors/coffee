@@ -14,7 +14,7 @@ let
   inherit (stdenv.hostPlatform) system isLinux;
   source =
     release.platforms.${system}
-      or (throw "crucible: laravel ${release.version} has no build for ${system}.");
+      or (throw "coffee: laravel ${release.version} has no build for ${system}.");
   drv = stdenv.mkDerivation {
     pname = "laravel-cli";
     inherit (release) version;

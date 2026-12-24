@@ -1,10 +1,10 @@
-# Composable devShell builder over crucible's language toolchains.
+# Composable devShell builder over coffee's language toolchains.
 #
 # Resolves explicit language settings and/or project files in `dir` offline,
 # chooses `mkShell` vs `mkShellNoCC` from whether a C linker is needed,
 # optionally manages a uv `.venv`, and exposes every resolved toolchain under
 # `.toolchains` so `packages` outputs (like `buildRustPackage`) can reuse them.
-{ pkgs, crucible }:
+{ pkgs, coffee }:
 let
   inherit (pkgs) lib;
   inherit (pkgs.stdenv.hostPlatform) system;
@@ -46,7 +46,7 @@ let
         args = spec;
       }
     else
-      throw "crucible: toolchain option expected bool, attrset, derivation, or null; got ${builtins.typeOf spec}.";
+      throw "coffee: toolchain option expected bool, attrset, derivation, or null; got ${builtins.typeOf spec}.";
 
   resolveWith =
     spec: detected: build:
@@ -79,7 +79,7 @@ in
   env ? { },
   shellHook ? "",
   inputsFrom ? [ ],
-  name ? "crucible-shell",
+  name ? "coffee-shell",
   passthru ? { },
   shellAttrs ? { },
 }:
@@ -91,11 +91,11 @@ let
   rustPkg = resolveWith rust (rustFile != null) (
     args:
     if args ? file then
-      crucible.rust.fromToolchainFile args
+      coffee.rust.fromToolchainFile args
     else if rustFile != null then
-      crucible.rust.fromToolchainFile ({ file = rustFile; } // args)
+      coffee.rust.fromToolchainFile ({ file = rustFile; } // args)
     else
-      crucible.rust.toolchain args
+      coffee.rust.toolchain args
   );
 
   nodeFile = firstExisting dir [ "package.json" ];
@@ -107,18 +107,18 @@ let
       args = nodeArgsClean rawArgs;
     in
     if args ? file then
-      crucible.node.fromPackageJson args
+      coffee.node.fromPackageJson args
     else if nodeFile != null then
-      crucible.node.fromPackageJson ({ file = nodeFile; } // args)
+      coffee.node.fromPackageJson ({ file = nodeFile; } // args)
     else
-      crucible.node.toolchain args
+      coffee.node.toolchain args
   );
 
   denoFile = firstExisting dir [
     "deno.json"
     "deno.jsonc"
   ];
-  denoPkg = resolveWith deno (denoFile != null) crucible.deno.toolchain;
+  denoPkg = resolveWith deno (denoFile != null) coffee.deno.toolchain;
 
   pythonFile = firstExisting dir [
     "pyproject.toml"
@@ -132,16 +132,16 @@ let
     in
     if args ? file then
       if lib.hasSuffix ".toml" (toString args.file) then
-        crucible.python.fromPyprojectToml args
+        coffee.python.fromPyprojectToml args
       else
-        crucible.python.fromPythonVersion args
+        coffee.python.fromPythonVersion args
     else if pythonFile != null then
       if lib.hasSuffix ".toml" (toString pythonFile) then
-        crucible.python.fromPyprojectToml ({ file = pythonFile; } // args)
+        coffee.python.fromPyprojectToml ({ file = pythonFile; } // args)
       else
-        crucible.python.fromPythonVersion ({ file = pythonFile; } // args)
+        coffee.python.fromPythonVersion ({ file = pythonFile; } // args)
     else
-      crucible.python.toolchain args
+      coffee.python.toolchain args
   );
 
   goFile = firstExisting dir [
@@ -151,20 +151,20 @@ let
   goPkg = resolveWith go (goFile != null) (
     args:
     if args ? file then
-      crucible.go.fromGoMod args
+      coffee.go.fromGoMod args
     else if goFile != null then
-      crucible.go.fromGoMod ({ file = goFile; } // args)
+      coffee.go.fromGoMod ({ file = goFile; } // args)
     else
-      crucible.go.toolchain args
+      coffee.go.toolchain args
   );
 
   zigFile = firstExisting dir [ "build.zig.zon" ];
   zigPkg = resolveWith zig (zigFile != null) (
     args:
     if args ? file then
-      crucible.zig.fromBuildZigZon args
+      coffee.zig.fromBuildZigZon args
     else if zigFile != null then
-      crucible.zig.fromBuildZigZon (
+      coffee.zig.fromBuildZigZon (
         {
           file = zigFile;
           fallback = true;
@@ -172,24 +172,24 @@ let
         // args
       )
     else
-      crucible.zig.toolchain args
+      coffee.zig.toolchain args
   );
 
   elmFile = firstExisting dir [ "elm.json" ];
   elmPkg = resolveWith elm (elmFile != null) (
     args:
     if args ? file then
-      crucible.elm.fromElmJson args
+      coffee.elm.fromElmJson args
     else if elmFile != null then
-      crucible.elm.fromElmJson ({ file = elmFile; } // args)
+      coffee.elm.fromElmJson ({ file = elmFile; } // args)
     else
-      crucible.elm.toolchain args
+      coffee.elm.toolchain args
   );
 
-  laravelPkg = resolveWith laravel false crucible.laravel.toolchain;
-  llvmPkg = resolveWith llvm false crucible.llvm.toolchain;
-  leanPkg = resolveWith lean false crucible.lean.toolchain;
-  tsrsPkg = resolveWith tsrs false crucible.tsrs.toolchain;
+  laravelPkg = resolveWith laravel false coffee.laravel.toolchain;
+  llvmPkg = resolveWith llvm false coffee.llvm.toolchain;
+  leanPkg = resolveWith lean false coffee.lean.toolchain;
+  tsrsPkg = resolveWith tsrs false coffee.tsrs.toolchain;
 
   blazePkg =
     if blaze == null || blaze == false then
@@ -197,11 +197,11 @@ let
     else if lib.isDerivation blaze then
       blaze
     else if blaze == true then
-      if builtins.elem system crucible.blaze.systems then crucible.blaze.toolchain { } else null
+      if builtins.elem system coffee.blaze.systems then coffee.blaze.toolchain { } else null
     else if builtins.isAttrs blaze then
-      crucible.blaze.toolchain blaze
+      coffee.blaze.toolchain blaze
     else
-      throw "crucible: `blaze` in toolchain expected bool, attrset, derivation, or null.";
+      throw "coffee: `blaze` in toolchain expected bool, attrset, derivation, or null.";
 
   forgePkg =
     if forge == null || forge == false then
@@ -209,13 +209,13 @@ let
     else if lib.isDerivation forge then
       forge
     else if rustPkg == null then
-      throw "crucible: `forge` in toolchain requires `rust` to be enabled or passed."
+      throw "coffee: `forge` in toolchain requires `rust` to be enabled or passed."
     else if forge == true then
-      crucible.rust.forge { toolchain = rustPkg; }
+      coffee.rust.forge { toolchain = rustPkg; }
     else if builtins.isAttrs forge then
-      crucible.rust.forge ({ toolchain = rustPkg; } // forge)
+      coffee.rust.forge ({ toolchain = rustPkg; } // forge)
     else
-      throw "crucible: `forge` in toolchain expected bool, attrset, derivation, or null.";
+      throw "coffee: `forge` in toolchain expected bool, attrset, derivation, or null.";
 
   bunPkg =
     if bun == null || bun == false then
@@ -223,22 +223,22 @@ let
     else if lib.isDerivation bun then
       bun
     else if bun == true then
-      (crucible.node.toolchain {
+      (coffee.node.toolchain {
         vitePlus = false;
         packageManager = "bun@1";
       }).packageManager
     else if builtins.isString bun then
-      (crucible.node.toolchain {
+      (coffee.node.toolchain {
         vitePlus = false;
         packageManager = "bun@${bun}";
       }).packageManager
     else if builtins.isAttrs bun then
-      (crucible.node.toolchain {
+      (coffee.node.toolchain {
         vitePlus = false;
         packageManager = "bun@${bun.version or "1"}";
       }).packageManager
     else
-      throw "crucible: `bun` in toolchain expected bool, version string, attrset, derivation, or null.";
+      throw "coffee: `bun` in toolchain expected bool, version string, attrset, derivation, or null.";
 
   toolchains = lib.filterAttrs (_: v: v != null) {
     rust = rustPkg;

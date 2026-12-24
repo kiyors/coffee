@@ -2,27 +2,27 @@
 
 # CLI & Pin Updates
 
-`crucible` is a Rust CLI workspace in `crates/`, built in two variants:
+`coffee` is a Rust CLI workspace in `crates/`, built in two variants:
 
-| Flake output                      | Commands included       | Notes                                                      |
-| --------------------------------- | ----------------------- | ---------------------------------------------------------- |
-| `packages.<system>.crucible`      | `init`, `add`, `doctor` | Default (`nix run github:kiyors/crucible`); no TLS stack   |
-| `packages.<system>.crucible-full` | Above + `update`, `pin` | Built with Cargo `net` feature; used by CI and maintainers |
+| Flake output                    | Commands included       | Notes                                                      |
+| ------------------------------- | ----------------------- | ---------------------------------------------------------- |
+| `packages.<system>.coffee`      | `init`, `add`, `doctor` | Default (`nix run github:kiyors/coffee`); no TLS stack     |
+| `packages.<system>.coffee-full` | Above + `update`, `pin` | Built with Cargo `net` feature; used by CI and maintainers |
 
 ## Quick commands
 
 ```sh
-nix run github:kiyors/crucible                                     # list commands
-nix run github:kiyors/crucible -- doctor                           # verify PATH and project alignment
-nix run github:kiyors/crucible -- init                             # generate flake.nix from project files
-nix run github:kiyors/crucible#crucible-full -- pin rust 1.99      # rust-manifest input + sha256
-nix run github:kiyors/crucible#crucible-full -- pin node 24.11.0   # SHASUMS256.txt input + sha256
-nix run github:kiyors/crucible#crucible-full -- pin go 1.25.3      # per-system hashes
-nix run github:kiyors/crucible#crucible-full -- pin python 3.14.0  # SHA256SUMS input
-nix run github:kiyors/crucible#crucible-full -- pin elm 0.19.3      # signed npm tarballs
+nix run github:kiyors/coffee                                     # list commands
+nix run github:kiyors/coffee -- doctor                           # verify PATH and project alignment
+nix run github:kiyors/coffee -- init                             # generate flake.nix from project files
+nix run github:kiyors/coffee#coffee-full -- pin rust 1.99      # rust-manifest input + sha256
+nix run github:kiyors/coffee#coffee-full -- pin node 24.11.0   # SHASUMS256.txt input + sha256
+nix run github:kiyors/coffee#coffee-full -- pin go 1.25.3      # per-system hashes
+nix run github:kiyors/coffee#coffee-full -- pin python 3.14.0  # SHA256SUMS input
+nix run github:kiyors/coffee#coffee-full -- pin elm 0.19.3      # signed npm tarballs
 ```
 
-## `crucible doctor`
+## `coffee doctor`
 
 `doctor` inspects only the languages whose executables or project files exist in the working directory, exiting non-zero on any `error` (such as a non-fork `cargo` or mismatched project pin).
 
@@ -42,35 +42,35 @@ nix run github:kiyors/crucible#crucible-full -- pin elm 0.19.3      # signed npm
 - **Stale Home Manager shell:** Warns if a session variable no longer present in `hm-session-vars.sh` is still exported (restart login shell / tmux / zellij).
 - **GCC as `cc` on macOS:** Reminds that `aws-lc-sys` and Objective-C build scripts require Apple clang (`/usr/bin/cc`).
 
-## `crucible update`
+## `coffee update`
 
 ```sh
-nix run .#crucible-full -- update                          # everything except blaze
-nix run .#crucible-full -- update cargo                    # latest huacnlee/cargo
-nix run .#crucible-full -- update cargo --version 0.103.0-1
-nix run .#crucible-full -- update rust                     # stable, beta, complete nightly
-nix run .#crucible-full -- update node                     # Node.js lines, Vite+, pnpm/yarn/bun
-nix run .#crucible-full -- update deno                     # newest stable Deno
-nix run .#crucible-full -- update elm                      # newest Elm compiler
-nix run .#crucible-full -- update python                   # CPython lines (+ freethreaded) and uv
-nix run .#crucible-full -- update go                       # supported Go lines
-nix run .#crucible-full -- update zig                      # tagged Zig minor lines
-nix run .#crucible-full -- update tsrs                     # npm latest tsrs tag
-nix run .#crucible-full -- update tsrs --version 7.1.0-rc.3
-nix run .#crucible-full -- update laravel                  # latest laravel/cli release
-nix run .#crucible-full -- update laravel --version 0.5.3
-nix run .#crucible-full -- update llvm                     # newest LLVM release and window
-nix run .#crucible-full -- update llvm --version 23.1.5
-nix run .#crucible-full -- update lean                     # newest Lean release and window
-nix run .#crucible-full -- update lean --version 4.37.0
-nix run .#crucible-full -- update blaze                    # latest blaze (arm64-only; excluded from `all`)
-nix run .#crucible-full -- update blaze --version 0.20261127.0
-nix run .#crucible-full -- update forge                    # latest forge backend and cache
-nix run .#crucible-full -- update forge --version 0.2.1
+nix run .#coffee-full -- update                          # everything except blaze
+nix run .#coffee-full -- update cargo                    # latest huacnlee/cargo
+nix run .#coffee-full -- update cargo --version 0.103.0-1
+nix run .#coffee-full -- update rust                     # stable, beta, complete nightly
+nix run .#coffee-full -- update node                     # Node.js lines, Vite+, pnpm/yarn/bun
+nix run .#coffee-full -- update deno                     # newest stable Deno
+nix run .#coffee-full -- update elm                      # newest Elm compiler
+nix run .#coffee-full -- update python                   # CPython lines (+ freethreaded) and uv
+nix run .#coffee-full -- update go                       # supported Go lines
+nix run .#coffee-full -- update zig                      # tagged Zig minor lines
+nix run .#coffee-full -- update tsrs                     # npm latest tsrs tag
+nix run .#coffee-full -- update tsrs --version 7.1.0-rc.3
+nix run .#coffee-full -- update laravel                  # latest laravel/cli release
+nix run .#coffee-full -- update laravel --version 0.5.3
+nix run .#coffee-full -- update llvm                     # newest LLVM release and window
+nix run .#coffee-full -- update llvm --version 23.1.5
+nix run .#coffee-full -- update lean                     # newest Lean release and window
+nix run .#coffee-full -- update lean --version 4.37.0
+nix run .#coffee-full -- update blaze                    # latest blaze (arm64-only; excluded from `all`)
+nix run .#coffee-full -- update blaze --version 0.20261127.0
+nix run .#coffee-full -- update forge                    # latest forge backend and cache
+nix run .#coffee-full -- update forge --version 0.2.1
 ```
 
 - tsrs, the Laravel CLI, LLVM, Lean, blaze and forge keep a window of recent releases, so a project that named one keeps building after the pins move (see [Pinned versions](versions.md)). `update <scope> --version <release>` names one release explicitly for cargo, tsrs, laravel, llvm, lean, blaze and forge; the other scopes refresh every pinned line.
-- A project that names an exact release no longer in a window can pass its own checksums (`shasums`, `hashes`, `sha256sums`, `manifest`) or keep the crucible revision it has; [Pinned versions](versions.md) has the recipes.
+- A project that names an exact release no longer in a window can pass its own checksums (`shasums`, `hashes`, `sha256sums`, `manifest`) or keep the coffee revision it has; [Pinned versions](versions.md) has the recipes.
 - `swift`, `elixir`, and `hashi` fail `update`, `update --check`, and `pin` intentionally, pointing to [Template policy](template-policy.md).
 
 ## Trust anchors
@@ -95,5 +95,5 @@ nix run .#crucible-full -- update forge --version 0.2.1
 ## CI update workflow
 
 - Runs every **36 hours** (checked on a 12-hour cron at **00:17** and **12:17 UTC**, running one out of every three slots).
-- Downloads the latest released CLI (or the rolling `ci-latest` prerelease published by `cli-binary.yaml` whenever `Cargo.toml`/`Cargo.lock`/`crates/`/`data/node/release-keys.asc` change on `main`), verified against `SHA256SUMS` and `gh attestation verify`. Both `update` and `provenance` reuse that verified binary when it matches `HEAD`, and fall back to `nix run .#crucible-full` otherwise.
+- Downloads the latest released CLI (or the rolling `ci-latest` prerelease published by `cli-binary.yaml` whenever `Cargo.toml`/`Cargo.lock`/`crates/`/`data/node/release-keys.asc` change on `main`), verified against `SHA256SUMS` and `gh attestation verify`. Both `update` and `provenance` reuse that verified binary when it matches `HEAD`, and fall back to `nix run .#coffee-full` otherwise.
 - When `data/` changes, runs the full `checks` matrix (`x86_64-linux`, `aarch64-linux`, `aarch64-darwin`) before committing and pushing directly to `main`.

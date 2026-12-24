@@ -237,7 +237,7 @@ fn expect_dependency(launcher: &Manifest, package: &str) -> Result<()> {
 fn source(package: &str, version: &str, manifest: &Manifest) -> Result<Source> {
     if manifest.version != version {
         bail!(
-            "crucible: {package} {version} reports version {}",
+            "coffee: {package} {version} reports version {}",
             manifest.version
         );
     }

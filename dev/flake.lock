@@ -1,6 +1,6 @@
 {
   "nodes": {
-    "crucible": {
+    "coffee": {
       "inputs": {
         "nixpkgs": [
           "nixpkgs"
@@ -124,7 +124,7 @@
     },
     "root": {
       "inputs": {
-        "crucible": "crucible",
+        "coffee": "coffee",
         "flake-parts": "flake-parts",
         "git-hooks": "git-hooks",
         "home-manager": "home-manager",

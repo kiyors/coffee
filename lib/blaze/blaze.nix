@@ -9,7 +9,7 @@
 # finds its siblings.
 #
 # blaze needs a C compiler for linking (`cc`, `clang` or `gcc`, or Apple's
-# command line tools on macOS); it is not wrapped in one, like crucible's
+# command line tools on macOS); it is not wrapped in one, like coffee's
 # other toolchains, a dev shell supplies it.
 {
   lib,
@@ -20,7 +20,7 @@
 }:
 let
   # The Nix systems blaze publishes a release binary for; `systems` in
-  # toolchain.nix. Not every system crucible supports.
+  # toolchain.nix. Not every system coffee supports.
   blazeSystems = import ./systems.nix;
 in
 # { version, platforms.<system> = { url, hash } }: data/blaze/blaze.json.

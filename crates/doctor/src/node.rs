@@ -20,7 +20,7 @@ pub(super) fn check(checks: &mut Checks, cwd: &Path, env: &Env) {
     check_package_json(checks, cwd, env);
 }
 
-/// The first node on PATH is the one projects run. Crucible's toolchain is
+/// The first node on PATH is the one projects run. Coffee's toolchain is
 /// authoritative in a dev shell; outside one, another node wins and vp may
 /// download its own. Nodes further down PATH are only a hazard when the first
 /// disappears, so they are a warning, not an error.
@@ -39,7 +39,7 @@ fn check_node(checks: &mut Checks, env: &Env) -> Option<String> {
 }
 
 /// State that leaks between projects or makes vp ignore the toolchain's
-/// Node.js. Crucible's setup hook clears the two vp variables in a dev shell;
+/// Node.js. Coffee's setup hook clears the two vp variables in a dev shell;
 /// outside one, a stale value changes what vp does.
 fn check_node_env(checks: &mut Checks, env: &Env) {
     match env.var("VP_HOME") {
@@ -54,7 +54,7 @@ fn check_node_env(checks: &mut Checks, env: &Env) {
     match env.var("VP_ENV_FORBIDDEN") {
         Some(value) if value == "1" => checks.ok("VP_ENV_FORBIDDEN=1".to_string()),
         Some(value) => checks.warn(format!(
-            "VP_ENV_FORBIDDEN={value}; crucible's vp needs 1 to use the Node.js on PATH"
+            "VP_ENV_FORBIDDEN={value}; coffee's vp needs 1 to use the Node.js on PATH"
         )),
         None => checks.info(
             "VP_ENV_FORBIDDEN is not set; vp may manage its own Node.js outside a dev shell"
@@ -156,7 +156,7 @@ fn check_package_json(checks: &mut Checks, cwd: &Path, env: &Env) {
     };
     let pin = format!("{} pins {spec} in {field}", path.display());
     let fix = format!(
-        "use crucible's `packageManager = \"{name}@{}\"` in `lib.<system>.node.toolchain` (or \
+        "use coffee's `packageManager = \"{name}@{}\"` in `lib.<system>.node.toolchain` (or \
          `fromPackageJson`), or pass a package built from the release you need",
         major_of(&wanted).unwrap_or("<major>")
     );
@@ -222,7 +222,7 @@ fn package_manager_spec(json: &serde_json::Value) -> Option<(&'static str, Strin
 }
 
 /// The leading major of a spec's version (`^10.2` -> `10`), for the hint
-/// that names crucible's `packageManager` argument.
+/// that names coffee's `packageManager` argument.
 fn major_of(wanted: &str) -> Option<&str> {
     let rest = wanted.trim_start_matches(|c: char| !c.is_ascii_digit());
     let end = rest
@@ -359,7 +359,7 @@ fn check_manager_node(checks: &mut Checks, name: &str, manager: &Path, node: &Pa
         )),
         ManagerNode::Fixed(its) => {
             // The toolchain's node is a symlink into the store, as is the one
-            // a crucible wrapper names, so compare the files they resolve to.
+            // a coffee wrapper names, so compare the files they resolve to.
             match (fs::canonicalize(&its), fs::canonicalize(node)) {
                 (Ok(a), Ok(b)) if a == b => checks.ok(format!(
                     "{} runs on the node on PATH ({})",
@@ -367,7 +367,7 @@ fn check_manager_node(checks: &mut Checks, name: &str, manager: &Path, node: &Pa
                     node.display()
                 )),
                 (Ok(_), Ok(_)) => checks.warn(format!(
-                    "{} runs on {}, not the node on PATH ({}); use crucible's \
+                    "{} runs on {}, not the node on PATH ({}); use coffee's \
                      `packageManager = \"{name}@<major>\"` in `lib.<system>.node.toolchain`, \
                      which builds {name} on the toolchain's Node.js, instead of a separate {name}",
                     manager.display(),
@@ -596,7 +596,7 @@ mod tests {
         );
         let (lines, errors) = run_check(|checks| check_node_env(checks, &env));
         assert_line(&lines, "VP_HOME=/home/me/.local/share/vp;");
-        assert_line(&lines, "VP_ENV_FORBIDDEN=0; crucible's vp needs 1");
+        assert_line(&lines, "VP_ENV_FORBIDDEN=0; coffee's vp needs 1");
         assert_line(&lines, "NODE_PATH=/opt/modules;");
         assert_line(
             &lines,

@@ -130,11 +130,11 @@ pub fn verify(
 
     if !saw_pinned {
         if signatures.is_empty() {
-            bail!("crucible: {name}@{version} carries no npm registry signature, so it cannot be verified");
+            bail!("coffee: {name}@{version} carries no npm registry signature, so it cannot be verified");
         }
         let ids: Vec<&str> = signatures.iter().map(|s| s.keyid.as_str()).collect();
         bail!(
-            "crucible: {name}@{version} is signed with {}, which is not a pinned npm key; if npm \
+            "coffee: {name}@{version} is signed with {}, which is not a pinned npm key; if npm \
              rotated its key (https://registry.npmjs.org/-/npm/v1/keys), update KEYS in \
              crates/upstream/src/npm.rs",
             ids.join(", ")
@@ -142,15 +142,15 @@ pub fn verify(
     }
     if !saw_usable {
         if let Some(reason) = retired_reason {
-            bail!("crucible: {reason}");
+            bail!("coffee: {reason}");
         }
     }
     match signature_error {
         Some(err) => Err(err).context(
-            "crucible: no pinned npm key could verify this release; check the registry integrity \
-             and retry `crucible update`",
+            "coffee: no pinned npm key could verify this release; check the registry integrity \
+             and retry `coffee update`",
         ),
-        None => bail!("crucible: no pinned npm key signed {name}@{version}"),
+        None => bail!("coffee: no pinned npm key signed {name}@{version}"),
     }
 }
 
@@ -190,7 +190,7 @@ pub fn checked_integrity<'a>(
 ) -> Result<&'a str> {
     if !dist.integrity.starts_with("sha512-") {
         bail!(
-            "crucible: {name} {version} has integrity {}, expected a sha512- SRI hash",
+            "coffee: {name} {version} has integrity {}, expected a sha512- SRI hash",
             dist.integrity
         );
     }

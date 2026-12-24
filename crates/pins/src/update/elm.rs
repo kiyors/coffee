@@ -86,7 +86,7 @@ pub(crate) fn plan(http: &Http, root: &Path) -> Result<Plan> {
         .0
         .keys()
         .next()
-        .context("crucible: the elm packument has no release to pin")?;
+        .context("coffee: the elm packument has no release to pin")?;
     println!("elm: {version}");
     Ok(vec![(root.join("data/elm/elm.json"), json(&pins)?)])
 }
@@ -121,13 +121,13 @@ pub(crate) fn pin_sources(
             *candidate == version || compiler_version(candidate).ok() == Some(version)
         })
         .with_context(|| {
-            format!("crucible: elm has no compiler release {version}; check {REGISTRY}/{LAUNCHER}")
+            format!("coffee: elm has no compiler release {version}; check {REGISTRY}/{LAUNCHER}")
         })?
         .clone();
     let launcher = packument
         .versions
         .get(&npm_version)
-        .context("crucible: the elm packument lost a version it just listed")?;
+        .context("coffee: the elm packument lost a version it just listed")?;
     let platforms = sources(http, &packument, launcher)?;
     Ok((compiler_version(&npm_version)?.to_string(), platforms))
 }
@@ -228,12 +228,12 @@ fn latest(packument: &Packument) -> Result<&Manifest> {
 /// rather than stored under a key the compiler would never ask for.
 fn compiler_version(npm_version: &str) -> Result<&str> {
     npm_version.strip_suffix(NPM_SUFFIX).with_context(|| {
-        format!("crucible: elm npm version {npm_version} has no {NPM_SUFFIX} suffix to strip")
+        format!("coffee: elm npm version {npm_version} has no {NPM_SUFFIX} suffix to strip")
     })
 }
 
 /// The launcher must install exactly this release's executable for every
-/// system crucible builds for; a missing or mismatched optional dependency
+/// system coffee builds for; a missing or mismatched optional dependency
 /// means a half-published release or renamed platform packages.
 fn expect_dependencies(launcher: &Manifest) -> Result<()> {
     for (_, package) in PLATFORMS {
@@ -284,7 +284,7 @@ fn source(
 ) -> Result<Source> {
     if manifest.version != npm_version {
         bail!(
-            "crucible: {package} {npm_version} reports version {}",
+            "coffee: {package} {npm_version} reports version {}",
             manifest.version
         );
     }

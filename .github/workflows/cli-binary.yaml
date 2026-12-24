@@ -1,9 +1,9 @@
 name: cli-binary
 
-# Publish a prebuilt x86_64-unknown-linux-musl CLI binary (`crucible-full`)
+# Publish a prebuilt x86_64-unknown-linux-musl CLI binary (`coffee-full`)
 # to the rolling `ci-latest` prerelease whenever the CLI inputs change on
 # `main`. The `update` workflow verifies its SHA256SUMS and provenance
-# attestation and runs it instead of compiling `crucible-full` via Nix.
+# attestation and runs it instead of compiling `coffee-full` via Nix.
 #
 # Full four-target user releases remain in `release.yaml` on `v*` tags.
 
@@ -61,10 +61,10 @@ jobs:
 
       - name: Build and package
         run: |
-          cargo build --release -p crucible --locked --features net --target x86_64-unknown-linux-musl
+          cargo build --release -p coffee --locked --features net --target x86_64-unknown-linux-musl
           mkdir -p dist
-          tar -czf dist/crucible-ci-x86_64-unknown-linux-musl.tar.gz \
-            -C target/x86_64-unknown-linux-musl/release crucible
+          tar -czf dist/coffee-ci-x86_64-unknown-linux-musl.tar.gz \
+            -C target/x86_64-unknown-linux-musl/release coffee
           (cd dist && sha256sum ./*.tar.gz > SHA256SUMS)
 
       - name: Attest the binary

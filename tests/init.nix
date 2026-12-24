@@ -1,9 +1,9 @@
-# `crucible init`'s output must evaluate, and so must the templates whose
+# `coffee init`'s output must evaluate, and so must the templates whose
 # text it shares. Its cargo tests pin the generated text to the golden flakes
 # in crates/init/tests/fixtures/init/, and this check calls those flakes'
-# `outputs` with crucible's own lib: together they show that what init writes
+# `outputs` with coffee's own lib: together they show that what init writes
 # is a working flake, without IFD or a network.
-{ pkgs, crucible }:
+{ pkgs, coffee }:
 let
   inherit (pkgs) lib;
   inherit (pkgs.stdenv.hostPlatform) system;
@@ -15,25 +15,25 @@ let
   rustManifest = {
     outPath = "/rust-manifest";
   };
-  rust = crucible.rust // {
+  rust = coffee.rust // {
     fromToolchainFile =
       args:
       if args ? manifest then
         assert args.manifest == rustManifest;
         assert builtins.pathExists args.file;
-        crucible.rust.stable
+        coffee.rust.stable
       else
-        crucible.rust.fromToolchainFile args;
+        coffee.rust.fromToolchainFile args;
   };
 
   stubToolchain = import ../lib/common/toolchain.nix {
     inherit pkgs;
-    crucible = crucible // {
+    coffee = coffee // {
       inherit rust;
     };
   };
 
-  # A flake's outputs, called with crucible's lib as the flake exposes it.
+  # A flake's outputs, called with coffee's lib as the flake exposes it.
   outputsOf =
     dir:
     (import (dir + "/flake.nix")).outputs (
@@ -42,13 +42,13 @@ let
           inherit lib;
           legacyPackages.${system} = pkgs;
         };
-        crucible.lib = {
+        coffee.lib = {
           inherit systems;
           forAllSystems = lib.genAttrs systems;
           ${system} = {
             toolchain = stubToolchain;
             inherit rust;
-            inherit (crucible)
+            inherit (coffee)
               node
               deno
               python
@@ -81,14 +81,14 @@ let
     in
     assert lib.assertMsg (
       builtins.attrNames outputs.devShells == lib.sort lib.lessThan systems
-    ) "crucible: init's ${name} flake must cover lib/common/systems.nix";
+    ) "coffee: init's ${name} flake must cover lib/common/systems.nix";
     assert (flake.inputs ? rust-manifest) == (name == "rust-numbered");
     # Only the derivation path: evaluating the shell is the point, building
     # its toolchains is what the other checks do.
     builtins.unsafeDiscardStringContext outputs.devShells.${system}.default.drvPath;
 in
 {
-  init-flakes = pkgs.runCommand "crucible-check-init-flakes" { } ''
+  init-flakes = pkgs.runCommand "coffee-check-init-flakes" { } ''
     # ${
       lib.concatMapStringsSep " " evaluate [
         "rust"
@@ -107,10 +107,10 @@ in
     touch $out
   '';
 
-  # init is part of the user build, so `nix run github:kiyors/crucible
+  # init is part of the user build, so `nix run github:kiyors/coffee
   # -- init` works on a cold cache. It must refuse to replace a flake.nix.
-  crucible-init = pkgs.runCommand "crucible-check-init" { } ''
-    slim=${lib.getExe crucible.cli}
+  coffee-init = pkgs.runCommand "coffee-check-init" { } ''
+    slim=${lib.getExe coffee.cli}
     cp -r ${fixtures}/rust-numbered project
     chmod -R u+w project
     cd project
@@ -139,7 +139,7 @@ in
   # attr must be a flake that evaluates for every supported system, and the
   # attrs must cover the directories (`hash` lives in `hashi`, while `c` and
   # `cpp` alias `c-cpp`). Inputs are stubbed as in init-flakes so this stays
-  # offline: nixpkgs is the pinned store copy and crucible's lib is built from
+  # offline: nixpkgs is the pinned store copy and coffee's lib is built from
   # the same one, not a fetched flake.
   templates =
     let
@@ -174,9 +174,9 @@ in
         inherit lib;
         legacyPackages = lib.genAttrs systems pkgsFor;
       };
-      # Templates call `crucible.lib.${system}.<lang>.<function>`; build that
+      # Templates call `coffee.lib.${system}.<lang>.<function>`; build that
       # public surface from default.nix for every system, as flake.nix does.
-      crucibleStub = {
+      coffeeStub = {
         lib = (lib.genAttrs systems (s: import ../. { pkgs = pkgsFor s; })) // {
           inherit systems;
           forAllSystems = lib.genAttrs systems;
@@ -186,7 +186,7 @@ in
       # lets those dev shells evaluate without recursing into their outputs.
       stub = {
         nixpkgs = nixpkgsStub;
-        crucible = crucibleStub;
+        coffee = coffeeStub;
         self = {
           overlays.default = _final: _prev: { };
         };
@@ -197,7 +197,7 @@ in
 
       # Forgetting a system or a required output is a template error. Forcing
       # the shells themselves is only meaningful for templates that use
-      # crucible: the nixpkgs-only ones name packages that nixpkgs may have
+      # coffee: the nixpkgs-only ones name packages that nixpkgs may have
       # removed since the template was written, which is not what this check
       # is about.
       evaluate =
@@ -208,7 +208,7 @@ in
           shells = outputs.devShells;
           packages = outputs.packages or { };
           drvs =
-            if lib.hasInfix "crucible.lib" (builtins.readFile (dir + "/flake.nix")) then
+            if lib.hasInfix "coffee.lib" (builtins.readFile (dir + "/flake.nix")) then
               lib.concatMap (
                 s:
                 [ shells.${s}.default.drvPath ]
@@ -217,27 +217,26 @@ in
             else
               [ ];
         in
-        assert lib.assertMsg (outputs ? devShells) "crucible: template ${name} has no devShells";
+        assert lib.assertMsg (outputs ? devShells) "coffee: template ${name} has no devShells";
         assert lib.assertMsg (builtins.all (s: shells ? ${s}) systems) ''
-          crucible: template ${name} must cover every system in lib/common/systems.nix
+          coffee: template ${name} must cover every system in lib/common/systems.nix
         '';
         assert lib.assertMsg (builtins.all (
           s: !(packages ? ${s}) || packages.${s} ? default
-        ) systems) "crucible: template ${name}'s packages must have a default for every system";
+        ) systems) "coffee: template ${name}'s packages must have a default for every system";
         lib.concatStringsSep " " (map builtins.unsafeDiscardStringContext drvs);
     in
     assert lib.assertMsg (lib.sort lib.lessThan attrs == lib.sort lib.lessThan expected) ''
-      crucible: templates.nix attrs (${lib.concatStringsSep ", " attrs}) must match the
+      coffee: templates.nix attrs (${lib.concatStringsSep ", " attrs}) must match the
       templates/ directories (${lib.concatStringsSep ", " expected})
     '';
-    assert lib.assertMsg (builtins.all
-      (alias: declared.${alias}.path == ../templates + "/${aliases.${alias}}")
-      (lib.attrNames aliases)
-    ) "crucible: template aliases must point at the same flake as their target";
+    assert lib.assertMsg (builtins.all (
+      alias: declared.${alias}.path == ../templates + "/${aliases.${alias}}"
+    ) (lib.attrNames aliases)) "coffee: template aliases must point at the same flake as their target";
     assert lib.assertMsg (builtins.all (
       name: builtins.pathExists (declared.${name}.path + "/flake.nix")
-    ) attrs) "crucible: every templates.nix attr must point at a flake directory";
-    pkgs.runCommand "crucible-check-templates" { } ''
+    ) attrs) "coffee: every templates.nix attr must point at a flake directory";
+    pkgs.runCommand "coffee-check-templates" { } ''
       # ${lib.concatMapStringsSep "\n# " evaluate attrs}
       touch $out
     '';

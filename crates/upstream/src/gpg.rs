@@ -33,7 +33,7 @@ fn keys() -> Result<Vec<SignedPublicKey>> {
             .map(|end| end + END.len())
             .unwrap_or(block.len());
         let (key, _) = SignedPublicKey::from_string(&block[..end]).context(
-            "crucible: data/node/release-keys.asc holds no valid Node.js release keys; \
+            "coffee: data/node/release-keys.asc holds no valid Node.js release keys; \
              refresh it from https://github.com/nodejs/release-keys",
         )?;
         keys.push(key);
@@ -53,12 +53,12 @@ fn verifies<K: VerifyingKey>(sig: &DetachedSignature, key: &K, data: &[u8]) -> b
 /// a bad signature never reaches `data/node/node.json`.
 pub fn verify_shasums(version: &str, shasums: &[u8], signature: &[u8]) -> Result<()> {
     let sig = DetachedSignature::from_bytes(Cursor::new(signature))
-        .with_context(|| format!("crucible: Node.js v{version} SHASUMS256.txt.sig is malformed"))?;
+        .with_context(|| format!("coffee: Node.js v{version} SHASUMS256.txt.sig is malformed"))?;
 
     let keys = keys()?;
     if keys.is_empty() {
         bail!(
-            "crucible: data/node/release-keys.asc holds no valid Node.js release keys; \
+            "coffee: data/node/release-keys.asc holds no valid Node.js release keys; \
              refresh it from https://github.com/nodejs/release-keys"
         );
     }
@@ -77,7 +77,7 @@ pub fn verify_shasums(version: &str, shasums: &[u8], signature: &[u8]) -> Result
     }
 
     bail!(
-        "crucible: Node.js v{version} SHASUMS256.txt has no valid signature from a trusted \
+        "coffee: Node.js v{version} SHASUMS256.txt has no valid signature from a trusted \
          release key; refusing to pin. If the signer rotated, refresh \
          data/node/release-keys.asc from https://github.com/nodejs/release-keys"
     )

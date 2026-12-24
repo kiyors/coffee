@@ -1,9 +1,9 @@
 name: update
 
-# The scheduled pin refresh: run `crucible update` with the latest released
+# The scheduled pin refresh: run `coffee update` with the latest released
 # CLI (or the rolling `ci-latest` prerelease published by `cli-binary.yaml`)
 # when the CLI's source has not changed since that tag, and otherwise (or
-# before a matching release exists) with `nix run .#crucible-full` built from
+# before a matching release exists) with `nix run .#coffee-full` built from
 # this checkout. An older binary writes data/ in the shape it knew, dropping
 # what newer code pins (free-threaded Python, say), so it must not run. Then,
 # when data/ changed, run the check workflow's builds on x86_64-linux,
@@ -89,12 +89,12 @@ jobs:
           asset=""
           if [ -n "${release_tag:-}" ] && [ "$release_tag" != "null" ] && matches_head "$release_tag"; then
             chosen_tag="$release_tag"
-            asset="crucible-${release_tag#v}-x86_64-unknown-linux-musl.tar.gz"
+            asset="coffee-${release_tag#v}-x86_64-unknown-linux-musl.tar.gz"
           elif [ -n "${ci_tag:-}" ] && [ "$ci_tag" != "null" ] && matches_head "$ci_tag"; then
             chosen_tag="$ci_tag"
-            asset="crucible-ci-x86_64-unknown-linux-musl.tar.gz"
+            asset="coffee-ci-x86_64-unknown-linux-musl.tar.gz"
           else
-            echo "no matching release or ci-latest binary for HEAD; using nix run .#crucible-full -- update instead"
+            echo "no matching release or ci-latest binary for HEAD; using nix run .#coffee-full -- update instead"
             echo "mode=nix" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -124,7 +124,7 @@ jobs:
           # And the attestation the release or cli-binary workflow added.
           gh attestation verify "$work/$asset" --repo "$GITHUB_REPOSITORY"
           tar -xzf "$work/$asset" -C "$bin_dir"
-          "$bin_dir/crucible" update
+          "$bin_dir/coffee" update
           echo "mode=released" >> "$GITHUB_OUTPUT"
           echo "asset=$asset" >> "$GITHUB_OUTPUT"
 
@@ -139,7 +139,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          nix run .#crucible-full -- update
+          nix run .#coffee-full -- update
 
       # Share the refreshed data with the jobs below; they run on the same
       # tree, so apply the patch after checkout.
@@ -195,7 +195,7 @@ jobs:
   provenance:
     # Re-verify the provenance of the freshly written pins. When `update` used a
     # prebuilt CLI whose tag matched HEAD's CLI inputs, reuse that same verified
-    # binary; otherwise fall back to `nix run .#crucible-full -- update --check`.
+    # binary; otherwise fall back to `nix run .#coffee-full -- update --check`.
     # It runs on the refreshed data rather than main, so it applies the same
     # patch the checks job did. Publication is gated on this job below.
     #
@@ -240,14 +240,14 @@ jobs:
           fi
           gh attestation verify "$work/$CLI_ASSET" --repo "$GITHUB_REPOSITORY"
           tar -xzf "$work/$CLI_ASSET" -C "$bin_dir"
-          "$bin_dir/crucible" update --check
+          "$bin_dir/coffee" update --check
       - uses: ./.github/actions/setup-nix
         if: needs.update.outputs.mode == 'nix'
       - name: Re-verify pin provenance with repo CLI
         if: needs.update.outputs.mode == 'nix'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: nix run .#crucible-full -- update --check
+        run: nix run .#coffee-full -- update --check
 
   publish:
     needs: [update, checks, provenance]

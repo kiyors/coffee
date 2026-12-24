@@ -24,7 +24,7 @@ let
   assertNative = import ../common/cross.nix { inherit lib pkgs; };
   errors = import ../common/errors.nix { };
 
-  # Pinned by `crucible update`: the newest release of every supported line.
+  # Pinned by `coffee update`: the newest release of every supported line.
   pinned = lib.importJSON ../../data/go/go.json;
   pinnedVersions = map (r: r.version) (attrValues pinned.releases);
 
@@ -35,7 +35,7 @@ let
     aarch64-darwin = "darwin-arm64";
   };
 
-  # Must match the URLs `crucible update go` pins, from `DL` in
+  # Must match the URLs `coffee update go` pins, from `DL` in
   # crates/pins/src/update/go.rs.
   downloadUrl = version: platform: "https://dl.google.com/go/go${version}.${platform}.tar.gz";
 
@@ -52,7 +52,7 @@ let
       releases = lib.concatStringsSep ", " pinnedVersions;
       next = ''
         For another release, pass its per-system `hashes`;
-        `nix run github:kiyors/crucible#crucible-full -- pin go <version>` prints them.
+        `nix run github:kiyors/coffee#coffee-full -- pin go <version>` prints them.
       '';
     };
 
@@ -80,7 +80,7 @@ let
     if hashes != null then
       if release == null then
         throw ''
-          crucible: `hashes` pin one exact Go release, so `version` must be one
+          coffee: `hashes` pin one exact Go release, so `version` must be one
           (such as "1.25.3"), not "${spec}".
         ''
       else
@@ -90,7 +90,7 @@ let
             url = downloadUrl spec platform;
             hash =
               hashes.${system} or (throw ''
-                crucible: `hashes` for Go ${spec} has no entry for ${system}.
+                coffee: `hashes` for Go ${spec} has no entry for ${system}.
               '');
           }) platforms;
         }
@@ -107,15 +107,15 @@ let
         head enough
       else
         throw ''
-          crucible: Go ${spec} is newer than every pinned release (${lib.concatStringsSep ", " pinnedVersions}).
-          Update crucible, or pass that release's `hashes`
-          (`nix run github:kiyors/crucible#crucible-full -- pin go ${spec}`).
+          coffee: Go ${spec} is newer than every pinned release (${lib.concatStringsSep ", " pinnedVersions}).
+          Update coffee, or pass that release's `hashes`
+          (`nix run github:kiyors/coffee#coffee-full -- pin go ${spec}`).
         ''
     else if line != null then
       pinned.releases.${head line} or (throw (notPinned spec))
     else if release == null then
       throw ''
-        crucible: "${version}" is not a Go version; use "stable", a line such as "1.27", or a
+        coffee: "${version}" is not a Go version; use "stable", a line such as "1.27", or a
         release such as "1.27.4".
       ''
     else if pinnedLine != null && pinnedLine.version == spec then
@@ -169,7 +169,7 @@ let
           goDirective
         else
           throw ''
-            crucible: ${toString file} has no `go` directive; add one (such as `go 1.27`) with
+            coffee: ${toString file} has no `go` directive; add one (such as `go 1.27`) with
             `go mod edit -go=1.27`.
           '';
     in

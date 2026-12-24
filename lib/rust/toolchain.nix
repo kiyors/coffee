@@ -44,7 +44,7 @@ let
     "llvm-tools"
   ];
 
-  # Pinned by `crucible update`; no hash needed. `nightly` is the newest nightly that
+  # Pinned by `coffee update`; no hash needed. `nightly` is the newest nightly that
   # ships every component on every supported host.
   pinned = {
     stable = importJSON ../../data/rust/stable.json;
@@ -62,7 +62,7 @@ let
       date = builtins.elemAt m 3;
     in
     if m == null then
-      throw "crucible: \"${channel}\" is not a channel rustup understands"
+      throw "coffee: \"${channel}\" is not a channel rustup understands"
     else
       "https://static.rust-lang.org/dist${
         lib.optionalString (date != null) "/${date}"
@@ -122,7 +122,7 @@ let
           importManifest file
         else
           pinned.${channel} or (throw ''
-            crucible: channel "${channel}" is not pinned (stable, beta, nightly), so it needs
+            coffee: channel "${channel}" is not pinned (stable, beta, nightly), so it needs
             ${manifestUrl channel}
             as `manifest` (a `flake = false` input) or its `sha256` (nix-prefetch-url <url>).
           '');
@@ -131,7 +131,7 @@ let
       resolved
     else
       throw ''
-        crucible: the manifest given is Rust ${resolved.version}, which is not the "${channel}" channel.
+        coffee: the manifest given is Rust ${resolved.version}, which is not the "${channel}" channel.
         Pass the channel's own channel-rust-${channel}.toml, or change `channel` in the
         rust-toolchain.toml that names it.
       '';
@@ -155,8 +155,8 @@ let
       assertNative "the Rust toolchain" "For ${pkgs.stdenv.hostPlatform.config}, use the native package set's toolchain with `targets = [ \"${pkgs.stdenv.hostPlatform.rust.rustcTarget}\" ]`."
     );
     assert lib.assertMsg (builtins.isBool blaze) ''
-      crucible: `blaze` in rust.toolchain is a boolean (true or false); got ${builtins.typeOf blaze}.
-      Pass `blaze = true` to include the pinned blaze (on arm64 systems), or use `crucible.lib.<system>.blaze.toolchain` on its own.
+      coffee: `blaze` in rust.toolchain is a boolean (true or false); got ${builtins.typeOf blaze}.
+      Pass `blaze = true` to include the pinned blaze (on arm64 systems), or use `coffee.lib.<system>.blaze.toolchain` on its own.
     '';
     let
       # Compared by the manifest's own names, so `exclude = [ "clippy" ]`
@@ -217,11 +217,11 @@ let
       toolchain = withCargo "rust" cargo (lib.optional (blazePkg != null) blazePkg);
     in
     assert lib.assertMsg (!(builtins.elem "cargo" exclude)) ''
-      crucible: cargo cannot be excluded: the toolchain's cargo is huacnlee/cargo, and
+      coffee: cargo cannot be excluded: the toolchain's cargo is huacnlee/cargo, and
       `.stock` is the same toolchain with the channel's own cargo.
     '';
     assert lib.assertMsg (missing == [ ]) ''
-      crucible: a toolchain needs ${lib.concatStringsSep " and " missing}, which ${
+      coffee: a toolchain needs ${lib.concatStringsSep " and " missing}, which ${
         if lib.length missing == 1 then "is" else "are"
       } missing from its components or excluded.
     '';
@@ -288,15 +288,15 @@ let
       # unless it is the legacy single line naming a channel.
       legacy = !(lib.hasSuffix ".toml" name) && builtins.match "[^]=\n[]+" text != null;
       spec = if legacy then { channel = text; } else (builtins.fromTOML text).toolchain or { };
-      channel = spec.channel or (throw "crucible: ${name} sets no toolchain.channel");
+      channel = spec.channel or (throw "coffee: ${name} sets no toolchain.channel");
       manifest' = resolveManifest { inherit channel manifest sha256; };
       profileName = spec.profile or "default";
       profile =
         manifest'.profiles.${profileName} or (throw ''
-          crucible: ${name} asks for profile "${profileName}"; the ${manifest'.version} manifest has ${lib.concatStringsSep ", " (builtins.attrNames manifest'.profiles)}.
+          coffee: ${name} asks for profile "${profileName}"; the ${manifest'.version} manifest has ${lib.concatStringsSep ", " (builtins.attrNames manifest'.profiles)}.
         '');
     in
-    assert lib.assertMsg (!(spec ? path)) "crucible: toolchain.path is not supported";
+    assert lib.assertMsg (!(spec ? path)) "coffee: toolchain.path is not supported";
     assemble {
       manifest = manifest';
       # A profile names components some hosts lack (rust-mingw), so those are

@@ -1,21 +1,21 @@
 {
-  description = "Zig with the newest stable release pinned from crucible";
+  description = "Zig with the newest stable release pinned from coffee";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-    crucible = {
-      url = "github:kiyors/crucible";
+    coffee = {
+      url = "github:kiyors/coffee";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
   outputs =
-    { crucible, ... }:
+    { coffee, ... }:
     {
       # The newest stable release by default; pass `zig.file = ./build.zig.zon;`
       # or `dir = ./.;` to resolve `.minimum_zig_version`.
-      devShells = crucible.lib.forAllSystems (system: {
-        default = crucible.lib.${system}.toolchain {
+      devShells = coffee.lib.forAllSystems (system: {
+        default = coffee.lib.${system}.toolchain {
           zig = true;
         };
       });

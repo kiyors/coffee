@@ -1,12 +1,12 @@
-# Tests the composable devShell builder (`crucible.lib.${system}.toolchain`),
+# Tests the composable devShell builder (`coffee.lib.${system}.toolchain`),
 # project auto-detection from `dir`, passthru `.toolchains`, `packages` callbacks,
 # and opt-in uv `.venv` / `bun` / `forge` integration.
-{ pkgs, crucible }:
+{ pkgs, coffee }:
 let
   inherit (pkgs) lib;
-  inherit (crucible) toolchain;
-  hasForge = crucible.rust.forgeSupports crucible.rust.stable;
-  hasBlaze = lib.elem pkgs.stdenv.hostPlatform.system crucible.blaze.systems;
+  inherit (coffee) toolchain;
+  hasForge = coffee.rust.forgeSupports coffee.rust.stable;
+  hasBlaze = lib.elem pkgs.stdenv.hostPlatform.system coffee.blaze.systems;
 
   mixedFixture = ../crates/init/tests/fixtures/init/mixed;
   mixedShell = toolchain {
@@ -22,7 +22,7 @@ let
   emptyShell = toolchain { };
 
   singleNode = toolchain {
-    node = crucible.node.toolchain {
+    node = coffee.node.toolchain {
       vitePlus = false;
       packageManager = "pnpm@12";
     };
@@ -66,7 +66,7 @@ assert (
 );
 {
   toolchain-shell =
-    pkgs.runCommand "crucible-check-toolchain-shell"
+    pkgs.runCommand "coffee-check-toolchain-shell"
       {
         inherit (mixedShell) nativeBuildInputs shellHook PIP_DISABLE_PIP_VERSION_CHECK;
       }
@@ -88,7 +88,7 @@ assert (
       '';
 
   toolchain-single-node =
-    pkgs.runCommand "crucible-check-toolchain-single-node"
+    pkgs.runCommand "coffee-check-toolchain-single-node"
       {
         inherit (singleNode) nativeBuildInputs;
       }

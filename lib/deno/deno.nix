@@ -15,7 +15,7 @@ let
   inherit (stdenv.hostPlatform) system isLinux;
   source =
     release.platforms.${system}
-      or (throw "crucible: Deno ${release.version} has no build for ${system}.");
+      or (throw "coffee: Deno ${release.version} has no build for ${system}.");
   # The toolchain API returns this executable directly, so its `.deno`
   # passthru has to point back at it (as toolchain.nix documents).
   drv = stdenv.mkDerivation {

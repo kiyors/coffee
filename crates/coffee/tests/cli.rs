@@ -22,7 +22,7 @@ const SCOPES: &[&str] = &[
 fn has(snippet: &str) {
     assert!(
         SOURCE.contains(snippet),
-        "crucible: crates/crucible/src/main.rs lost {snippet:?}; edit main.rs and this test"
+        "coffee: crates/coffee/src/main.rs lost {snippet:?}; edit main.rs and this test"
     );
 }
 
@@ -30,14 +30,16 @@ fn has(snippet: &str) {
 fn has_not(snippet: &str) {
     assert!(
         !SOURCE.contains(snippet),
-        "crucible: crates/crucible/src/main.rs unexpectedly contains {snippet:?}"
+        "coffee: crates/coffee/src/main.rs unexpectedly contains {snippet:?}"
     );
 }
 
 /// The `net` build: `update` and `pin` are commands.
 #[derive(Debug, Parser)]
-#[command(name = "crucible", version, arg_required_else_help = true)]
-#[command(about = "Start a toolchain flake, diagnose its environment and refresh crucible's pins")]
+#[command(name = "coffee", version, arg_required_else_help = true)]
+#[command(
+    about = "Start a toolchain flake, diagnose its environment and refresh Coffee and Co's pins"
+)]
 struct Full {
     #[command(subcommand)]
     command: FullCommand,
@@ -78,12 +80,12 @@ enum FullCommand {
         /// Create a new project in this directory from a template; the
         /// directory must not already exist
         directory: Option<PathBuf>,
-        /// Template name from github:kiyors/crucible (default: empty)
+        /// Template name from github:kiyors/coffee (default: empty)
         template: Option<String>,
     },
     /// Add a template to the project in the current directory
     Add {
-        /// Template name from github:kiyors/crucible (default: empty)
+        /// Template name from github:kiyors/coffee (default: empty)
         template: Option<String>,
     },
     /// Print what a project needs to pin a toolchain version
@@ -118,17 +120,17 @@ enum FullPin {
         /// An exact release: 3.14.0
         version: String,
     },
-    /// Swift is nixpkgs-only; not pinned by crucible
+    /// Swift is nixpkgs-only; not pinned by coffee
     Swift { version: String },
-    /// Elixir is nixpkgs-only; not pinned by crucible
+    /// Elixir is nixpkgs-only; not pinned by coffee
     Elixir { version: String },
-    /// The HashiCorp tools are nixpkgs-only; not pinned by crucible
+    /// The HashiCorp tools are nixpkgs-only; not pinned by coffee
     Hashi { version: String },
 }
 
 /// The user build: no `update`/`pin`; an unknown word is an external command.
 #[derive(Debug, Parser)]
-#[command(name = "crucible", version, arg_required_else_help = true)]
+#[command(name = "coffee", version, arg_required_else_help = true)]
 #[command(about = "Start a toolchain flake and diagnose its environment")]
 struct Slim {
     #[command(subcommand)]
@@ -160,7 +162,7 @@ fn lines(text: &str) -> Vec<&str> {
 
 #[test]
 fn a_bare_command_is_an_error_that_prints_help() {
-    let full = Full::try_parse_from(["crucible"]).unwrap_err();
+    let full = Full::try_parse_from(["coffee"]).unwrap_err();
     assert_eq!(
         full.kind(),
         clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
@@ -172,9 +174,9 @@ fn a_bare_command_is_an_error_that_prints_help() {
             "no {command:?} line in the full help:\n{help}"
         );
     }
-    assert!(help.contains("Usage: crucible <COMMAND>"), "{help}");
+    assert!(help.contains("Usage: coffee <COMMAND>"), "{help}");
 
-    let slim = Slim::try_parse_from(["crucible"]).unwrap_err();
+    let slim = Slim::try_parse_from(["coffee"]).unwrap_err();
     assert_eq!(
         slim.kind(),
         clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
@@ -196,8 +198,7 @@ fn a_bare_command_is_an_error_that_prints_help() {
 
 #[test]
 fn the_full_build_exposes_update_and_pin_flags() {
-    let cli =
-        Full::try_parse_from(["crucible", "update", "--check", "--root", "/tmp/repo"]).unwrap();
+    let cli = Full::try_parse_from(["coffee", "update", "--check", "--root", "/tmp/repo"]).unwrap();
     match cli.command {
         FullCommand::Update {
             what,
@@ -213,7 +214,7 @@ fn the_full_build_exposes_update_and_pin_flags() {
         other => panic!("expected update, got {other:?}"),
     }
 
-    let cli = Full::try_parse_from(["crucible", "update", "node", "--version", "24.11.0"]).unwrap();
+    let cli = Full::try_parse_from(["coffee", "update", "node", "--version", "24.11.0"]).unwrap();
     match cli.command {
         FullCommand::Update {
             what,
@@ -229,14 +230,14 @@ fn the_full_build_exposes_update_and_pin_flags() {
     }
 
     for (args, expected) in [
-        (vec!["crucible", "pin", "rust", "1.99"], "rust"),
-        (vec!["crucible", "pin", "node", "22.11.0"], "node"),
-        (vec!["crucible", "pin", "python", "3.14.0"], "python"),
-        (vec!["crucible", "pin", "go", "1.25.3"], "go"),
-        (vec!["crucible", "pin", "elm", "0.19.3"], "elm"),
-        (vec!["crucible", "pin", "swift", "6.0.2"], "swift"),
-        (vec!["crucible", "pin", "elixir", "1.17.3"], "elixir"),
-        (vec!["crucible", "pin", "hashi", "1.13.0"], "hashi"),
+        (vec!["coffee", "pin", "rust", "1.99"], "rust"),
+        (vec!["coffee", "pin", "node", "22.11.0"], "node"),
+        (vec!["coffee", "pin", "python", "3.14.0"], "python"),
+        (vec!["coffee", "pin", "go", "1.25.3"], "go"),
+        (vec!["coffee", "pin", "elm", "0.19.3"], "elm"),
+        (vec!["coffee", "pin", "swift", "6.0.2"], "swift"),
+        (vec!["coffee", "pin", "elixir", "1.17.3"], "elixir"),
+        (vec!["coffee", "pin", "hashi", "1.13.0"], "hashi"),
     ] {
         let cli = Full::try_parse_from(args).unwrap();
         let FullCommand::Pin(pin) = cli.command else {
@@ -258,7 +259,7 @@ fn the_full_build_exposes_update_and_pin_flags() {
 
 #[test]
 fn an_unknown_external_subcommand_is_only_a_user_build_concept() {
-    let args = ["crucible", "pin", "rust", "1.99"];
+    let args = ["coffee", "pin", "rust", "1.99"];
     let slim = Slim::try_parse_from(args).unwrap();
     match slim.command {
         SlimCommand::Missing(words) => assert_eq!(words, ["pin", "rust", "1.99"]),
@@ -266,8 +267,8 @@ fn an_unknown_external_subcommand_is_only_a_user_build_concept() {
     }
     // The full build has a real `pin` command, not an external one.
     assert!(Full::try_parse_from(args).is_ok(), "the full build has pin");
-    assert!(Full::try_parse_from(["crucible", "nope"]).is_err());
-    let slim = Slim::try_parse_from(["crucible", "nope"]).unwrap();
+    assert!(Full::try_parse_from(["coffee", "nope"]).is_err());
+    let slim = Slim::try_parse_from(["coffee", "nope"]).unwrap();
     match slim.command {
         SlimCommand::Missing(words) => assert_eq!(words, ["nope"]),
         other => panic!("expected an external subcommand, got {other:?}"),
@@ -276,7 +277,7 @@ fn an_unknown_external_subcommand_is_only_a_user_build_concept() {
 
 #[test]
 fn invalid_update_scopes_fail_with_the_possible_values() {
-    let err = Full::try_parse_from(["crucible", "update", "nope"])
+    let err = Full::try_parse_from(["coffee", "update", "nope"])
         .unwrap_err()
         .to_string();
     assert!(err.contains("invalid value 'nope'"), "{err}");
@@ -286,7 +287,7 @@ fn invalid_update_scopes_fail_with_the_possible_values() {
     }
     for scope in SCOPES {
         assert!(
-            Full::try_parse_from(["crucible", "update", scope]).is_ok(),
+            Full::try_parse_from(["coffee", "update", scope]).is_ok(),
             "{scope}"
         );
     }
@@ -297,11 +298,11 @@ fn nixpkgs_only_names_are_accepted_so_the_cli_can_explain_them() {
     // They must not fail in clap: a bare "unknown scope"/"unknown subcommand"
     // would hide the policy reason. `run` turns them into pin::unsupported.
     for name in ["swift", "elixir", "hashi"] {
-        let cli = Full::try_parse_from(["crucible", "update", name]).unwrap();
+        let cli = Full::try_parse_from(["coffee", "update", name]).unwrap();
         assert!(matches!(cli.command, FullCommand::Update { .. }), "{name}");
-        let cli = Full::try_parse_from(["crucible", "update", "--check", name]).unwrap();
+        let cli = Full::try_parse_from(["coffee", "update", "--check", name]).unwrap();
         assert!(matches!(cli.command, FullCommand::Update { .. }), "{name}");
-        let cli = Full::try_parse_from(["crucible", "pin", name, "1.2.3"]).unwrap();
+        let cli = Full::try_parse_from(["coffee", "pin", name, "1.2.3"]).unwrap();
         let FullCommand::Pin(pin) = cli.command else {
             panic!("expected pin for {name}")
         };
@@ -317,15 +318,15 @@ fn nixpkgs_only_names_are_accepted_so_the_cli_can_explain_them() {
 
 #[test]
 fn the_mirror_still_matches_the_real_cli() {
-    has("#[command(name = \"crucible\", version, arg_required_else_help = true)]");
+    has("#[command(name = \"coffee\", version, arg_required_else_help = true)]");
     has("value_parser = clap::builder::PossibleValuesParser::new(pins::update::SCOPES)");
     let scopes_start = PINS_UPDATE
         .find("pub const SCOPES: &[&str] = &[")
-        .expect("crucible: pins::update::SCOPES declaration changed");
+        .expect("coffee: pins::update::SCOPES declaration changed");
     let scopes_tail = &PINS_UPDATE[scopes_start..];
     let scopes_end = scopes_tail
         .find("];")
-        .expect("crucible: pins::update::SCOPES declaration has no closing `];`");
+        .expect("coffee: pins::update::SCOPES declaration has no closing `];`");
     let mut parsed_scopes = Vec::new();
     let mut rest = &scopes_tail[..scopes_end];
     while let Some(start) = rest.find('"') {
@@ -336,7 +337,7 @@ fn the_mirror_still_matches_the_real_cli() {
     }
     assert_eq!(
         parsed_scopes, SCOPES,
-        "crucible: the mirror's scope list drifted from pins::update::SCOPES"
+        "coffee: the mirror's scope list drifted from pins::update::SCOPES"
     );
     has("#[arg(long)]\n        version: Option<String>,");
     has("#[arg(long)]\n        check: bool,");
@@ -350,7 +351,7 @@ fn the_mirror_still_matches_the_real_cli() {
     has("/// Check that the toolchains on PATH work");
     has("/// Write a flake.nix in this directory from its project files");
     has("/// Add a template to the project in the current directory");
-    has("github:kiyors/crucible#crucible-full -- {}");
+    has("github:kiyors/coffee#coffee-full -- {}");
     has("--check verifies the pinned versions, so --version cannot be used with it");
     for name in ["swift", "elixir", "hashi"] {
         has(&format!(

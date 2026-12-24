@@ -14,9 +14,9 @@ let
   inherit (stdenv.hostPlatform) system isLinux;
   source =
     release.platforms.${system} or (throw ''
-      crucible: Elm ${release.version} has no build for ${system}.
+      coffee: Elm ${release.version} has no build for ${system}.
       Use a system in lib/common/systems.nix, or wait for the next scheduled
-      crucible update to pin one.
+      coffee update to pin one.
     '');
   # The toolchain API returns this executable directly, so its `.elm`
   # passthru has to point back at it (as toolchain.nix documents).

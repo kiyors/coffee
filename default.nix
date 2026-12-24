@@ -1,4 +1,4 @@
-# Everything crucible provides, for one nixpkgs instance. The flake, the
+# Everything coffee provides, for one nixpkgs instance. The flake, the
 # overlay and non-flake users all go through here.
 { pkgs }:
 let
@@ -17,14 +17,14 @@ let
     blaze = import ./lib/blaze { inherit pkgs; };
     toolchain = import ./lib/common/toolchain.nix {
       inherit pkgs;
-      crucible = self;
+      coffee = self;
     };
 
-    # `crucible init | add | doctor`, what users install and `nix run` starts.
+    # `coffee init | add | doctor`, what users install and `nix run` starts.
     # It leaves out `update` and `pin` and the TLS stack they need.
     cli = cli-full.override { net = false; };
     # The maintainer build: the above plus `update` and `pin`, for CI.
-    cli-full = pkgs.callPackage ./crates/crucible/package.nix { inherit (rust.stable) rustPlatform; };
+    cli-full = pkgs.callPackage ./crates/coffee/package.nix { inherit (rust.stable) rustPlatform; };
   };
 in
 self

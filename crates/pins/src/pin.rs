@@ -1,4 +1,4 @@
-//! `crucible pin`: turn a version the pins do not cover into the two things a
+//! `coffee pin`: turn a version the pins do not cover into the two things a
 //! Nix user needs to pin it: a `flake = false` input, or that file's SRI hash.
 //!
 //! For Rust the file is the channel manifest, and the URL rules mirror
@@ -17,7 +17,7 @@ use crate::update::python::{self, PBS};
 // The URL rules live in `channel`, so `init` can use them without `net`.
 pub(crate) use init::channel::manifest_url;
 
-/// The toolchains crucible deliberately leaves in nixpkgs. `pin` and `update`
+/// The toolchains coffee deliberately leaves in nixpkgs. `pin` and `update`
 /// share both this table and [`unsupported`] so a request for one of them gets
 /// one explanation instead of a silent no-op or clap's "unknown subcommand".
 pub(crate) const UNSUPPORTED: [(&str, &str); 3] = [
@@ -39,7 +39,7 @@ pub(crate) const UNSUPPORTED: [(&str, &str); 3] = [
     ),
 ];
 
-/// The single error for `crucible pin <lang>` and `crucible update <lang>`
+/// The single error for `coffee pin <lang>` and `coffee update <lang>`
 /// when that language is nixpkgs-only. It names the tool, says it is not
 /// pinned, gives the short verified reason and points at the policy.
 pub fn unsupported(language: &str) -> Result<()> {
@@ -47,9 +47,9 @@ pub fn unsupported(language: &str) -> Result<()> {
         .iter()
         .find(|(name, _)| *name == language)
         .map(|(_, reason)| *reason)
-        .unwrap_or("crucible does not pin this toolchain");
+        .unwrap_or("coffee does not pin this toolchain");
     bail!(
-        "crucible: {language} is not pinned by crucible; it is a nixpkgs-only toolchain: \
+        "coffee: {language} is not pinned by coffee; it is a nixpkgs-only toolchain: \
          {reason}. Use the nixpkgs template and see docs/template-policy.md"
     )
 }
@@ -91,7 +91,7 @@ pub fn node(version: &str) -> Result<()> {
     let http = Http::new();
     let text = crate::update::node::shasums(&http, version)?;
     // Fails here, rather than at evaluation time, for a release that lacks a
-    // tarball for one of crucible's systems.
+    // tarball for one of coffee's systems.
     crate::update::node::sources(&crate::update::parse_sha256sums(&text), version)?;
     let url = format!("{}/v{version}/SHASUMS256.txt", crate::update::node::DIST);
     let hash = sri::sri(text.as_bytes());
@@ -112,7 +112,7 @@ pub fn node(version: &str) -> Result<()> {
     Ok(())
 }
 
-/// `crucible pin go <version>`: the `hashes` argument for a release that is not
+/// `coffee pin go <version>`: the `hashes` argument for a release that is not
 /// pinned. The index is the same one `update go` reads, so the hashes printed
 /// here are the ones Nix will use.
 pub fn go(version: &str) -> Result<()> {
@@ -139,7 +139,7 @@ pub fn go(version: &str) -> Result<()> {
     Ok(())
 }
 
-/// `crucible pin python <x.y.z>`: the `sha256sums` input for a release that is
+/// `coffee pin python <x.y.z>`: the `sha256sums` input for a release that is
 /// not pinned, with its hash. The build is the newest python-build-standalone
 /// one that carries the release for every system; its `SHA256SUMS` is checked
 /// against the digest GitHub records for it, as `update python` checks its
@@ -150,7 +150,7 @@ pub fn python(version: &str) -> Result<()> {
     let (release, build) = python::find_release(&http, version)?;
     let sums = checked_asset(&http, PBS, &release, "SHA256SUMS")?;
     // Fails here, rather than at evaluation time, for a release the build's
-    // SHA256SUMS lacks an archive of for one of crucible's systems.
+    // SHA256SUMS lacks an archive of for one of coffee's systems.
     python::sources(
         &crate::update::parse_sha256sums(&sums),
         version,
@@ -176,7 +176,7 @@ pub fn python(version: &str) -> Result<()> {
     Ok(())
 }
 
-/// `crucible pin elm <version>`: the verified npm tarballs for a compiler
+/// `coffee pin elm <version>`: the verified npm tarballs for a compiler
 /// release the pins do not cover. The registry supplies each URL, so they are
 /// printed beside the hashes for inspection; the snippet is the `hashes`
 /// argument to `lib.<system>.elm.toolchain`.
@@ -264,9 +264,9 @@ mod tests {
     fn unsupported_languages_share_one_explanation() {
         for (name, reason) in UNSUPPORTED {
             let err = unsupported(name).unwrap_err().to_string();
-            assert!(err.starts_with("crucible: "), "{err}");
+            assert!(err.starts_with("coffee: "), "{err}");
             assert!(
-                err.contains(&format!("{name} is not pinned by crucible")),
+                err.contains(&format!("{name} is not pinned by coffee")),
                 "{err}"
             );
             assert!(err.contains(reason), "{err}");

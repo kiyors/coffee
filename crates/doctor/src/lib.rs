@@ -1,4 +1,4 @@
-//! `crucible doctor`: explain why a machine is not using the fork the way
+//! `coffee doctor`: explain why a machine is not using the fork the way
 //! this flake intends.
 //!
 //! Every check mirrors something the README warns about: other `cargo` binaries
@@ -459,8 +459,7 @@ mod test_support {
 
     /// A fresh directory for one test, so parallel tests do not collide.
     pub fn scratch(test: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("crucible-doctor-{test}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("coffee-doctor-{test}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir

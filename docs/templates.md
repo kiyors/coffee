@@ -2,38 +2,38 @@
 
 # Templates & Overlay
 
-Starter flakes live in [`templates/`](../templates) and are declared in [`templates.nix`](../templates.nix). `crucible init` and `crucible add` use the exact same template names with no second flake input.
+Starter flakes live in [`templates/`](../templates) and are declared in [`templates.nix`](../templates.nix). `coffee init` and `coffee add` use the exact same template names with no second flake input.
 
 ## Starter templates
 
 ```sh
-nix flake init -t github:kiyors/crucible            # Rust (the `default` template)
-nix flake init -t github:kiyors/crucible#bun        # Bun
-nix flake init -t github:kiyors/crucible#c-cpp      # C/C++
-nix flake init -t github:kiyors/crucible#deno       # Deno
-nix flake init -t github:kiyors/crucible#elixir     # Elixir
-nix flake init -t github:kiyors/crucible#elm        # Elm
-nix flake init -t github:kiyors/crucible#empty      # Empty
-nix flake init -t github:kiyors/crucible#go         # Go
-nix flake init -t github:kiyors/crucible#hash       # HashiCorp tools
-nix flake init -t github:kiyors/crucible#java       # Java
-nix flake init -t github:kiyors/crucible#jupyter    # Jupyter
-nix flake init -t github:kiyors/crucible#kotlin     # Kotlin
-nix flake init -t github:kiyors/crucible#laravel-go   # Laravel (Go stack)
-nix flake init -t github:kiyors/crucible#laravel-php  # Laravel (PHP stack)
-nix flake init -t github:kiyors/crucible#laravel-rust # Laravel (Rust stack)
-nix flake init -t github:kiyors/crucible#nim        # Nim
-nix flake init -t github:kiyors/crucible#node       # Node.js
-nix flake init -t github:kiyors/crucible#nix        # Nix
-nix flake init -t github:kiyors/crucible#odin       # Odin
-nix flake init -t github:kiyors/crucible#php        # PHP
-nix flake init -t github:kiyors/crucible#python     # Python + uv
-nix flake init -t github:kiyors/crucible#rust       # Rust
-nix flake init -t github:kiyors/crucible#scala      # Scala
-nix flake init -t github:kiyors/crucible#shell      # Shell
-nix flake init -t github:kiyors/crucible#swift      # Swift
-nix flake init -t github:kiyors/crucible#uv         # Python (uv)
-nix flake init -t github:kiyors/crucible#zig        # Zig
+nix flake init -t github:kiyors/coffee            # Rust (the `default` template)
+nix flake init -t github:kiyors/coffee#bun        # Bun
+nix flake init -t github:kiyors/coffee#c-cpp      # C/C++
+nix flake init -t github:kiyors/coffee#deno       # Deno
+nix flake init -t github:kiyors/coffee#elixir     # Elixir
+nix flake init -t github:kiyors/coffee#elm        # Elm
+nix flake init -t github:kiyors/coffee#empty      # Empty
+nix flake init -t github:kiyors/coffee#go         # Go
+nix flake init -t github:kiyors/coffee#hash       # HashiCorp tools
+nix flake init -t github:kiyors/coffee#java       # Java
+nix flake init -t github:kiyors/coffee#jupyter    # Jupyter
+nix flake init -t github:kiyors/coffee#kotlin     # Kotlin
+nix flake init -t github:kiyors/coffee#laravel-go   # Laravel (Go stack)
+nix flake init -t github:kiyors/coffee#laravel-php  # Laravel (PHP stack)
+nix flake init -t github:kiyors/coffee#laravel-rust # Laravel (Rust stack)
+nix flake init -t github:kiyors/coffee#nim        # Nim
+nix flake init -t github:kiyors/coffee#node       # Node.js
+nix flake init -t github:kiyors/coffee#nix        # Nix
+nix flake init -t github:kiyors/coffee#odin       # Odin
+nix flake init -t github:kiyors/coffee#php        # PHP
+nix flake init -t github:kiyors/coffee#python     # Python + uv
+nix flake init -t github:kiyors/coffee#rust       # Rust
+nix flake init -t github:kiyors/coffee#scala      # Scala
+nix flake init -t github:kiyors/coffee#shell      # Shell
+nix flake init -t github:kiyors/coffee#swift      # Swift
+nix flake init -t github:kiyors/coffee#uv         # Python (uv)
+nix flake init -t github:kiyors/coffee#zig        # Zig
 ```
 
 ### Aliases
@@ -45,19 +45,19 @@ nix flake init -t github:kiyors/crucible#zig        # Zig
 | `#laravel` | `#laravel-php` |
 
 - `default` ships a `devShell` + `packages.default` (`buildRustPackage`), `rust-toolchain.toml`, and `.envrc`. Every other template is dev-shell-only.
-- **13 crucible-pinned templates:** `default`, `rust`, `node`, `bun`, `python`, `uv`, `go`, `zig`, `deno`, `elm`, `laravel-php` (`laravel`), `laravel-go`, and `laravel-rust`.
-- **Nixpkgs-only templates:** all other templates use nixpkgs packages by explicit policy — see [Template policy](template-policy.md). In particular, `swift`, `elixir`, and `hashi` have no crucible pins, so `crucible update` / `pin` fail with an explanation and `crucible doctor` prints an info line only.
+- **13 coffee-pinned templates:** `default`, `rust`, `node`, `bun`, `python`, `uv`, `go`, `zig`, `deno`, `elm`, `laravel-php` (`laravel`), `laravel-go`, and `laravel-rust`.
+- **Nixpkgs-only templates:** all other templates use nixpkgs packages by explicit policy — see [Template policy](template-policy.md). In particular, `swift`, `elixir`, and `hashi` have no coffee pins, so `coffee update` / `pin` fail with an explanation and `coffee doctor` prints an info line only.
 
-## `crucible init` and `crucible add`
+## `coffee init` and `coffee add`
 
 ### Detect files in an existing project
 
 ```sh
-nix run github:kiyors/crucible -- init          # write flake.nix from detected project files
-nix run github:kiyors/crucible -- init --force  # overwrite an existing flake.nix
+nix run github:kiyors/coffee -- init          # write flake.nix from detected project files
+nix run github:kiyors/coffee -- init --force  # overwrite an existing flake.nix
 ```
 
-`crucible init` scans the current directory (offline) and writes a `flake.nix` backed by `crucible.lib.${system}.toolchain { dir = ./.; }` (with `rust.manifest = rust-manifest` for unpinned Rust channels), which resolves every detected language file:
+`coffee init` scans the current directory (offline) and writes a `flake.nix` backed by `coffee.lib.${system}.toolchain { dir = ./.; }` (with `rust.manifest = rust-manifest` for unpinned Rust channels), which resolves every detected language file:
 
 | Project file                            | Toolchain generated                                                                 |
 | --------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -76,8 +76,8 @@ nix run github:kiyors/crucible -- init --force  # overwrite an existing flake.ni
 ### Start from a template
 
 ```sh
-crucible init my-project node   # create my-project/ using the node template
-crucible add python             # apply the python template in the current directory
+coffee init my-project node   # create my-project/ using the node template
+coffee add python             # apply the python template in the current directory
 ```
 
 Both commands validate the template name locally and default to `empty`.
@@ -87,22 +87,22 @@ Both commands validate the template name locally and default to `empty`.
 ```nix
 pkgs = import nixpkgs {
   inherit system;
-  overlays = [ crucible.overlays.default ];
+  overlays = [ coffee.overlays.default ];
 };
 ```
 
-Exposes everything under `pkgs.crucible`:
+Exposes everything under `pkgs.coffee`:
 
-- `pkgs.crucible.cli`, `pkgs.crucible.cli-full`
-- `pkgs.crucible.rust.{stable,nightly,cargo}`, `.toolchain { ... }`, `.fromToolchainFile { ... }`
-- `pkgs.crucible.node.{lts,current}`, `.toolchain { ... }`, `.fromPackageJson { ... }`
-- `pkgs.crucible.python.latest`, `.toolchain { ... }`, `.fromPythonVersion { ... }`, `.fromPyprojectToml { ... }`
-- `pkgs.crucible.go.stable`, `.toolchain { ... }`, `.fromGoMod { ... }`
-- `pkgs.crucible.zig.toolchain { ... }`, `.fromBuildZigZon { ... }`
-- `pkgs.crucible.deno.toolchain { ... }`
-- `pkgs.crucible.elm.toolchain { ... }`, `.fromElmJson { ... }`
-- `pkgs.crucible.laravel.toolchain { ... }`
-- `pkgs.crucible.llvm.toolchain { ... }`
-- `pkgs.crucible.lean.toolchain { ... }`
-- `pkgs.crucible.tsrs.toolchain { ... }`
-- `pkgs.crucible.blaze.toolchain { ... }` (arm64 systems only)
+- `pkgs.coffee.cli`, `pkgs.coffee.cli-full`
+- `pkgs.coffee.rust.{stable,nightly,cargo}`, `.toolchain { ... }`, `.fromToolchainFile { ... }`
+- `pkgs.coffee.node.{lts,current}`, `.toolchain { ... }`, `.fromPackageJson { ... }`
+- `pkgs.coffee.python.latest`, `.toolchain { ... }`, `.fromPythonVersion { ... }`, `.fromPyprojectToml { ... }`
+- `pkgs.coffee.go.stable`, `.toolchain { ... }`, `.fromGoMod { ... }`
+- `pkgs.coffee.zig.toolchain { ... }`, `.fromBuildZigZon { ... }`
+- `pkgs.coffee.deno.toolchain { ... }`
+- `pkgs.coffee.elm.toolchain { ... }`, `.fromElmJson { ... }`
+- `pkgs.coffee.laravel.toolchain { ... }`
+- `pkgs.coffee.llvm.toolchain { ... }`
+- `pkgs.coffee.lean.toolchain { ... }`
+- `pkgs.coffee.tsrs.toolchain { ... }`
+- `pkgs.coffee.blaze.toolchain { ... }` (arm64 systems only)

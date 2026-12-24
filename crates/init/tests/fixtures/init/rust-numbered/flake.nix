@@ -1,10 +1,10 @@
 {
-  description = "A Rust project with crucible";
+  description = "A Rust project with coffee";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-    crucible = {
-      url = "github:kiyors/crucible";
+    coffee = {
+      url = "github:kiyors/coffee";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Must match `channel` in rust-toolchain.
@@ -15,11 +15,11 @@
   };
 
   outputs =
-    { crucible, rust-manifest, ... }:
+    { coffee, rust-manifest, ... }:
     {
       # Rust: rust-toolchain(.toml) -> rustc, huacnlee/cargo, rust-analyzer, RUST_SRC_PATH.
-      devShells = crucible.lib.forAllSystems (system: {
-        default = crucible.lib.${system}.toolchain {
+      devShells = coffee.lib.forAllSystems (system: {
+        default = coffee.lib.${system}.toolchain {
           dir = ./.;
           rust.manifest = rust-manifest;
         };

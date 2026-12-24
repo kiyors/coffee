@@ -1,8 +1,8 @@
 # Builds and runs a hello program with the default toolchain, checks version
 # resolution and the missing-platform error.
-{ pkgs, crucible }:
+{ pkgs, coffee }:
 let
-  inherit (crucible.llvm) toolchain;
+  inherit (coffee.llvm) toolchain;
   inherit (pkgs) lib;
   system = pkgs.stdenv.hostPlatform.system;
   pins = lib.importJSON ../../data/llvm/llvm.json;
@@ -26,7 +26,7 @@ let
 in
 {
   llvm =
-    pkgs.runCommand "crucible-check-llvm"
+    pkgs.runCommand "coffee-check-llvm"
       {
         nativeBuildInputs = [ llvm ];
         # clang finds the macOS SDK itself in a login shell via xcrun, which
@@ -42,9 +42,9 @@ in
         clang --version | grep -qF "clang version ${llvm.version}"
         ld.lld --version | grep -qF "${llvm.version}"
         clang -o $TMPDIR/hello ${./hello.c}
-        test "$($TMPDIR/hello)" = "hello from crucible"
+        test "$($TMPDIR/hello)" = "hello from coffee"
         clang++ -std=c++17 -o $TMPDIR/hello-cpp ${./hello.cpp}
-        test "$($TMPDIR/hello-cpp)" = "hello from crucible"
+        test "$($TMPDIR/hello-cpp)" = "hello from coffee"
         touch $out
       '';
 
@@ -68,8 +68,8 @@ in
         })
     );
     assert says "matches no pinned release";
-    assert says "keep the crucible revision";
+    assert says "keep the coffee revision";
     assert says "has no build for";
     assert says "upstream ships";
-    pkgs.runCommand "crucible-check-llvm-resolve" { } "touch $out";
+    pkgs.runCommand "coffee-check-llvm-resolve" { } "touch $out";
 }

@@ -2,11 +2,11 @@
 
 # Laravel CLI
 
-[Laravel CLI](https://github.com/laravel/cli) (`laravel`) is a single native binary for scaffolding and running Laravel applications in **PHP**, **Go**, and **Rust** (`laravel new`, `laravel dev`, `laravel <command>`). Crucible pins prebuilt release archives from [laravel/cli-releases](https://github.com/laravel/cli-releases).
+[Laravel CLI](https://github.com/laravel/cli) (`laravel`) is a single native binary for scaffolding and running Laravel applications in **PHP**, **Go**, and **Rust** (`laravel new`, `laravel dev`, `laravel <command>`). Coffee pins prebuilt release archives from [laravel/cli-releases](https://github.com/laravel/cli-releases).
 
 ## Templates by stack
 
-Crucible provides three starter templates matching the three `laravel/cli` stacks:
+Coffee provides three starter templates matching the three `laravel/cli` stacks:
 
 | Template        | Alias      | Included tools                                                                    | Usage                    |
 | --------------- | ---------- | --------------------------------------------------------------------------------- | ------------------------ |
@@ -17,21 +17,21 @@ Crucible provides three starter templates matching the three `laravel/cli` stack
 Initialize any of them directly:
 
 ```sh
-nix flake init -t github:kiyors/crucible#laravel-php   # or #laravel
-nix flake init -t github:kiyors/crucible#laravel-go
-nix flake init -t github:kiyors/crucible#laravel-rust
+nix flake init -t github:kiyors/coffee#laravel-php   # or #laravel
+nix flake init -t github:kiyors/coffee#laravel-go
+nix flake init -t github:kiyors/coffee#laravel-rust
 ```
 
 ## API
 
 ```nix
-crucible.lib.${system}.laravel.toolchain {
+coffee.lib.${system}.laravel.toolchain {
   version ? "latest";  # "latest", a line ("0.5"), or an exact release in the window
 }
 ```
 
 - `packages.${system}.laravel` exposes `laravel.toolchain { }` ready-made.
-- The pin keeps a window of recent releases: `latest` and a line pick the newest, and any exact release still in the window resolves as written. Refresh it with `crucible update laravel` (included in `crucible update all`), or pin one explicitly with `--version`. A release that leaves the window fails at evaluation time with the ones that remain; see [Pinned versions](versions.md).
+- The pin keeps a window of recent releases: `latest` and a line pick the newest, and any exact release still in the window resolves as written. Refresh it with `coffee update laravel` (included in `coffee update all`), or pin one explicitly with `--version`. A release that leaves the window fails at evaluation time with the ones that remain; see [Pinned versions](versions.md).
 
 ## Usage in `devShell`
 
@@ -42,8 +42,8 @@ crucible.lib.${system}.laravel.toolchain {
 ```nix
 devShells.default = pkgs.mkShellNoCC {
   packages = [
-    (crucible.lib.${system}.laravel.toolchain { })
-    (crucible.lib.${system}.node.toolchain { vitePlus = false; })
+    (coffee.lib.${system}.laravel.toolchain { })
+    (coffee.lib.${system}.node.toolchain { vitePlus = false; })
     pkgs.php
     pkgs.phpPackages.composer
   ];
@@ -55,9 +55,9 @@ devShells.default = pkgs.mkShellNoCC {
 ```nix
 devShells.default = pkgs.mkShell {
   packages = [
-    (crucible.lib.${system}.laravel.toolchain { })
-    (crucible.lib.${system}.go.toolchain { })
-    (crucible.lib.${system}.node.toolchain { vitePlus = false; })
+    (coffee.lib.${system}.laravel.toolchain { })
+    (coffee.lib.${system}.go.toolchain { })
+    (coffee.lib.${system}.node.toolchain { vitePlus = false; })
   ];
 };
 ```
@@ -67,9 +67,9 @@ devShells.default = pkgs.mkShell {
 ```nix
 devShells.default = pkgs.mkShell {
   packages = [
-    (crucible.lib.${system}.laravel.toolchain { })
-    (crucible.lib.${system}.rust.toolchain { })
-    (crucible.lib.${system}.node.toolchain { vitePlus = false; })
+    (coffee.lib.${system}.laravel.toolchain { })
+    (coffee.lib.${system}.rust.toolchain { })
+    (coffee.lib.${system}.node.toolchain { vitePlus = false; })
     pkgs.openssl
     pkgs.pkg-config
   ]
@@ -80,7 +80,7 @@ devShells.default = pkgs.mkShell {
 ## Home Manager
 
 ```nix
-programs.crucible.laravel = {
+programs.coffee.laravel = {
   enable = true;
   extraPackages = [ pkgs.php pkgs.phpPackages.composer ];
 };

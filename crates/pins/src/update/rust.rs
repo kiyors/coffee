@@ -162,8 +162,8 @@ fn pick_nightly(results: Vec<(String, NightlyOutcome)>) -> Result<Option<Manifes
             }
             NightlyOutcome::Failed(err) => {
                 bail!(
-                    "crucible: nightly {date} ({}) failed: {err:#}; check the fetch and retry \
-                     `crucible update`",
+                    "coffee: nightly {date} ({}) failed: {err:#}; check the fetch and retry \
+                     `coffee update`",
                     daily_url(&date)
                 );
             }

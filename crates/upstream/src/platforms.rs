@@ -1,4 +1,4 @@
-//! The one list of systems crucible builds for, and the rules that turn it
+//! The one list of systems coffee builds for, and the rules that turn it
 //! into per-toolchain names.
 //!
 //! Nix evaluation is offline and the main flake has one input, so this list
@@ -37,7 +37,7 @@ pub const fn host(system: &str) -> &'static str {
     } else if str_eq(system, "aarch64-darwin") {
         "aarch64-apple-darwin"
     } else {
-        panic!("crucible: no Rust host triple for this system; edit upstream platforms")
+        panic!("coffee: no Rust host triple for this system; edit upstream platforms")
     }
 }
 

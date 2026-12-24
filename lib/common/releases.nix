@@ -1,10 +1,10 @@
 # Selecting one release from a pinned window, and wrapping windowed toolchains.
 #
 # A package that ships one archive per release has no version range to
-# satisfy: a project names the release it is on, and `crucible update` moves
+# satisfy: a project names the release it is on, and `coffee update` moves
 # the pins past it. Keeping only the newest pin made the next scheduled update
 # break such a project for good, with no way back short of freezing the whole
-# crucible input. So those pins are a window,
+# coffee input. So those pins are a window,
 #
 #   { latest, releases.<version> = { version, date, platforms } }
 #
@@ -51,8 +51,8 @@ let
   malformed =
     name:
     throw ''
-      crucible: ${name}'s pin in data/ has no { latest, releases } window; it was not
-      written by this crucible. Update the crucible input, or run `crucible update`.
+      coffee: ${name}'s pin in data/ has no { latest, releases } window; it was not
+      written by this coffee. Update the coffee input, or run `coffee update`.
     '';
   # Every pinned release, oldest first.
   releasesOf =
@@ -67,9 +67,9 @@ let
   platformSource =
     name: release: system:
     release.platforms.${system}
-      or (throw "crucible: ${name} ${release.version} has no build for ${system}; upstream ships ${concatStringsSep ", " (builtins.attrNames release.platforms)} only.");
+      or (throw "coffee: ${name} ${release.version} has no build for ${system}; upstream ships ${concatStringsSep ", " (builtins.attrNames release.platforms)} only.");
 
-  # The release `spec` names, or a `crucible:` error that lists the window and
+  # The release `spec` names, or a `coffee:` error that lists the window and
   # ends with the caller's `next` advice. `where` narrows what "latest" and a
   # line may pick (forge uses it for the rustc releases a backend covers);
   # an exact release is still returned so the caller can explain why it does
@@ -97,7 +97,7 @@ let
           noMatch all
         else
           ''
-            crucible: no pinned ${name} release matches the environment.
+            coffee: no pinned ${name} release matches the environment.
             The window is ${concatStringsSep ", " (map (release: release.version) all)}.
             ${next}
           ''
@@ -110,7 +110,7 @@ let
       elemAt line (length line - 1)
     else
       throw ''
-        crucible: ${name} "${wanted}" matches no pinned release (${
+        coffee: ${name} "${wanted}" matches no pinned release (${
           concatStringsSep ", " (map (release: release.version) all)
         }).
         ${next}
@@ -132,9 +132,9 @@ let
       available = release: release.platforms ? ${system};
       next = ''
         Pass one of those, or a line such as "${exampleLine}". The pin keeps a window of
-        recent releases; to stay on one that has left it, keep the crucible revision
+        recent releases; to stay on one that has left it, keep the coffee revision
         your flake.lock already has (`nix flake update nixpkgs` moves nixpkgs without
-        moving crucible).
+        moving coffee).
       '';
       noMatch =
         all:
@@ -142,9 +142,9 @@ let
           knownSystems = lib.unique (lib.concatMap (release: builtins.attrNames release.platforms) all);
         in
         ''
-          crucible: no pinned ${name} release has a build for ${system}.
+          coffee: no pinned ${name} release has a build for ${system}.
           The window is ${concatStringsSep ", " (map (release: release.version) all)};
-          upstream ships ${concatStringsSep ", " knownSystems} only. Update crucible, or
+          upstream ships ${concatStringsSep ", " knownSystems} only. Update coffee, or
           build on one of those systems.
         '';
     in

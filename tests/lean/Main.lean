@@ -1,1 +1,1 @@
-def main : IO Unit := IO.println "hello from crucible"
+def main : IO Unit := IO.println "hello from coffee"

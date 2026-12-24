@@ -54,7 +54,7 @@ let
     in
     if m == null || (wildcard && !(op == "==" || op == "!=")) then
       throw ''
-        crucible: Python version "${spec}" is not a version or PEP 440 specifier crucible
+        coffee: Python version "${spec}" is not a version or PEP 440 specifier coffee
         understands (such as "3.14", ">=3.12,<3.15" or "~=3.13.2"; pre-releases are not pinned).
       ''
     else if op == null then
@@ -66,7 +66,7 @@ let
     else if op == "~=" then
       if length release < 2 then
         throw ''
-          crucible: "~=" needs at least two parts ("~=3.12"), and "${spec}" has one.
+          coffee: "~=" needs at least two parts ("~=3.12"), and "${spec}" has one.
         ''
       else
         v: compare v release >= 0 && hasPrefix (lib.init release) v

@@ -1,22 +1,22 @@
 {
-  description = "Node.js with pnpm pinned from crucible and run by that Node.js";
+  description = "Node.js with pnpm pinned from coffee and run by that Node.js";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-    crucible = {
-      url = "github:kiyors/crucible";
+    coffee = {
+      url = "github:kiyors/coffee";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
   outputs =
-    { crucible, ... }:
+    { coffee, ... }:
     {
-      # pnpm comes from pnpm's GitHub releases, checked by crucible against
+      # pnpm comes from pnpm's GitHub releases, checked by coffee against
       # GitHub's artifact attestation, and runs on this toolchain's Node.js.
       # Vite+ is off; add `vitePlus = true` when the project uses it.
-      devShells = crucible.lib.forAllSystems (system: {
-        default = crucible.lib.${system}.toolchain {
+      devShells = coffee.lib.forAllSystems (system: {
+        default = coffee.lib.${system}.toolchain {
           node = {
             vitePlus = false;
             packageManager = "pnpm@12";

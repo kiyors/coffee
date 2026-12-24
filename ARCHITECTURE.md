@@ -1,6 +1,6 @@
 # Architecture
 
-crucible builds language toolchains for Nix from each language's own upstream release artifacts.
+Coffee and Co (`coffee`) builds language toolchains for Nix from each language's own upstream release artifacts.
 It never builds them from source or goes through another overlay. It covers Rust (with `forge` and `blaze`), Node.js
 (with Vite+), Deno, Elm, Python (with uv), Go, Zig, Laravel CLI, LLVM, Lean 4 and the tsrs type checker, each in its own `lib/<lang>/`, `data/<lang>/` and
 `tests/<lang>/`. This
@@ -9,39 +9,39 @@ file explains how the pieces fit together. The README covers how to use them.
 ## The big picture
 
 ```
-upstream release metadata          crucible CLI (crates/)          Nix (lib/)
+upstream release metadata          coffee CLI (crates/)          Nix (lib/)
 static.rust-lang.org manifests ─┐
-huacnlee/cargo SHA256SUMS ──────┼─ crucible update ─► data/rust/*.json ─► components ─► sysroot ─► toolchain
+huacnlee/cargo SHA256SUMS ──────┼─ coffee update ─► data/rust/*.json ─► components ─► sysroot ─► toolchain
                                 │   (trim, hash, validate,                 (one drv per    (symlinks +   (+ fork cargo,
                                 │    write atomically)                      tarball)        real copies)   or .stock)
 project files ──────────────────┴────────────────────────────────────► fromToolchainFile (rust-toolchain.toml)
 
 nodejs.org index + SHASUMS256 ──┐
-Release schedule.json ──────────┼─ crucible update ─► data/node/node.json ──────► node (one drv per release)
+Release schedule.json ──────────┼─ coffee update ─► data/node/node.json ──────► node (one drv per release)
 vp-checksums.txt + lockfile ────┤   node               data/node/vite-plus.json ─► vp + node_modules ─┐
                                 │                                                  (one fetch per pkg) ├► toolchain
 project files ──────────────────┴────────────────────────────────────► fromPackageJson (package.json)  ┘
 
 denoland/deno releases ──────────┐
-denoland/deno GitHub digests ───┴─ crucible update ─► data/deno/deno.json ─► deno (one drv)
+denoland/deno GitHub digests ───┴─ coffee update ─► data/deno/deno.json ─► deno (one drv)
 npm @elm_binaries tarballs ────┐
-  npm signature on integrity ─┴─ crucible update ─► data/elm/elm.json ────► elm (one drv)
+  npm signature on integrity ─┴─ coffee update ─► data/elm/elm.json ────► elm (one drv)
 project files ─────────────────┴────────────────────────────────────────► fromElmJson (elm.json)
 release-cycle.json ─────────────┐
-python-build-standalone ────────┼─ crucible update ─► data/python/python.json ──► cpython (one drv per release)
+python-build-standalone ────────┼─ coffee update ─► data/python/python.json ──► cpython (one drv per release)
   SHA256SUMS                    │   python             data/python/uv.json ──────► uv ─┐
 uv sha256.sum ──────────────────┤                                                      ├► toolchain
 project files ──────────────────┴──────────► fromPythonVersion / fromPyprojectToml ───┘
-go.dev release index ───────────┬─ crucible update ─► data/go/go.json ─────────► go (one drv per release)
+go.dev release index ───────────┬─ coffee update ─► data/go/go.json ─────────► go (one drv per release)
                                 │   go
 project files ──────────────────┴────────────────────────────────────► fromGoMod (go.mod, go.work)
-ziglang.org index ──────────────┼─ crucible update ─► data/zig/zig.json ──────► zig (one drv per release)
+ziglang.org index ──────────────┼─ coffee update ─► data/zig/zig.json ──────► zig (one drv per release)
 project files ──────────────────┴────────────────────────────────────► fromBuildZigZon (build.zig.zon)
-npm registry @tsrs/* integrity ──── crucible update ─► data/tsrs/tsrs.json ────► tsrs (one drv)
+npm registry @tsrs/* integrity ──── coffee update ─► data/tsrs/tsrs.json ────► tsrs (one drv)
 llvm/llvm-project GitHub releases ─┐
-  GitHub asset digests             ┴─ crucible update ─► data/llvm/llvm.json ──► llvm (one drv, wrapped clang)
+  GitHub asset digests             ┴─ coffee update ─► data/llvm/llvm.json ──► llvm (one drv, wrapped clang)
 leanprover/lean4 GitHub releases ──┐
-  GitHub asset digests             ┴─ crucible update ─► data/lean/lean.json ──► lean (one drv)
+  GitHub asset digests             ┴─ coffee update ─► data/lean/lean.json ──► lean (one drv)
 ```
 
 The design rests on two ideas:
@@ -62,10 +62,10 @@ The design rests on two ideas:
 - `flake.nix`: the public surface. `packages`, `apps`, `lib`, `checks`, `overlays`,
   `homeManagerModules` and `templates`, for the systems in `lib/common/systems.nix`. It does no
   work of its own. Everything goes through `default.nix`.
-- `default.nix`: `{ pkgs } -> { rust, node, deno, elm, python, go, zig, tsrs, laravel, llvm, lean, blaze, toolchain, cli, cli-full }`, everything crucible provides for one nixpkgs
-  instance. The flake, the overlay (`overlay.nix` → `pkgs.crucible`) and non-flake users all
+- `default.nix`: `{ pkgs } -> { rust, node, deno, elm, python, go, zig, tsrs, laravel, llvm, lean, blaze, toolchain, cli, cli-full }`, everything coffee provides for one nixpkgs
+  instance. The flake, the overlay (`overlay.nix` → `pkgs.coffee`) and non-flake users all
   call it, so there is exactly one place where the pieces are wired together. `lib/common/toolchain.nix`
-  implements `crucible.lib.${system}.toolchain` (the composable devShell builder with `dir` auto-detection).
+  implements `coffee.lib.${system}.toolchain` (the composable devShell builder with `dir` auto-detection).
 - `lib/common/systems.nix`: the supported systems (`x86_64-linux`, `aarch64-linux`,
   `aarch64-darwin`), meaning the ones that both nixpkgs and the fork's releases support. The
   CLI's `HOSTS` in `crates/upstream/src/manifest.rs` must list the same systems in the same
@@ -123,7 +123,7 @@ The design rests on two ideas:
   `.vp-setup-complete` beside the binary stops vp's first-run self-install (shims, shell
   profiles), and `create/bin.js` is patched so `vp create` leaves the copied templates writable.
   `withNode` wraps it per Node.js: `VP_ENV_FORBIDDEN=1` (no managed Node.js or package
-  manager), a `VP_HOME` of its own under `~/.local/share/crucible/vite-plus` seeded with a
+  manager), a `VP_HOME` of its own under `~/.local/share/coffee/vite-plus` seeded with a
   `system_first` `config.json` (Vite+ 1.7 only takes Node.js from PATH with that config, and only
   reads it from `VP_HOME` or the user's config directory), and the node appended to PATH.
 - `semver.nix`: npm range matching (`^`, `~`, x-ranges, hyphens, `||`), enough to pick the
@@ -140,7 +140,7 @@ The design rests on two ideas:
     their GitHub releases, yarn from npm registry tarballs) when it satisfies the requested
     range, then nixpkgs' build of that major when it
     does, and otherwise rejects the spec instead of silently substituting another release. A
-    package can be passed directly for a release crucible does not pin. npm ships with node.
+    package can be passed directly for a release coffee does not pin. npm ships with node.
   - `assemble` asserts that Vite+'s `engines.node` allows the node, joins node, vp, the
     package manager and (when `tsrs = true`) `tsrs`, and adds a setup hook that sets
     `VP_ENV_FORBIDDEN=1` and unsets `VP_HOME`. Each toolchain carries `.node`, `.vite-plus`,
@@ -163,10 +163,10 @@ The design rests on two ideas:
 **Why python-build-standalone.** CPython's own release artifacts are source tarballs plus
 macOS and Windows installers; python.org publishes no Linux binaries and its macOS `.pkg`
 installs into `/Library/Frameworks`, so neither unpacks into a store path. nixpkgs builds CPython
-from source, which is the thing crucible does not do. python-build-standalone (maintained by
+from source, which is the thing coffee does not do. python-build-standalone (maintained by
 Astral) publishes relocatable `install_only` archives of every supported line for all three
 systems in each dated build, with a `SHA256SUMS` for the build. They are what `uv python
-install` downloads, so crucible's Python is the same binary a uv user elsewhere gets. They bundle
+install` downloads, so coffee's Python is the same binary a uv user elsewhere gets. They bundle
 OpenSSL, SQLite, Tcl/Tk and the rest, linking only glibc, libgcc_s and (up to 3.12) libcrypt on
 Linux and only system libraries on macOS, so `autoPatchelf` on Linux is the only patching the binaries need. Conda's
 builds and the `python-build` tarballs from pyenv were the alternatives: the first pulls in a
@@ -242,7 +242,7 @@ separate package ecosystem, the second builds from source.
 - `toolchain.nix`: the public API.
   - `toolchain { version }`: "stable" (the default, the line of the newest pinned release),
     a pinned line ("0.15") or a pinned exact release ("0.15.2"). Anything else is an
-    evaluation error; `crucible update zig` pins the newest patch of every minor line in
+    evaluation error; `coffee update zig` pins the newest patch of every minor line in
     ziglang.org's `index.json`.
   - `fromBuildZigZon { file }`: reads `.minimum_zig_version` from `build.zig.zon` (the
     string form Zig writes since 0.13, or the tuple form before it) as a minimum: the pinned
@@ -299,7 +299,7 @@ separate package ecosystem, the second builds from source.
 
 ### Data (`data/rust/`, `data/node/`, `data/deno/`, `data/python/`, `data/go/`, `data/zig/`, `data/tsrs/`, `data/llvm/`, `data/lean/`)
 
-Generated by `crucible update`. Do not edit by hand, and do not format.
+Generated by `coffee update`. Do not edit by hand, and do not format.
 
 - `stable.json`, `beta.json`, `nightly.json`: trimmed channel manifests. They keep the packages,
   targets, profiles and renames, and put `version` at the top level. Package order is kept from
@@ -384,7 +384,7 @@ The pinned nightly is the newest one that ships every required component (Cranel
 
 A Cargo workspace whose root manifest and `Cargo.lock` sit at the repo root (`publish = false`
 throughout). Every dependency version is declared once, in the root `[workspace.dependencies]`.
-`crates/crucible/package.nix` builds the binary with crucible's own `rust.stable.rustPlatform`,
+`crates/coffee/package.nix` builds the binary with coffee's own `rust.stable.rustPlatform`,
 so every CI run also proves that the toolchain packages a real crate. Its source is the repo root
 cut down to the Cargo manifests, `crates/` without Nix or Markdown, and
 `data/node/release-keys.asc`, so editing docs or Nix does not rebuild the CLI.
@@ -392,15 +392,15 @@ cut down to the Cargo manifests, `crates/` without Nix or Markdown, and
 There are five crates. The first cut is the one that matters to users, what the user build
 compiles; the second follows the one layering the network code already has.
 
-- `crates/crucible`: the `crucible` binary, only clap and dispatch. Its default `net` feature
+- `crates/coffee`: the `coffee` binary, only clap and dispatch. Its default `net` feature
   is nothing but the optional `pins` dependency, so the user build (`cli`,
-  `packages.crucible`, what `apps.default` runs) leaves out rustls, ring and every other
+  `packages.coffee`, what `apps.default` runs) leaves out rustls, ring and every other
   network dependency by not depending on them, not through `#[cfg]` in library code. The
   package builds and tests with `--package`, so that build never compiles `pins` or `upstream`.
 - `crates/doctor`: `doctor` alone. It may not reach the network, and its dependencies
   (`serde_json`, `toml`) are all the user build adds to the binary.
-- `crates/init`: `init [--force]`, which writes a `flake.nix` using `crucible.lib.forAllSystems`
-  and `crucible.lib.${system}.toolchain { dir = ./.; }` (plus `rust.manifest = rust-manifest` for
+- `crates/init`: `init [--force]`, which writes a `flake.nix` using `coffee.lib.forAllSystems`
+  and `coffee.lib.${system}.toolchain { dir = ./.; }` (plus `rust.manifest = rust-manifest` for
   numbered Rust channels), letting `lib/common/toolchain.nix` resolve `rust-toolchain(.toml)`,
   `package.json`, `deno.json(c)`, `pyproject.toml`, `.python-version`, `go.mod`, `build.zig.zon`,
   and `elm.json` offline at evaluation time. Its text matches `crates/init/tests/fixtures/init/`
@@ -443,7 +443,7 @@ process.
   `update/github_window.rs` (`AssetDigestSpec` for LLVM and Lean 4; `ChecksumSpec` for Laravel CLI
   and blaze), `source.rs` release/date helpers, and `update/history.rs` retention. The real families fetch and validate **every** pin before writing
   anything, then replaces each file atomically in a fixed order, under a
-  `.crucible-update.lock` in the repo root. A half-written pin is worse than a stale one,
+  `.coffee-update.lock` in the repo root. A half-written pin is worse than a stale one,
   because the flake would fail to evaluate. The nightly search fetches up to a month of dated
   manifests in parallel. Only a 404 counts as "no such nightly". Any other failure newer than
   the pick fails the run, so the pin never silently moves backwards. `node` pins the newest
@@ -473,7 +473,7 @@ process.
   `pin python <x.y.z>` (in `pin.rs`) walks the repo's release list from the newest until a build
   carries the release's `install_only` archives for every system, checks the build's
   `SHA256SUMS` against the digest GitHub recorded for it, and prints the `sha256sums` input and
-  the file's hash. `pin.rs` also owns `unsupported(language)`, the one `crucible:` error used by
+  the file's hash. `pin.rs` also owns `unsupported(language)`, the one `coffee:` error used by
   `pin swift|elixir|hashi` and by `update`/`update --check` for the same names: it says the tool
   is nixpkgs-only, gives the short reason and points at `docs/template-policy.md`.
 
@@ -500,7 +500,7 @@ through `version_matches`). Python compares `python3` with `.python-version` and
 `requires-python` through `pep440_matches`, the clauses `lib/python/pep440.nix` reads (and
 asks `python3` for `Py_GIL_DISABLED` when the entry ends in "t"), and
 checks the `UV_*` variables uv's setup hook overwrites, reading the default `UV_PYTHON` from
-crucible's makeWrapper script when the variable is unset. Go compares `go version` with the
+coffee's makeWrapper script when the variable is unset. Go compares `go version` with the
 `go` and `toolchain` directives as minimums, resolves `GOTOOLCHAIN` the way go does
 (environment, `GOENV` file, the GOROOT's `go.env`), and runs every go command with
 `GOTOOLCHAIN=local` so none of them downloads a toolchain. Zig compares `zig version` with
@@ -509,12 +509,12 @@ crucible's makeWrapper script when the variable is unset. Go compares `go versio
 `swift.rs`, `elixir.rs` and `hashi.rs` are deliberately info-only. They speak up when a
 `Package.swift`/`.swift-version`, a `mix.exs`/a BEAM `.tool-versions`, or a `*.tf` file is
 present, saying the stack is nixpkgs-only and pointing at the template policy. They add no
-errors and leave every other diagnostic untouched, because crucible has no pin to compare
+errors and leave every other diagnostic untouched, because coffee has no pin to compare
 against.
 
 ### Integration
 
-- `modules/home-manager.nix`: `programs.crucible.{cli,rust,node,python,go,zig,deno,elm,laravel,llvm,lean,tsrs,blaze}`.
+- `modules/home-manager.nix`: `programs.coffee.{cli,rust,node,python,go,zig,deno,elm,laravel,llvm,lean,tsrs,blaze}`.
   Each language option exposes its `toolchain` arguments directly (`version`, `channel`, `targets`,
   `exclude`, `blaze`, `packageManager`, `vitePlus`, `tsrs`, `uv`), while keeping `package` and
   `extraPackages` overrides. `rust` sets `CARGO_HOME`, writes `$CARGO_HOME/config.toml` from
@@ -525,32 +525,32 @@ against.
   writes `uvSettings` (`$XDG_CONFIG_HOME/uv/uv.toml`), and warns on `PYTHONHOME`/`UV_*`. `go`
   configures `GOPATH` (creating `$GOPATH/bin` on activation) and warns on `GOROOT`/`GOTOOLCHAIN`.
 - `templates/default`: a Rust project whose toolchain comes from `rust-toolchain.toml` via
-  `crucible.lib.${system}.toolchain`, with a `buildRustPackage` package. It is the only template
+  `coffee.lib.${system}.toolchain`, with a `buildRustPackage` package. It is the only template
   with a package output; all templates are otherwise dev-shell-only.
 - `templates/node`, `templates/python`, `templates/go`, `templates/zig`, `templates/deno`,
   `templates/rust`, `templates/bun`, `templates/uv`, `templates/elm`, `templates/jupyter`,
   `templates/laravel-php`, `templates/laravel-go`, `templates/laravel-rust`: dev shells built with
-  `crucible.lib.forAllSystems` and `crucible.lib.${system}.toolchain` (including `python.venv` on
+  `coffee.lib.forAllSystems` and `coffee.lib.${system}.toolchain` (including `python.venv` on
   `uv` and standalone `bun` on `bun`).
 - The other templates take packages straight from nixpkgs by policy, not as a temporary stand-in:
   C/C++, the JVM family, PHP/Laravel, Nim, Odin, Nix tooling, shell, `empty`, HashiCorp, Jupyter,
   Swift and Elixir have no per-system release index, no project version file or no complete
-  pin pipeline, and forcing one would add no value. They declare no `crucible` input. Phase 4.4
+  pin pipeline, and forcing one would add no value. They declare no `coffee` input. Phase 4.4
   made the last three explicit: Swift has no release checksum and its macOS artifact is an
   unverifiable Apple Developer-ID `.pkg` needing Xcode/Apple SDK setup; Elixir's OTP is
   source-only, so a two-axis pin would need per-system source builds and `mix.exs` cannot name
   OTP; HashiCorp has no project version file, damon no assets, bespoke tflint/terragrunt handling
   and four unfree tools. `crates/init/tests/sync.rs` guards both the CLI messages and the
-  absence of a `crucible` input from those templates. See
+  absence of a `coffee` input from those templates. See
   [`docs/template-policy.md`](docs/template-policy.md) for the full list, each reason and the
   checklist for promoting a template. This flake is the single template source: the CLI's
-  `init`/`add` use `github:kiyors/crucible#<name>`, so no second flake input is needed.
+  `init`/`add` use `github:kiyors/coffee#<name>`, so no second flake input is needed.
 
 ### Verification
 
 - `tests/default.nix` → `checks.<system>`, one set per language (`tests/rust/`, `tests/node/`,
   `tests/zig/`) plus the CLI
-  build and `crucible-clippy`, which runs clippy on the workspace with every warning denied
+  build and `coffee-clippy`, which runs clippy on the workspace with every warning denied
   (`[workspace.lints]` in `Cargo.toml` sets the same levels for local runs). The Rust checks build `tests/rust/hello` with each kind of toolchain: stable (clippy,
   fmt, llvm-tools, rust-analyzer, `RUST_SRC_PATH`, which must beat an inherited one), stock
   cargo, nightly, wasm32 (a real link), `fromToolchainFile`, a numbered channel through
@@ -565,11 +565,11 @@ against.
   a `SHASUMS256.txt`, reject misuse at evaluation time, and build `tests/node/hello` with
   `.buildNpmPackage` and `importNpmLock`. `tests/init.nix` evaluates the golden flakes in
   `crates/init/tests/fixtures/init/` (which `init`'s cargo tests must reproduce byte for byte) against
-  crucible's lib, runs the user build's `init` in the numbered-channel and the all-languages
+  coffee's lib, runs the user build's `init` in the numbered-channel and the all-languages
   fixtures. Its `templates` check compares every `templates.nix` attr (including `hash` → `hashi`
   and the `c`/`cpp` aliases) with the template directories and evaluates each flake's outputs for
   every supported system with stub inputs; it does not build template packages. The nixpkgs-only
-  templates are checked for output structure, while the ones that use `crucible.lib` also have
+  templates are checked for output structure, while the ones that use `coffee.lib` also have
   their dev shells forced. `tests/default.nix` evaluates the Node template's dev shell with a stub
   toolchain to prove it asks for a pinned pnpm, and checks that the user binary carries the Node,
   Python, Go, Zig and Deno checks. The Python checks run python,
@@ -592,13 +592,13 @@ against.
   check the same resolution and error paths.
   `crates/init/tests/sync.rs` also enforces the policy: the three nixpkgs-only languages must
   appear in the shared unsupported error and CLI dispatch, and their template flakes must not
-  declare a `crucible` input.
+  declare a `coffee` input.
 - `dev/flake.nix`: a separate flake for treefmt (nixfmt, deadnix, statix, typos, oxfmt,
   rustfmt, taplo) and git hooks (treefmt, gitleaks), kept separate so consumers never pay for
   those inputs. It also owns the Home Manager module check, since the main flake must keep
   nixpkgs as its only input.
 - `.github/workflows/`: `check.yaml` (format and hooks, then a build matrix on x86_64-linux,
-  aarch64-linux and macOS), `update.yaml` (36-hour `crucible update`, running `checks` and
+  aarch64-linux and macOS), `update.yaml` (36-hour `coffee update`, running `checks` and
   `provenance` before committing straight to `main`; windowed `{ latest, releases }` pins are
   auto-discovered), and `hestia-gc.yaml` (cache GC). Nix setup is in `.github/actions/setup-nix`.
 
@@ -610,9 +610,9 @@ For a new windowed GitHub-release toolchain:
    `github_window::AssetDigestSpec` (or `ChecksumSpec`), register it in `for_each_real_scope!` and
    `SCOPES` in `crates/pins/src/update/mod.rs`, add `PLATFORMS` to
    `crates/pins/src/lib.rs::every_system_table_agrees`, and mirror the scope string in
-   `crates/crucible/tests/cli.rs` (plus `crates/crucible/src/main.rs` `--version` doc if it accepts
+   `crates/coffee/tests/cli.rs` (plus `crates/coffee/src/main.rs` `--version` doc if it accepts
    `--version`).
-2. **Data & sync tests**: run `crucible-full update <lang>` to generate `data/<lang>/<lang>.json`
+2. **Data & sync tests**: run `coffee-full update <lang>` to generate `data/<lang>/<lang>.json`
    (never hand-edit `data/`), and add an entry in `crates/init/tests/sync.rs` (using
    `assert_github_asset_window` or `window_entries`).
 3. **Nix toolchain (`lib/<lang>/`)**: wire `default.nix` and `toolchain.nix` via
@@ -640,7 +640,7 @@ For a new windowed GitHub-release toolchain:
   the sandbox does not have.
 - **Toolchains are built for the machine that runs them.** A cross package set is rejected.
   Cross targets go in `targets`.
-- **Misuse fails at evaluation time** with a `crucible: ...` message. It must never produce a
+- **Misuse fails at evaluation time** with a `coffee: ...` message. It must never produce a
   toolchain that builds but cannot compile.
 - **Components are shared.** Anything keyed on more than the tarball (the toolchain's component
   list, for example) would break sharing between toolchains.

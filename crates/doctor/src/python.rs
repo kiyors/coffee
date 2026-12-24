@@ -13,7 +13,7 @@ use super::{exact_version, find_nearest_file, first_version_line, Checks, Env, O
 use super::{shadowed, stdout_of};
 
 const FIX: &str = "use `lib.<system>.python.fromPyprojectToml` (or `fromPythonVersion`) in the \
-                   dev shell, or a `programs.crucible.python.package` on the release you need";
+                   dev shell, or a `programs.coffee.python.package` on the release you need";
 
 pub(super) fn check(checks: &mut Checks, cwd: &Path, env: &Env) {
     let pythons = env.executables("python3");
@@ -108,7 +108,7 @@ fn check_version_file(checks: &mut Checks, path: &Path, python: Option<(&Path, &
     };
     let Some((request, freethreaded)) = python_request(&entry) else {
         checks.warn(format!(
-            "{} asks for {entry}, but crucible ships CPython only, so fromPythonVersion \
+            "{} asks for {entry}, but coffee ships CPython only, so fromPythonVersion \
              rejects it; use a version such as 3.14, or 3.14t for the freethreaded build",
             path.display()
         ));
@@ -200,7 +200,7 @@ fn check_requires_python(checks: &mut Checks, path: &Path, python: Option<&str>)
     }
 }
 
-/// What makes crucible's uv use another Python than the toolchain's. Its
+/// What makes coffee's uv use another Python than the toolchain's. Its
 /// wrapper sets UV_PYTHON, UV_NO_MANAGED_PYTHON=1 and
 /// UV_PYTHON_DOWNLOADS=never as defaults, so a value from the login shell
 /// wins outside a dev shell; inside one the setup hook overwrites them.
@@ -213,7 +213,7 @@ fn check_uv_env(checks: &mut Checks, env: &Env, uv: &Path, python: Option<&Path>
             fine = false;
             checks.warn(format!(
                 "UV_PYTHON={value} asks uv for an interpreter by version, not the python3 on \
-                 PATH, and uv may download one; unset it (crucible's uv points it at its own \
+                 PATH, and uv may download one; unset it (coffee's uv points it at its own \
                  python3)"
             ));
         }
@@ -231,8 +231,8 @@ fn check_uv_env(checks: &mut Checks, env: &Env, uv: &Path, python: Option<&Path>
         (None, None) => {
             fine = false;
             checks.info(format!(
-                "{} sets no UV_PYTHON, so it is not crucible's uv: it picks a Python by itself \
-                 and may download one; use the uv in crucible's Python toolchain",
+                "{} sets no UV_PYTHON, so it is not coffee's uv: it picks a Python by itself \
+                 and may download one; use the uv in coffee's Python toolchain",
                 uv.display()
             ));
         }
@@ -245,7 +245,7 @@ fn check_uv_env(checks: &mut Checks, env: &Env, uv: &Path, python: Option<&Path>
         fine = false;
         checks.warn(format!(
             "UV_PYTHON_DOWNLOADS={value} lets uv download a Python instead of using the \
-             toolchain's; unset it (crucible's uv sets never)"
+             toolchain's; unset it (coffee's uv sets never)"
         ));
     }
     if let Some(value) = env
@@ -254,14 +254,14 @@ fn check_uv_env(checks: &mut Checks, env: &Env, uv: &Path, python: Option<&Path>
     {
         fine = false;
         checks.warn(format!(
-            "UV_MANAGED_PYTHON={value} contradicts crucible's UV_NO_MANAGED_PYTHON=1 and points \
+            "UV_MANAGED_PYTHON={value} contradicts coffee's UV_NO_MANAGED_PYTHON=1 and points \
              uv at Pythons it installed itself; unset it"
         ));
     }
     if let Some(value) = env.var("UV_PYTHON_PREFERENCE") {
         fine = false;
         checks.warn(format!(
-            "UV_PYTHON_PREFERENCE={value} contradicts crucible's UV_NO_MANAGED_PYTHON=1 (the \
+            "UV_PYTHON_PREFERENCE={value} contradicts coffee's UV_NO_MANAGED_PYTHON=1 (the \
              toolchain's setup hook unsets it); unset it"
         ));
     }
@@ -289,7 +289,7 @@ fn same_python(checks: &mut Checks, what: &str, interpreter: &str, python: Optio
         (Ok(_), Ok(_)) => {
             checks.warn(format!(
                 "{what}, not the python3 on PATH ({}), so uv runs projects on another \
-                 interpreter; use python3 and uv from one crucible toolchain, and open a new \
+                 interpreter; use python3 and uv from one coffee toolchain, and open a new \
                  shell if an older one set UV_PYTHON",
                 python.display()
             ));
@@ -311,7 +311,7 @@ fn is_false(value: &str) -> bool {
 }
 
 /// The default a makeWrapper script gives `var` with `--set-default`
-/// (`export VAR=${VAR-'value'}`), which is how crucible's uv carries its
+/// (`export VAR=${VAR-'value'}`), which is how coffee's uv carries its
 /// Python. A binary or anything larger than a wrapper is not read.
 fn wrapper_default(exe: &Path, var: &str) -> Option<String> {
     const WRAPPER_LIMIT: u64 = 64 * 1024;
@@ -332,7 +332,7 @@ fn wrapper_default(exe: &Path, var: &str) -> Option<String> {
 /// The request in a `.python-version` entry, as readPythonVersion in
 /// lib/python/toolchain.nix reads it: `3.14`, `3.14.2`, `cpython@3.14`,
 /// `cpython-3.14` or a specifier, and whether a trailing `t` (`3.14t`) asks
-/// for the freethreaded build. None for what crucible does not ship
+/// for the freethreaded build. None for what coffee does not ship
 /// (`pypy@3.10`).
 fn python_request(entry: &str) -> Option<(String, bool)> {
     let lower = entry.to_lowercase();
