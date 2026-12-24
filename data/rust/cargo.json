@@ -1,17 +1,17 @@
 {
-  "version": "0.103.0-3",
+  "version": "0.103.0-5",
   "platforms": {
     "x86_64-linux": {
-      "url": "https://github.com/huacnlee/cargo/releases/download/v0.103.0-3/cargo-0.103.0-3-x86_64-unknown-linux-gnu.tar.gz",
-      "hash": "sha256-DdmEBDEDUmciZZtAe8Ix9eN/yvVpljy08B6PLUkAq2E="
+      "url": "https://github.com/huacnlee/cargo/releases/download/v0.103.0-5/cargo-0.103.0-5-x86_64-unknown-linux-gnu.tar.gz",
+      "hash": "sha256-/gA+5XK5qZxV3oA58YeRV0TJgj/ws8S0JPwViplOkR4="
     },
     "aarch64-linux": {
-      "url": "https://github.com/huacnlee/cargo/releases/download/v0.103.0-3/cargo-0.103.0-3-aarch64-unknown-linux-gnu.tar.gz",
-      "hash": "sha256-B/RrkmCev2UoguQ2ZgiKf/k2LQG53ls2yWMbMQVxQS4="
+      "url": "https://github.com/huacnlee/cargo/releases/download/v0.103.0-5/cargo-0.103.0-5-aarch64-unknown-linux-gnu.tar.gz",
+      "hash": "sha256-KLZTi8zL1b0lmf4lUCio0waVgQBmv5r16alq8McsTlM="
     },
     "aarch64-darwin": {
-      "url": "https://github.com/huacnlee/cargo/releases/download/v0.103.0-3/cargo-0.103.0-3-aarch64-apple-darwin.tar.gz",
-      "hash": "sha256-6x5hgVC07DLRcvzhvZ2xKvyAQ6zNAmo+uZEpCpHnAHg="
+      "url": "https://github.com/huacnlee/cargo/releases/download/v0.103.0-5/cargo-0.103.0-5-aarch64-apple-darwin.tar.gz",
+      "hash": "sha256-NGobHraHWx+x6j+5ICSjmkO14whG0VzT9/JneJfURJQ="
     }
   }
 }
