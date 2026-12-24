@@ -15,7 +15,7 @@ const SOURCE: &str = include_str!("../src/main.rs");
 const PINS_UPDATE: &str = include_str!("../../pins/src/update/mod.rs");
 const SCOPES: &[&str] = &[
     "all", "cargo", "rust", "node", "deno", "elm", "python", "go", "zig", "tsrs", "laravel",
-    "llvm", "lean", "blaze", "forge", "swift", "elixir", "hashi",
+    "llvm", "lean", "java", "kotlin", "android", "blaze", "forge", "swift", "elixir", "hashi",
 ];
 
 #[track_caller]

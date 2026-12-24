@@ -11,6 +11,11 @@ on:
 
 permissions: {}
 
+concurrency:
+  # Cancel any older running release so the newest tag takes over.
+  group: release
+  cancel-in-progress: true
+
 jobs:
   build:
     # Check out the repo and upload the artifacts from here; nothing else in

@@ -298,6 +298,11 @@ jobs:
               printf 'uv\t%s\n' "$(jq -r .version "$dir/python/uv.json")"
               jq -r '.releases|to_entries[]|"go \(.key)\t\(.value.version)"' "$dir/go/go.json"
               jq -r '.releases|to_entries[]|"zig \(.key)\t\(.value.version)"' "$dir/zig/zig.json"
+              jq -r '.releases|to_entries[]|"java \(.key)\t\(.value.version)"' "$dir/java/java.json"
+              if [ -f "$dir/android/android.json" ]; then
+                printf 'android platform-tools\t%s\n' "$(jq -r .platformTools.version "$dir/android/android.json")"
+                printf 'android cmdline-tools\t%s\n' "$(jq -r .cmdlineTools.version "$dir/android/android.json")"
+              fi
               while IFS= read -r file; do
                 if jq -e 'has("latest") and has("releases")' "$file" >/dev/null; then
                   label=$(basename "$file" .json)

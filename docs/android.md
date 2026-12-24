@@ -2,11 +2,19 @@
 
 # Java, Kotlin, and Android
 
-`coffee.lib.${system}.toolchain` provides opt-in, **nixpkgs-backed** `java`, `kotlin`, and `android` helpers for JVM and Android development shells.
+Coffee pins **Eclipse Temurin LTS JDKs**, **Gradle**, **Kotlin**, and the **Android SDK** directly in `data/`, refreshed by `coffee update java|kotlin|android` and evaluated offline without `androidenv` or unfree nixpkgs re-imports.
 
-Unlike Rust, Node.js, Python, Go, Zig, Deno, Elm, Laravel, LLVM, and Lean, coffee does **not** pin JDK, Kotlin, Gradle, or Android SDK archives in `data/`. Vendor JDK licensing, build-time Gradle/Maven registry resolution, and Google's unfree Android SDK license make nixpkgs the right source (see [Template policy](template-policy.md)).
+| Component   | Upstream source                                      | Data file                   | Supported systems                                 | Checksum anchor                    |
+| ----------- | ---------------------------------------------------- | --------------------------- | ------------------------------------------------- | ---------------------------------- |
+| **JDK**     | Adoptium API (Temurin LTS ≥ 17)                      | `data/java/java.json`       | `x86_64-linux`, `aarch64-linux`, `aarch64-darwin` | SHA-256 over HTTPS (drift-checked) |
+| **Gradle**  | `services.gradle.org/versions/all` (newest 2 lines)  | `data/java/gradle.json`     | universal JVM zip                                 | SHA-256 over HTTPS (drift-checked) |
+| **Kotlin**  | `JetBrains/kotlin` GitHub releases (rolling window)  | `data/kotlin/kotlin.json`   | universal JVM zip                                 | GitHub API `sha256:` asset digest  |
+| **Android** | `dl.google.com/android/repository/repository2-3.xml` | `data/android/android.json` | `x86_64-linux`, `aarch64-darwin` only             | SHA-1 SRI from Google's XML index  |
 
-Supported systems are the same as the rest of coffee: `x86_64-linux`, `aarch64-linux`, and `aarch64-darwin` (`x86_64-darwin` is excluded because pinned nixpkgs dropped it).
+> [!NOTE]
+> Google publishes native Linux host binaries (`cmdline-tools`, `platform-tools`, `build-tools`) for `x86_64-linux` only in `repository2-3.xml`, not `aarch64-linux`. `coffee.lib.${system}.android.toolchain` rejects `aarch64-linux` at evaluation time with a clear `coffee:` error, matching `blaze`'s subset pattern.
+>
+> Optional companion tools `maven`, `lombok`, `ktlint`, and `scrcpy` stay opt-in from `pkgs`.
 
 ## Quick start (Android / Kotlin / Gradle)
 
@@ -26,22 +34,21 @@ Supported systems are the same as the rest of coffee: `x86_64-linux`, `aarch64-l
       devShells = coffee.lib.forAllSystems (system: {
         default = coffee.lib.${system}.toolchain {
           java = {
-            version = 17; # pkgs.jdk17
-            gradle = true;
+            version = 17; # Temurin JDK 17 from data/java/java.json
+            gradle = true; # Gradle from data/java/gradle.json, wrapped onto JDK 17
           };
           kotlin = {
-            ktlint = true; # automatically reuses java's JDK 17
+            ktlint = true; # Kotlin from data/kotlin/kotlin.json, wrapped onto JDK 17
           };
           android = {
             acceptLicense = true;
             buildToolsVersions = [ "36.0.0" ];
             platformVersions = [ "36" ];
-            includeEmulator = false;
             scrcpy = true;
             preferLocal = true;
             localProperties = true;
           };
-          python.uv = false; # bare python3 without uv
+          python.uv = false;
           packages = pkgs: [ pkgs.just ];
         };
       });
@@ -49,137 +56,89 @@ Supported systems are the same as the rest of coffee: `x86_64-linux`, `aarch64-l
 }
 ```
 
-## Options reference
+## Standalone library APIs
 
-All three arguments follow the standard `toolchain` normalization rules:
+```nix
+# Temurin JDK + optional pinned Gradle
+coffee.lib.${system}.java.toolchain {
+  version = 17;   # "lts", "latest", 17, 21, 25, or an exact pinned version
+  gradle = true;  # bool, line ("8"/"9"), exact version, or derivation
+  maven = false;  # optional nixpkgs maven overridden to this JDK
+  lombok = false; # optional nixpkgs lombok + idempotent JAVA_TOOL_OPTIONS agent
+}
 
-- `null` (default) or `false` — disabled
-- `true` — enabled with defaults
-- derivation — used directly as-is
-- attrset — enabled with the options below
+# Kotlin compiler (universal zip wrapped onto a Temurin JDK)
+coffee.lib.${system}.kotlin.toolchain {
+  version = "latest"; # "latest", line, or exact version in data/kotlin/kotlin.json
+  jdk = null;         # explicit JDK derivation (otherwise pinned Temurin)
+  javaVersion = "lts";
+  ktlint = false;     # optional nixpkgs ktlint
+}
+
+# Android SDK assembled directly from data/android/android.json
+coffee.lib.${system}.android.toolchain {
+  acceptLicense = true;
+  buildToolsVersions = [ "36.0.0" ]; # null selects newest pinned build-tools
+  platformVersions = [ "36" ];       # null selects newest pinned API level
+}
+```
+
+## Composable `toolchain` options
 
 ### `java`
 
-| Option    | Type                 | Default | Description                                                                                                                   |
-| --------- | -------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `version` | int or string        | `25`    | Selects `pkgs.jdk<version>` (for example `17`, `21`, `25`). Fails with a `coffee:` error if that attribute is not in nixpkgs. |
-| `jdk`     | derivation or `null` | `null`  | Explicit JDK derivation; overrides `version`.                                                                                 |
-| `gradle`  | bool or derivation   | `false` | When `true`, adds `pkgs.gradle.override { java = jdk; }`.                                                                     |
-| `maven`   | bool or derivation   | `false` | When `true`, adds `pkgs.maven.override { jdk_headless = jdk; }`.                                                              |
-| `lombok`  | bool or derivation   | `false` | When `true`, overrides `pkgs.lombok` with `jdk` and prepends `-javaagent:.../lombok.jar` to `JAVA_TOOL_OPTIONS` idempotently. |
+| Option    | Type                 | Default | Description                                                                                             |
+| --------- | -------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
+| `version` | int or string        | `"lts"` | Pinned Temurin LTS major (`17`, `21`, `25`), `"lts"`, `"latest"`, or exact version.                     |
+| `jdk`     | derivation or `null` | `null`  | Explicit JDK derivation; overrides `version`.                                                           |
+| `gradle`  | bool, str, int, drv  | `false` | Adds pinned Gradle from `data/java/gradle.json`, wrapped with `JAVA_HOME` pointing at the selected JDK. |
+| `maven`   | bool or derivation   | `false` | Optional nixpkgs `maven` overridden to the selected JDK.                                                |
+| `lombok`  | bool or derivation   | `false` | Optional nixpkgs `lombok` plus idempotent `-javaagent:` in `JAVA_TOOL_OPTIONS`.                         |
 
-Exports `JAVA_HOME` (both in `env` and in the `java` toolchain's `setupHook`). Exposed at `.toolchains.java` with passthru attributes `.jdk`, `.gradle`, `.maven`, `.lombok`, and `.version`.
+Exports `JAVA_HOME` and exposes `.toolchains.java.{jdk,gradle,maven,lombok,version,javaHome}`.
 
 ### `kotlin`
 
-| Option        | Type                  | Default | Description                                                                                                                     |
-| ------------- | --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `jdk`         | derivation or `null`  | `null`  | Explicit JDK derivation for `kotlin.override { jre = jdk; }`.                                                                   |
-| `javaVersion` | int, string or `null` | `null`  | Selects `pkgs.jdk<javaVersion>` when `java` is disabled (defaults to `25`). Errors if set alongside a different `java.version`. |
-| `ktlint`      | bool or derivation    | `false` | When `true`, includes `pkgs.ktlint`.                                                                                            |
+| Option        | Type                  | Default    | Description                                                                                        |
+| ------------- | --------------------- | ---------- | -------------------------------------------------------------------------------------------------- |
+| `version`     | string                | `"latest"` | `"latest"`, a pinned line, or an exact release in `data/kotlin/kotlin.json`.                       |
+| `jdk`         | derivation or `null`  | `null`     | Explicit JDK derivation. Defaults to `java`'s JDK when both are enabled in `toolchain`.            |
+| `javaVersion` | int, string or `null` | `null`     | Temurin LTS major when `java` is disabled. Errors if it disagrees with an explicit `java.version`. |
+| `ktlint`      | bool or derivation    | `false`    | Optional nixpkgs `ktlint`.                                                                         |
 
-When both `java` and `kotlin` are enabled, `kotlin` automatically reuses `java`'s JDK so `javac`, `gradle`, and `kotlinc` stay aligned. When `kotlin` is enabled without `java`, it exports `JAVA_HOME` for its selected JDK. Exposed at `.toolchains.kotlin` with passthru attributes `.kotlin`, `.ktlint`, and `.jdk`.
+Exports `JAVA_HOME` and exposes `.toolchains.kotlin.{kotlin,ktlint,jdk,version}`.
 
 ### `android`
 
-Wraps `pkgs.androidenv.composeAndroidPackages`.
+| Option               | Type               | Default | Description                                                                                                        |
+| -------------------- | ------------------ | ------- | ------------------------------------------------------------------------------------------------------------------ |
+| `acceptLicense`      | bool               | `false` | Required opt-in accepting Google's unfree Android SDK license; writes standard `licenses/` marker hashes.          |
+| `buildToolsVersions` | list or `null`     | `null`  | Pinned build-tools versions from `data/android/android.json` (e.g. `[ "36.0.0" ]`).                                |
+| `platformVersions`   | list or `null`     | `null`  | Pinned Android API levels from `data/android/android.json` (e.g. `[ "36" ]`).                                      |
+| `scrcpy`             | bool or derivation | `false` | Optional nixpkgs `scrcpy`.                                                                                         |
+| `nativeLibs`         | bool               | `true`  | Adds `pkgs.ncurses` and `pkgs.zlib`, and on Linux adds `pkgs.patchelf` and switches to `pkgs.mkShell` (`needsCC`). |
+| `preferLocal`        | bool               | `false` | Keeps inherited `ANDROID_HOME`, then checks `$HOME/Library/Android/sdk` / `$HOME/Android/Sdk`, else the Nix SDK.   |
+| `localProperties`    | bool               | `false` | Creates or repairs stale `sdk.dir=` in `local.properties` when `$PWD` is writable (portable `mktemp` rewrite).     |
 
-| Option               | Type               | Default | Description                                                                                                                                            |
-| -------------------- | ------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `acceptLicense`      | bool               | `false` | Accepts Google's unfree Android SDK license when `pkgs.config` does not already set `allowUnfree = true` and `android_sdk.accept_license = true`.      |
-| `buildToolsVersions` | list or `null`     | `null`  | Passed to `composeAndroidPackages` when non-null (for example `[ "36.0.0" ]`). When omitted, nixpkgs picks its default.                                |
-| `platformVersions`   | list or `null`     | `null`  | Passed to `composeAndroidPackages` when non-null (for example `[ "36" ]`). When omitted, nixpkgs picks its default.                                    |
-| `includeEmulator`    | bool               | `false` | Passed to `composeAndroidPackages`.                                                                                                                    |
-| `composeArgs`        | attrset            | `{ }`   | Extra arguments merged last into `composeAndroidPackages` (for example `includeNDK`, `ndkVersions`, `cmakeVersions`, `abiVersions`, `includeSources`). |
-| `scrcpy`             | bool or derivation | `false` | When `true`, includes `pkgs.scrcpy` for device mirroring.                                                                                              |
-| `nativeLibs`         | bool               | `true`  | Adds `pkgs.ncurses` and `pkgs.zlib`, and on Linux adds `pkgs.patchelf` and switches the shell to `pkgs.mkShell` (providing a C compiler via `stdenv`). |
-| `preferLocal`        | bool               | `false` | When `false`, sets `ANDROID_HOME` and `ANDROID_SDK_ROOT` in `env` and overwrites them in `shellHook`. When `true`, prefers a local SDK (see below).    |
-| `localProperties`    | bool               | `false` | When `true` and `$PWD` is writable, creates `local.properties` or repairs a stale `sdk.dir=` entry (see below).                                        |
+Always puts `$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin` on `PATH` and exposes `.toolchains.android.{sdk,scrcpy,sdkRoot}`.
 
-Always prepends `$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin` to `PATH` in `shellHook`. Exposed at `.toolchains.android` with passthru attributes `.sdk`, `.composition`, `.scrcpy`, and `.sdkRoot`.
+## Updating pins
 
-## License handling
-
-Enabling `android` requires Google's unfree Android SDK license. You can either:
-
-1. Pass `android.acceptLicense = true;` in `coffee.lib.${system}.toolchain` (recommended when using coffee's default `nixpkgs.legacyPackages`). Coffee re-imports `pkgs.path` with `allowUnfree = true` and `android_sdk.accept_license = true` **only** for `androidenv.composeAndroidPackages`; free companion packages (`jdk`, `gradle`, `kotlin`, `ktlint`, `scrcpy`, `ncurses`, `zlib`, `patchelf`) continue to come from your original `pkgs`.
-2. Pass a `pkgs` that already has both `config.allowUnfree = true` and `config.android_sdk.accept_license = true`, in which case `acceptLicense` is not required and no re-import happens.
-
-If neither is set, evaluation fails with an actionable `coffee:` error.
-
-## Local SDK discovery and `local.properties`
-
-- **`preferLocal = false` (default):** reproducible Nix behavior. `ANDROID_HOME` and `ANDROID_SDK_ROOT` are exported in `env` and reset in `shellHook` to `${androidSdk}/libexec/android-sdk`.
-- **`preferLocal = true`:** omits `ANDROID_HOME`/`ANDROID_SDK_ROOT` from `env` so `shellHook` can inspect the incoming environment first:
-  1. Keeps an already-set, non-empty `ANDROID_HOME`.
-  2. Otherwise checks `$HOME/Library/Android/sdk` (macOS), then `$HOME/Android/Sdk` (Linux).
-  3. Falls back to the Nix-provided `${androidSdk}/libexec/android-sdk`.
-     Then exports `ANDROID_SDK_ROOT="$ANDROID_HOME"` and adds `platform-tools` and `cmdline-tools/latest/bin` to `PATH`.
-- **`localProperties = true`:** only runs when `ANDROID_HOME` is non-empty and `$PWD` is writable (`[ -w . ]`):
-  - If `local.properties` does not exist, creates it with `sdk.dir=$ANDROID_HOME`.
-  - If `local.properties` exists and its `sdk.dir=` entry points to a non-existent directory, rewrites that line atomically with `mktemp` (no `.bak` file left behind, portable across GNU and BSD `sed`).
-  - If `local.properties` already points to an existing directory (or has no `sdk.dir=`), leaves it untouched.
-
-## More examples
-
-### Java with Maven and Lombok
-
-```nix
-coffee.lib.${system}.toolchain {
-  java = {
-    version = 21;
-    maven = true;
-    lombok = true;
-  };
-}
+```sh
+coffee-full update java     # refreshes data/java/java.json and data/java/gradle.json
+coffee-full update kotlin   # refreshes data/kotlin/kotlin.json (supports --version)
+coffee-full update android  # refreshes data/android/android.json from repository2-3.xml
+coffee-full update --check java
+coffee-full update --check kotlin
+coffee-full update --check android
 ```
-
-### Standalone Kotlin with ktlint
-
-```nix
-coffee.lib.${system}.toolchain {
-  kotlin = {
-    javaVersion = 17;
-    ktlint = true;
-  };
-}
-```
-
-### Android NDK and CMake via `composeArgs`
-
-```nix
-coffee.lib.${system}.toolchain {
-  android = {
-    acceptLicense = true;
-    buildToolsVersions = [ "36.0.0" ];
-    platformVersions = [ "36" ];
-    composeArgs = {
-      includeNDK = true;
-      ndkVersions = [ "27.0.12077973" ];
-      includeCmake = true;
-      cmakeVersions = [ "3.22.1" ];
-    };
-  };
-}
-```
-
-### Passing a prebuilt derivation
-
-When you already compose your own SDK or JDK, pass the derivation directly:
-
-```nix
-coffee.lib.${system}.toolchain {
-  java = pkgs.jdk17;
-  android = myAndroidComposition.androidsdk;
-}
-```
-
-When a raw derivation is passed for `android`, coffee skips license re-importing and `nativeLibs`, `preferLocal`, and `localProperties` default to `false`; it still sets `ANDROID_HOME`, `ANDROID_SDK_ROOT`, and `PATH` from `${android}/libexec/android-sdk`.
 
 ## Common errors
 
-| Error                                                                       | Fix                                                                                                  |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| ``coffee: `android` requires an unfree Android SDK license.``               | Set `android.acceptLicense = true;` or configure `nixpkgs` with `allowUnfree` and `accept_license`.  |
-| ``coffee: `kotlin.javaVersion` (...) disagrees with `java.version` (...).`` | Drop `kotlin.javaVersion` to reuse `java`'s JDK, or set both to the same version.                    |
-| `coffee: Java version "..." has no pkgs.jdk... in nixpkgs.`                 | Choose a JDK major present in your nixpkgs (e.g., `17`, `21`, `25`), or pass `java.jdk = pkgs.<…>;`. |
+| Error                                                                           | Fix                                                                               |
+| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `coffee: Android SDK requires accepting Google's unfree Android SDK license.`   | Set `android.acceptLicense = true;`.                                              |
+| `coffee: Android SDK has no upstream host binaries for aarch64-linux.`          | Use `x86_64-linux` or `aarch64-darwin` (Google ships no arm64 Linux host tools).  |
+| `coffee: Android build-tools "..." is not pinned in data/android/android.json.` | Use one of the listed pinned versions, or run `coffee-full update android`.       |
+| ``coffee: `kotlin.javaVersion` (...) disagrees with `java.version` (...).``     | Drop `kotlin.javaVersion` to reuse `java`'s JDK, or set both to the same version. |
+| `coffee: Java "..." matches no pinned release (...).`                           | Use a pinned Temurin LTS major (e.g. `17`, `21`, `25`), or pass `java.jdk`.       |

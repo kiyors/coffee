@@ -1,0 +1,11 @@
+{
+  "latest": "2.5.0",
+  "releases": {
+    "2.5.0": {
+      "version": "2.5.0",
+      "date": "2026-12-02",
+      "url": "https://github.com/JetBrains/kotlin/releases/download/v2.5.0/kotlin-compiler-2.5.0.zip",
+      "hash": "sha256-7tPgyZTXWI0n906AxWI6lxGABteO0sW7dWr5eQOBWic="
+    }
+  }
+}

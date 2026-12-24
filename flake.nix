@@ -38,6 +38,8 @@
             laravel
             llvm
             lean
+            java
+            kotlin
             cli
             cli-full
             ;
@@ -59,6 +61,8 @@
           elm = elm.toolchain { };
           llvm = llvm.toolchain { };
           lean = lean.toolchain { };
+          java = java.toolchain { };
+          kotlin = kotlin.toolchain { };
           coffee = cli;
           coffee-full = cli-full;
         }
@@ -143,6 +147,17 @@
           };
           lean = {
             inherit (coffee.${system}.lean) toolchain;
+          };
+          java = {
+            inherit (coffee.${system}.java) toolchain;
+          };
+          kotlin = {
+            inherit (coffee.${system}.kotlin) toolchain;
+          };
+          # Android SDK archives are pinned from Google's repository2-3.xml
+          # (x86_64-linux and aarch64-darwin only; requires acceptLicense = true).
+          android = {
+            inherit (coffee.${system}.android) toolchain systems;
           };
           # blaze publishes arm64-only binaries; `toolchain` throws with a
           # clear message on other systems.

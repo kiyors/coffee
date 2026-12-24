@@ -245,215 +245,80 @@ let
 
   joinWithSetupHook = import ./join.nix { inherit lib pkgs; };
 
-  jdkFor =
-    label: version:
-    let
-      attr = "jdk${toString version}";
-    in
-    pkgs.${attr} or (throw ''
-      coffee: ${label} version "${toString version}" has no pkgs.${attr} in nixpkgs.
-      Pass a supported JDK major (such as 17, 21, or 25) or pass `jdk = pkgs.<jdk>;`.
-    '');
-
-  # Resolve java (nixpkgs-backed, see docs/template-policy.md).
+  # Resolve java (pinned Eclipse Temurin JDK + optional Gradle from data/java/).
   javaNorm = normalize java false;
   javaIsDrv = javaNorm ? drv;
   javaArgs = if javaNorm.active or false then javaNorm.args else { };
   javaEnabled = javaIsDrv || (javaNorm.active or false);
-  javaVersion = javaArgs.version or 25;
-  javaJdk =
-    if !javaEnabled then
-      null
-    else if javaIsDrv then
-      javaNorm.drv
-    else if (javaArgs.jdk or null) != null then
-      javaArgs.jdk
-    else
-      jdkFor "Java" javaVersion;
-  javaGradle =
-    let
-      spec = javaArgs.gradle or false;
-    in
-    if !javaEnabled || javaIsDrv || spec == false || spec == null then
-      null
-    else if lib.isDerivation spec then
-      spec
-    else if spec == true then
-      pkgs.gradle.override { java = javaJdk; }
-    else
-      throw "coffee: `java.gradle` expected bool, derivation, or null.";
-  javaMaven =
-    let
-      spec = javaArgs.maven or false;
-    in
-    if !javaEnabled || javaIsDrv || spec == false || spec == null then
-      null
-    else if lib.isDerivation spec then
-      spec
-    else if spec == true then
-      pkgs.maven.override { jdk_headless = javaJdk; }
-    else
-      throw "coffee: `java.maven` expected bool, derivation, or null.";
-  javaLombok =
-    let
-      spec = javaArgs.lombok or false;
-    in
-    if !javaEnabled || javaIsDrv || spec == false || spec == null then
-      null
-    else if lib.isDerivation spec then
-      spec
-    else if spec == true then
-      pkgs.lombok.override { jdk = javaJdk; }
-    else
-      throw "coffee: `java.lombok` expected bool, derivation, or null.";
   javaPkg =
     if !javaEnabled then
       null
     else if javaIsDrv then
       javaNorm.drv
     else
-      joinWithSetupHook {
-        name = "java-toolchain-${toString javaVersion}";
-        paths = [
-          javaJdk
-        ]
-        ++ lib.optional (javaGradle != null) javaGradle
-        ++ lib.optional (javaMaven != null) javaMaven;
-        setupHook = ''
-          export JAVA_HOME=${javaJdk}
-        ''
-        + lib.optionalString (javaLombok != null) ''
-          case " ''${JAVA_TOOL_OPTIONS:-} " in
-            *"-javaagent:${javaLombok}/share/java/lombok.jar"*) ;;
-            *) export JAVA_TOOL_OPTIONS="-javaagent:${javaLombok}/share/java/lombok.jar''${JAVA_TOOL_OPTIONS:+ $JAVA_TOOL_OPTIONS}" ;;
-          esac
-        '';
-        passthru = {
-          jdk = javaJdk;
-          gradle = javaGradle;
-          maven = javaMaven;
-          lombok = javaLombok;
-          version = javaVersion;
-        };
-        meta = {
-          description = "JDK ${toString javaVersion}${
-            lib.optionalString (javaGradle != null) " with Gradle"
-          }${lib.optionalString (javaMaven != null) " and Maven"}";
-        };
-      };
+      coffee.java.toolchain (
+        builtins.removeAttrs javaArgs [ "version" ]
+        // {
+          version = javaArgs.version or "lts";
+        }
+      );
+  javaJdk =
+    if javaPkg == null then
+      null
+    else if javaIsDrv then
+      javaPkg
+    else
+      javaPkg.jdk;
+  javaRequestedMajor =
+    if javaArgs ? version && javaArgs.version != null then toString javaArgs.version else null;
 
-  # Resolve kotlin (nixpkgs-backed, reuses `java`'s JDK when both are enabled).
+  # Resolve kotlin (pinned JetBrains/kotlin release from data/kotlin/, reusing
+  # `java`'s JDK when both are enabled).
   kotlinNorm = normalize kotlin false;
   kotlinIsDrv = kotlinNorm ? drv;
   kotlinArgs = if kotlinNorm.active or false then kotlinNorm.args else { };
   kotlinEnabled = kotlinIsDrv || (kotlinNorm.active or false);
   kotlinJavaVersion = kotlinArgs.javaVersion or null;
-  kotlinJdk =
-    if !kotlinEnabled || kotlinIsDrv then
-      null
-    else if (kotlinArgs.jdk or null) != null then
-      kotlinArgs.jdk
-    else if javaJdk != null then
-      if kotlinJavaVersion != null && toString kotlinJavaVersion != toString javaVersion then
-        throw ''
-          coffee: `kotlin.javaVersion` (${toString kotlinJavaVersion}) disagrees with `java.version` (${toString javaVersion}).
-          Remove `kotlin.javaVersion` to reuse `java`'s JDK, or set both to the same version.
-        ''
-      else
-        javaJdk
-    else
-      jdkFor "Kotlin JDK" (if kotlinJavaVersion != null then kotlinJavaVersion else 25);
-  kotlinCompiler =
-    if !kotlinEnabled || kotlinIsDrv then null else pkgs.kotlin.override { jre = kotlinJdk; };
-  kotlinKtlint =
-    let
-      spec = kotlinArgs.ktlint or false;
-    in
-    if !kotlinEnabled || kotlinIsDrv || spec == false || spec == null then
-      null
-    else if lib.isDerivation spec then
-      spec
-    else if spec == true then
-      pkgs.ktlint
-    else
-      throw "coffee: `kotlin.ktlint` expected bool, derivation, or null.";
+  kotlinMismatch =
+    javaJdk != null
+    && kotlinJavaVersion != null
+    && javaRequestedMajor != null
+    && toString kotlinJavaVersion != javaRequestedMajor;
   kotlinPkg =
     if !kotlinEnabled then
       null
     else if kotlinIsDrv then
       kotlinNorm.drv
+    else if kotlinMismatch then
+      throw ''
+        coffee: `kotlin.javaVersion` (${toString kotlinJavaVersion}) disagrees with `java.version` (${javaRequestedMajor}).
+        Remove `kotlin.javaVersion` to reuse `java`'s JDK, or set both to the same version.
+      ''
     else
-      joinWithSetupHook {
-        name = "kotlin-toolchain";
-        paths = [ kotlinCompiler ] ++ lib.optional (kotlinKtlint != null) kotlinKtlint;
-        setupHook = lib.optionalString (javaPkg == null) ''
-          export JAVA_HOME=${kotlinJdk}
-        '';
-        passthru = {
-          kotlin = kotlinCompiler;
-          ktlint = kotlinKtlint;
-          jdk = kotlinJdk;
-        };
-        meta = {
-          description = "Kotlin compiler${lib.optionalString (kotlinKtlint != null) " with ktlint"}";
-        };
-      };
+      coffee.kotlin.toolchain (
+        kotlinArgs
+        // lib.optionalAttrs ((kotlinArgs.jdk or null) == null && javaJdk != null) {
+          jdk = javaJdk;
+        }
+      );
+  kotlinJdk = if kotlinPkg == null || kotlinIsDrv then null else kotlinPkg.jdk;
 
-  # Resolve android SDK via nixpkgs' androidenv.composeAndroidPackages.
-  # Only androidenv receives an unfree/license-accepted nixpkgs import when the
-  # caller explicitly sets `android.acceptLicense = true` (or already configured
-  # pkgs.config); free companion tools always come from `pkgs`.
+  # Resolve Android SDK from data/android/android.json (no nixpkgs androidenv).
   androidNorm = normalize android false;
   androidIsDrv = androidNorm ? drv;
   androidArgs = if androidNorm.active or false then androidNorm.args else { };
   androidEnabled = androidIsDrv || (androidNorm.active or false);
-  androidAcceptLicense = androidArgs.acceptLicense or false;
-  androidAlreadyAllowed =
-    (pkgs.config.allowUnfree or false) && (pkgs.config.android_sdk.accept_license or false);
-  androidPkgs =
-    if !androidEnabled || androidIsDrv then
-      null
-    else if androidAlreadyAllowed then
-      pkgs
-    else if androidAcceptLicense then
-      import pkgs.path {
-        inherit system;
-        config = pkgs.config // {
-          allowUnfree = true;
-          android_sdk = (pkgs.config.android_sdk or { }) // {
-            accept_license = true;
-          };
-        };
-      }
-    else
-      throw ''
-        coffee: `android` requires an unfree Android SDK license.
-        Pass `android.acceptLicense = true;` to accept Google's Android SDK license,
-        or configure nixpkgs with `allowUnfree = true` and `android_sdk.accept_license = true`.
-      '';
-  androidComposition =
-    if !androidEnabled || androidIsDrv then
-      null
-    else
-      androidPkgs.androidenv.composeAndroidPackages (
-        lib.optionalAttrs (androidArgs ? buildToolsVersions && androidArgs.buildToolsVersions != null) {
-          inherit (androidArgs) buildToolsVersions;
-        }
-        // lib.optionalAttrs (androidArgs ? platformVersions && androidArgs.platformVersions != null) {
-          inherit (androidArgs) platformVersions;
-        }
-        // {
-          includeEmulator = androidArgs.includeEmulator or false;
-        }
-        // (androidArgs.composeArgs or { })
-      );
   androidSdk =
     if !androidEnabled then
       null
     else if androidIsDrv then
       androidNorm.drv
     else
-      androidComposition.androidsdk;
+      coffee.android.toolchain {
+        acceptLicense = androidArgs.acceptLicense or false;
+        buildToolsVersions = androidArgs.buildToolsVersions or null;
+        platformVersions = androidArgs.platformVersions or null;
+      };
   androidScrcpy =
     let
       spec = androidArgs.scrcpy or false;
@@ -491,7 +356,6 @@ let
         );
         passthru = {
           sdk = androidSdk;
-          composition = androidComposition;
           scrcpy = androidScrcpy;
           sdkRoot = androidSdkRoot;
         };

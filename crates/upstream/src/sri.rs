@@ -22,6 +22,16 @@ pub fn from_hex(hex: &str) -> Result<String> {
     Ok(format!("sha256-{}", STANDARD.encode(raw)))
 }
 
+/// Convert a 40-character hex sha1, such as the ones in Google's Android SDK
+/// `repository2-3.xml`.
+pub fn sha1_from_hex(hex: &str) -> Result<String> {
+    let raw = decode_hex(hex)?;
+    if raw.len() != 20 {
+        bail!("expected a 20-byte sha1, got {} bytes", raw.len());
+    }
+    Ok(format!("sha1-{}", STANDARD.encode(raw)))
+}
+
 fn decode_hex(hex: &str) -> Result<Vec<u8>> {
     let hex = hex.trim();
     if !hex.len().is_multiple_of(2) {
@@ -54,6 +64,17 @@ mod tests {
             sri(b""),
             "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
         );
+    }
+
+    #[test]
+    fn converts_a_sha1_hex_hash() {
+        let hex = "2c1a80dd4d9f7d0e6dd336ec603d9b5c55a6f576";
+        assert_eq!(
+            sha1_from_hex(hex).unwrap(),
+            "sha1-LBqA3U2ffQ5t0zbsYD2bXFWm9XY="
+        );
+        assert!(sha1_from_hex("zz").is_err());
+        assert!(sha1_from_hex("00").is_err());
     }
 
     #[test]

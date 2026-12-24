@@ -19,6 +19,9 @@ import ./rust { inherit pkgs coffee; }
 // import ./laravel { inherit pkgs coffee; }
 // import ./llvm { inherit pkgs coffee; }
 // import ./lean { inherit pkgs coffee; }
+// import ./java { inherit pkgs coffee; }
+// import ./kotlin { inherit pkgs coffee; }
+// import ./android { inherit pkgs coffee; }
 // import ./toolchain.nix { inherit pkgs coffee; }
 // lib.optionalAttrs (lib.elem pkgs.stdenv.hostPlatform.system coffee.blaze.systems) (
   import ./blaze { inherit pkgs coffee; }

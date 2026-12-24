@@ -1,0 +1,17 @@
+{
+  "latest": "9",
+  "releases": {
+    "8": {
+      "version": "8.14.9",
+      "date": "2026-12-10",
+      "url": "https://services.gradle.org/distributions/gradle-8.14.9-bin.zip",
+      "hash": "sha256-p0sNYZ7l4A9mBSggnADWU7F2/yvdmPRJVzxYF8dMuP8="
+    },
+    "9": {
+      "version": "9.9.4",
+      "date": "2026-12-10",
+      "url": "https://services.gradle.org/distributions/gradle-9.9.4-bin.zip",
+      "hash": "sha256-sulIhJiiSV0S9JnVXJoW/Eixlh7wUdOE4TJ24zPen5s="
+    }
+  }
+}

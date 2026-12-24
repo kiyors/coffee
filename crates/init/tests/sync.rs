@@ -671,6 +671,10 @@ fn all_platform_tables_match_systems_nix() {
             "crates/pins/src/update/forge.rs",
             "PLATFORMS: [(&str, &str); ",
         ),
+        (
+            "crates/pins/src/update/java.rs",
+            "PLATFORMS: [(&str, &str); ",
+        ),
     ];
     for (file, marker) in tables {
         let source = text(file);
@@ -1415,5 +1419,27 @@ fn elm_version_readers_agree_on_the_exact_release() {
         doctor.contains("strip_suffix(\"-0\")"),
         "coffee: doctor must compare the bare elm release, not npm's -0 version; edit \\
          crates/doctor/src/elm.rs"
+    );
+}
+
+#[test]
+fn android_platforms_match_android_systems_nix() {
+    if !repo_available() {
+        eprintln!("coffee: skipping source sync check: repo-root sources are not present");
+        return;
+    }
+    let nix = strings(&text("lib/android/systems.nix"));
+    let file = "crates/pins/src/update/android.rs";
+    let rust: Vec<String> = rust_pairs(
+        &text(file),
+        file,
+        "pub(crate) const PLATFORMS: [(&str, &str); ",
+    )
+    .iter()
+    .map(|p| p.0.clone())
+    .collect();
+    assert_eq!(
+        nix, rust,
+        "coffee: lib/android/systems.nix and PLATFORMS in {file} disagree"
     );
 }

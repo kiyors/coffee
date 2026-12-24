@@ -14,6 +14,9 @@ let
     laravel = import ./lib/laravel { inherit pkgs; };
     llvm = import ./lib/llvm { inherit pkgs; };
     lean = import ./lib/lean { inherit pkgs; };
+    java = import ./lib/java { inherit pkgs; };
+    kotlin = import ./lib/kotlin { inherit pkgs; };
+    android = import ./lib/android { inherit pkgs; };
     blaze = import ./lib/blaze { inherit pkgs; };
     toolchain = import ./lib/common/toolchain.nix {
       inherit pkgs;

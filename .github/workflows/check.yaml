@@ -44,9 +44,9 @@ on:
       - "flake.nix"
 
 concurrency:
-  # Cancel overlapping runs on PRs; on main, the latest run finishes.
-  group: check-${{ github.event_name == 'pull_request' && github.ref || format('push-{0}', github.ref) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Cancel any older running check on the same ref so the newest run takes over.
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

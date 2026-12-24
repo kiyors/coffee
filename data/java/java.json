@@ -1,0 +1,56 @@
+{
+  "lts": "25",
+  "releases": {
+    "17": {
+      "version": "17.0.21.1+2",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz",
+          "hash": "sha256-CwrF6rbbarrsaMmRO83bMTIeXaQRxFBz1SDZwSXm97Q="
+        },
+        "aarch64-linux": {
+          "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_aarch64_linux_hotspot_17.0.21.1_2.tar.gz",
+          "hash": "sha256-HYCPS1WOneY9i6Pq0h/8i53iBIlO/zwZ1SwUgKoXzFg="
+        },
+        "aarch64-darwin": {
+          "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_aarch64_mac_hotspot_17.0.21.1_2.tar.gz",
+          "hash": "sha256-KojMsESo+wCVe+kyRdpjV8EbVXF1EVCdFHy8xdk7IQk="
+        }
+      }
+    },
+    "21": {
+      "version": "21.0.13.1+2-LTS",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz",
+          "hash": "sha256-u4qT+a5uemk7K3Iehdvv8mrhp3RHmFqNevzdnHz2Ii4="
+        },
+        "aarch64-linux": {
+          "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_linux_hotspot_21.0.13.1_2.tar.gz",
+          "hash": "sha256-jHKBamswiELV7R8T5YJracVn2keE9yONfoAO+nH+VLE="
+        },
+        "aarch64-darwin": {
+          "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz",
+          "hash": "sha256-SAZ/K3yVjtEEqdildJvn0lIgsKNWtNLRvPqrPhatCxQ="
+        }
+      }
+    },
+    "25": {
+      "version": "25.0.5.1+2-LTS",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz",
+          "hash": "sha256-dg+Rsiw+/JvRtk/5UFmCMb6CkozIB+MGkaDnoplaYsA="
+        },
+        "aarch64-linux": {
+          "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_aarch64_linux_hotspot_25.0.5.1_2.tar.gz",
+          "hash": "sha256-w3h54NCO6xuqafy7d1jNRVt7HAzqseKhNsyxcTxTCYQ="
+        },
+        "aarch64-darwin": {
+          "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_aarch64_mac_hotspot_25.0.5.1_2.tar.gz",
+          "hash": "sha256-JINT6kG+OdXSwcZ8fOCuTRZolmqs0MUwhGS8G+QvZ3s="
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "cmdlineTools": {
+    "version": "24.0",
+    "platforms": {
+      "x86_64-linux": {
+        "url": "https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip",
+        "hash": "sha1-AE/r9PwcCKQpw6i7mBHOW0jGllI="
+      },
+      "aarch64-darwin": {
+        "url": "https://dl.google.com/android/repository/commandlinetools-mac_arm64-17093898_latest.zip",
+        "hash": "sha1-W0jdFm3w+MH9RookIPG3Y98Gmpw="
+      }
+    }
+  },
+  "platformTools": {
+    "version": "37.0.4",
+    "platforms": {
+      "x86_64-linux": {
+        "url": "https://dl.google.com/android/repository/platform-tools_r37.0.4-linux.zip",
+        "hash": "sha1-6kfLAsg8YZSVfWGP5iw9aLzNfzg="
+      },
+      "aarch64-darwin": {
+        "url": "https://dl.google.com/android/repository/platform-tools_r37.0.4-darwin.zip",
+        "hash": "sha1-06e2vsIpofbUqCDKWyLu+6/esI8="
+      }
+    }
+  },
+  "buildTools": {
+    "36.0.0": {
+      "version": "36.0.0",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://dl.google.com/android/repository/build-tools_r36_linux.zip",
+          "hash": "sha1-sLY3aXdlforZuWm6z0CTYB2ixvs="
+        },
+        "aarch64-darwin": {
+          "url": "https://dl.google.com/android/repository/build-tools_r36_macosx.zip",
+          "hash": "sha1-GZrgBH7mHoQvjuDG05GORPuaH4M="
+        }
+      }
+    },
+    "36.1.0": {
+      "version": "36.1.0",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://dl.google.com/android/repository/build-tools_r36.1_linux.zip",
+          "hash": "sha1-k2oNa9WuPiEYp1Z93byV/2ftRuk="
+        },
+        "aarch64-darwin": {
+          "url": "https://dl.google.com/android/repository/build-tools_r36.1_macosx.zip",
+          "hash": "sha1-02WwXKGBDKkrQouScXhlrUGIteE="
+        }
+      }
+    },
+    "37.0.0": {
+      "version": "37.0.0",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://dl.google.com/android/repository/build-tools_r37_linux.zip",
+          "hash": "sha1-cJVOmfTD2dRu5w+jJiRnL+fNbr4="
+        },
+        "aarch64-darwin": {
+          "url": "https://dl.google.com/android/repository/build-tools_r37_macosx.zip",
+          "hash": "sha1-6wgHUbKyAo6zYE9XECfW97PEYyE="
+        }
+      }
+    }
+  },
+  "platforms": {
+    "34": {
+      "version": "3",
+      "url": "https://dl.google.com/android/repository/platform-34-ext7_r03.zip",
+      "hash": "sha1-Hy6UeNanYBQlzqpVMxHcQxkfED0="
+    },
+    "35": {
+      "version": "2",
+      "url": "https://dl.google.com/android/repository/platform-35_r02.zip",
+      "hash": "sha1-C7VgqQp6LL0N2DSCJNUYtjj+eUk="
+    },
+    "36": {
+      "version": "2",
+      "url": "https://dl.google.com/android/repository/platform-36_r02.zip",
+      "hash": "sha1-LBqA3U2ffQ5t0zbsYD2bXFWm9XY="
+    }
+  }
+}

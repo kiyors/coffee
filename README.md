@@ -20,6 +20,9 @@ Language toolchains for Nix (`github:kiyors/coffee`), built directly from upstre
 | **Laravel CLI** | `laravel/cli-releases`                     | `laravel` for PHP, Go, and Rust stacks                                               | [docs/laravel.md](docs/laravel.md) |
 | **LLVM**        | `llvm/llvm-project` GitHub releases        | `clang` / `clang++`, `lld`/`ld.lld`, `llvm-*` tools                                  | [docs/llvm.md](docs/llvm.md)       |
 | **Lean 4**      | `leanprover/lean4` GitHub releases         | `lake`, `leanc`, bundled clang/LLVM tools, Lean library tree                         | [docs/lean.md](docs/lean.md)       |
+| **Java**        | Adoptium API + `services.gradle.org`       | Eclipse Temurin LTS JDKs (`17`, `21`, `25`), pinned Gradle                           | [docs/android.md](docs/android.md) |
+| **Kotlin**      | `JetBrains/kotlin` GitHub releases         | Universal `kotlin-compiler` wrapped onto pinned Temurin JDK                          | [docs/android.md](docs/android.md) |
+| **Android SDK** | Google `repository2-3.xml`                 | `cmdline-tools`, `platform-tools`, `build-tools`, `platforms` (x86_64-linux, macOS)  | [docs/android.md](docs/android.md) |
 
 ## Quick start
 
@@ -58,11 +61,9 @@ Individual language builders (`coffee.lib.${system}.node.toolchain { ... }`,
 `coffee.lib.${system}.rust.fromToolchainFile { ... }`, etc.) also work on their
 own inside `pkgs.mkShell` or `packages`.
 
-`coffee.lib.${system}.toolchain` also supports nixpkgs-backed `java`, `kotlin`,
-and `android` options (not pinned upstream in `data/`, per
-[docs/template-policy.md](docs/template-policy.md)) for JVM and Android dev
-shells — see [docs/android.md](docs/android.md) for the full option reference,
-license handling, and `local.properties` behavior:
+`coffee.lib.${system}.toolchain` wires `java`, `kotlin`, and `android` directly
+from coffee's `data/` pins (with optional `maven`, `lombok`, `ktlint`, and
+`scrcpy` from nixpkgs) — see [docs/android.md](docs/android.md):
 
 ```nix
 coffee.lib.${system}.toolchain {

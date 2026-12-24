@@ -10,6 +10,7 @@
 
 // The CLI uses `run` and `Scope` only. The language modules stay inside the
 // crate: their helpers are implementation detail, not pins' public API.
+pub(crate) mod android;
 pub(crate) mod blaze;
 pub(crate) mod cargo;
 pub(crate) mod deno;
@@ -18,6 +19,8 @@ pub(crate) mod forge;
 pub(crate) mod github_window;
 pub(crate) mod go;
 pub(crate) mod history;
+pub(crate) mod java;
+pub(crate) mod kotlin;
 pub(crate) mod laravel;
 pub(crate) mod lean;
 pub(crate) mod llvm;
@@ -67,6 +70,12 @@ pub enum Scope {
     Llvm,
     /// Lean 4 releases: the theorem prover, Lake and its tools
     Lean,
+    /// Eclipse Temurin LTS JDKs and Gradle
+    Java,
+    /// Kotlin compiler releases
+    Kotlin,
+    /// Android SDK packages from Google's repository2-3.xml
+    Android,
     /// blaze, a young cargo replacement; not part of `all`, pinned on request
     Blaze,
     /// Forge, the Rust codegen backend and shared build cache
@@ -82,7 +91,7 @@ pub enum Scope {
 /// listed so `parse_scope` can explain them, never to update pins.
 pub const SCOPES: &[&str] = &[
     "all", "cargo", "rust", "node", "deno", "elm", "python", "go", "zig", "tsrs", "laravel",
-    "llvm", "lean", "blaze", "forge", "swift", "elixir", "hashi",
+    "llvm", "lean", "java", "kotlin", "android", "blaze", "forge", "swift", "elixir", "hashi",
 ];
 
 /// Plan and provenance-check one scope. `Scope::All` runs `cargo`, `rust`,
@@ -130,6 +139,15 @@ macro_rules! for_each_real_scope {
             "lean" => Lean, in_all: true,
                 plan: |http, version, root, all| lean::plan(http, if all { None } else { version }, root),
                 verify: |http, root, failures| record("lean", lean::verify(http, root), failures);
+            "java" => Java, in_all: true,
+                plan: |http, _version, root, _all| java::plan(http, root),
+                verify: |http, root, failures| record("java and gradle", java::verify(http, root), failures);
+            "kotlin" => Kotlin, in_all: true,
+                plan: |http, version, root, all| kotlin::plan(http, if all { None } else { version }, root),
+                verify: |http, root, failures| record("kotlin", kotlin::verify(http, root), failures);
+            "android" => Android, in_all: true,
+                plan: |http, _version, root, _all| android::plan(http, root),
+                verify: |http, root, failures| record("android", android::verify(http, root), failures);
             "blaze" => Blaze, in_all: false,
                 plan: |http, version, root, _all| blaze::plan(http, version, root),
                 verify: |http, root, failures| record("blaze", blaze::verify(http, root), failures);

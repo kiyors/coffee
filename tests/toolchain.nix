@@ -38,31 +38,38 @@ let
     bun = true;
   };
 
-  # Nixpkgs-backed JVM + Android composition matching an Android/Xposed project
-  # (evoatmo): JDK 17, Gradle and Kotlin bound to that JDK, ktlint, Android SDK
-  # 36, scrcpy, Python 3 without uv, and extra tooling (`just`).
-  evoatmoShell = toolchain {
-    java = {
-      version = 17;
-      gradle = true;
-    };
-    kotlin = {
-      ktlint = true;
-    };
-    android = {
-      acceptLicense = true;
-      buildToolsVersions = [ "36.0.0" ];
-      platformVersions = [ "36" ];
-      includeEmulator = false;
-      scrcpy = true;
-      preferLocal = true;
-      localProperties = true;
-    };
-    python = {
-      uv = false;
-    };
-    packages = p: [ p.just ];
-  };
+  hasAndroid = lib.elem pkgs.stdenv.hostPlatform.system coffee.android.systems;
+
+  # Pinned JVM + Android composition matching an Android/Xposed project
+  # (evoatmo): Temurin JDK 17, pinned Gradle and Kotlin bound to that JDK,
+  # ktlint, Android SDK 36 from data/android/android.json, scrcpy, Python 3
+  # without uv, and extra tooling (`just`).
+  evoatmoShell =
+    if hasAndroid then
+      toolchain {
+        java = {
+          version = 17;
+          gradle = true;
+        };
+        kotlin = {
+          ktlint = true;
+        };
+        android = {
+          acceptLicense = true;
+          buildToolsVersions = [ "36.0.0" ];
+          platformVersions = [ "36" ];
+          includeEmulator = false;
+          scrcpy = true;
+          preferLocal = true;
+          localProperties = true;
+        };
+        python = {
+          uv = false;
+        };
+        packages = p: [ p.just ];
+      }
+    else
+      null;
 
   javaFullShell = toolchain {
     java = {
@@ -80,13 +87,17 @@ let
     };
   };
 
-  androidDefaultShell = toolchain {
-    android = {
-      acceptLicense = true;
-      buildToolsVersions = [ "36.0.0" ];
-      platformVersions = [ "36" ];
-    };
-  };
+  androidDefaultShell =
+    if hasAndroid then
+      toolchain {
+        android = {
+          acceptLicense = true;
+          buildToolsVersions = [ "36.0.0" ];
+          platformVersions = [ "36" ];
+        };
+      }
+    else
+      null;
 
   androidUnlicensedEval =
     builtins.tryEval
@@ -120,15 +131,19 @@ let
     mkdir -p "$out/libexec/android-sdk/platform-tools"
     touch "$out/libexec/android-sdk/platform-tools/adb"
   '';
-  androidHookShell = toolchain {
-    android = {
-      acceptLicense = true;
-      buildToolsVersions = [ "36.0.0" ];
-      platformVersions = [ "36" ];
-      preferLocal = true;
-      localProperties = true;
-    };
-  };
+  androidHookShell =
+    if hasAndroid then
+      toolchain {
+        android = {
+          acceptLicense = true;
+          buildToolsVersions = [ "36.0.0" ];
+          platformVersions = [ "36" ];
+          preferLocal = true;
+          localProperties = true;
+        };
+      }
+    else
+      null;
 in
 assert emptyShell.toolchains == { };
 assert !(mixedShell.toolchains ? rust);
@@ -141,34 +156,40 @@ assert mixedShell.toolchains ? elm;
 assert mixedShell.toolchains.node.vite-plus == null;
 assert singleNode.toolchains.node.packageManager.pname == "pnpm";
 assert bunShell.toolchains.bun.pname == "bun";
-assert evoatmoShell.toolchains ? java;
-assert evoatmoShell.toolchains ? kotlin;
-assert evoatmoShell.toolchains ? android;
-assert evoatmoShell.toolchains ? python;
-assert evoatmoShell.toolchains.python.uv == null;
-assert evoatmoShell.toolchains.java.version == 17;
-assert evoatmoShell.toolchains.java.jdk.drvPath == pkgs.jdk17.drvPath;
-assert evoatmoShell.toolchains.java.gradle != null;
-assert evoatmoShell.toolchains.kotlin.jdk.drvPath == pkgs.jdk17.drvPath;
-assert evoatmoShell.toolchains.kotlin.ktlint != null;
-assert evoatmoShell.toolchains.android.scrcpy != null;
-assert evoatmoShell.toolchains.android.sdk.name == "androidsdk";
-assert evoatmoShell.JAVA_HOME == "${pkgs.jdk17}";
-assert !(evoatmoShell ? ANDROID_HOME);
-assert androidDefaultShell.ANDROID_HOME == androidDefaultShell.toolchains.android.sdkRoot;
-assert androidDefaultShell.ANDROID_SDK_ROOT == androidDefaultShell.toolchains.android.sdkRoot;
+assert (
+  if hasAndroid then
+    evoatmoShell.toolchains ? java
+    && evoatmoShell.toolchains ? kotlin
+    && evoatmoShell.toolchains ? android
+    && evoatmoShell.toolchains ? python
+    && evoatmoShell.toolchains.python.uv == null
+    && lib.hasPrefix "17." evoatmoShell.toolchains.java.version
+    && evoatmoShell.toolchains.java.gradle != null
+    && evoatmoShell.toolchains.kotlin.jdk.drvPath == evoatmoShell.toolchains.java.jdk.drvPath
+    && evoatmoShell.toolchains.kotlin.ktlint != null
+    && evoatmoShell.toolchains.android.scrcpy != null
+    && evoatmoShell.toolchains.android.sdk.pname == "android-sdk"
+    && evoatmoShell.JAVA_HOME == "${evoatmoShell.toolchains.java.jdk}"
+    && !(evoatmoShell ? ANDROID_HOME)
+    && androidDefaultShell.ANDROID_HOME == androidDefaultShell.toolchains.android.sdkRoot
+    && androidDefaultShell.ANDROID_SDK_ROOT == androidDefaultShell.toolchains.android.sdkRoot
+  else
+    true
+);
 assert javaFullShell.toolchains.java.maven != null;
 assert javaFullShell.toolchains.java.lombok != null;
-assert standaloneKotlinShell.toolchains.kotlin.jdk.drvPath == pkgs.jdk17.drvPath;
-assert standaloneKotlinShell.JAVA_HOME == "${pkgs.jdk17}";
+assert lib.hasPrefix "17." standaloneKotlinShell.toolchains.kotlin.jdk.version;
+assert standaloneKotlinShell.JAVA_HOME == "${standaloneKotlinShell.toolchains.kotlin.jdk}";
 assert !androidUnlicensedEval.success;
 assert !kotlinMismatchEval.success;
 assert !badJavaEval.success;
 assert (
-  if pkgs.stdenv.hostPlatform.isLinux then
+  if hasAndroid && pkgs.stdenv.hostPlatform.isLinux then
     evoatmoShell.stdenv.drvPath != pkgs.stdenvNoCC.drvPath
-  else
+  else if hasAndroid then
     evoatmoShell.stdenv.drvPath == pkgs.stdenvNoCC.drvPath
+  else
+    true
 );
 assert (
   if hasBlaze then
@@ -219,7 +240,8 @@ assert (
         pnpm --version
         touch $out
       '';
-
+}
+// lib.optionalAttrs hasAndroid {
   # Exercise the android shellHook (preferLocal SDK resolution, PATH entries,
   # and local.properties creation/repair) without downloading the real SDK.
   toolchain-android-hook =
