@@ -71,6 +71,9 @@ in
   blaze ? null,
   forge ? null,
   bun ? null,
+  java ? null,
+  kotlin ? null,
+  android ? null,
   packages ? [ ],
   cc ? null,
   stdenv ? null,
@@ -240,6 +243,271 @@ let
     else
       throw "coffee: `bun` in toolchain expected bool, version string, attrset, derivation, or null.";
 
+  joinWithSetupHook = import ./join.nix { inherit lib pkgs; };
+
+  jdkFor =
+    label: version:
+    let
+      attr = "jdk${toString version}";
+    in
+    pkgs.${attr} or (throw ''
+      coffee: ${label} version "${toString version}" has no pkgs.${attr} in nixpkgs.
+      Pass a supported JDK major (such as 17, 21, or 25) or pass `jdk = pkgs.<jdk>;`.
+    '');
+
+  # Resolve java (nixpkgs-backed, see docs/template-policy.md).
+  javaNorm = normalize java false;
+  javaIsDrv = javaNorm ? drv;
+  javaArgs = if javaNorm.active or false then javaNorm.args else { };
+  javaEnabled = javaIsDrv || (javaNorm.active or false);
+  javaVersion = javaArgs.version or 25;
+  javaJdk =
+    if !javaEnabled then
+      null
+    else if javaIsDrv then
+      javaNorm.drv
+    else if (javaArgs.jdk or null) != null then
+      javaArgs.jdk
+    else
+      jdkFor "Java" javaVersion;
+  javaGradle =
+    let
+      spec = javaArgs.gradle or false;
+    in
+    if !javaEnabled || javaIsDrv || spec == false || spec == null then
+      null
+    else if lib.isDerivation spec then
+      spec
+    else if spec == true then
+      pkgs.gradle.override { java = javaJdk; }
+    else
+      throw "coffee: `java.gradle` expected bool, derivation, or null.";
+  javaMaven =
+    let
+      spec = javaArgs.maven or false;
+    in
+    if !javaEnabled || javaIsDrv || spec == false || spec == null then
+      null
+    else if lib.isDerivation spec then
+      spec
+    else if spec == true then
+      pkgs.maven.override { jdk_headless = javaJdk; }
+    else
+      throw "coffee: `java.maven` expected bool, derivation, or null.";
+  javaLombok =
+    let
+      spec = javaArgs.lombok or false;
+    in
+    if !javaEnabled || javaIsDrv || spec == false || spec == null then
+      null
+    else if lib.isDerivation spec then
+      spec
+    else if spec == true then
+      pkgs.lombok.override { jdk = javaJdk; }
+    else
+      throw "coffee: `java.lombok` expected bool, derivation, or null.";
+  javaPkg =
+    if !javaEnabled then
+      null
+    else if javaIsDrv then
+      javaNorm.drv
+    else
+      joinWithSetupHook {
+        name = "java-toolchain-${toString javaVersion}";
+        paths = [
+          javaJdk
+        ]
+        ++ lib.optional (javaGradle != null) javaGradle
+        ++ lib.optional (javaMaven != null) javaMaven;
+        setupHook = ''
+          export JAVA_HOME=${javaJdk}
+        ''
+        + lib.optionalString (javaLombok != null) ''
+          case " ''${JAVA_TOOL_OPTIONS:-} " in
+            *"-javaagent:${javaLombok}/share/java/lombok.jar"*) ;;
+            *) export JAVA_TOOL_OPTIONS="-javaagent:${javaLombok}/share/java/lombok.jar''${JAVA_TOOL_OPTIONS:+ $JAVA_TOOL_OPTIONS}" ;;
+          esac
+        '';
+        passthru = {
+          jdk = javaJdk;
+          gradle = javaGradle;
+          maven = javaMaven;
+          lombok = javaLombok;
+          version = javaVersion;
+        };
+        meta = {
+          description = "JDK ${toString javaVersion}${
+            lib.optionalString (javaGradle != null) " with Gradle"
+          }${lib.optionalString (javaMaven != null) " and Maven"}";
+        };
+      };
+
+  # Resolve kotlin (nixpkgs-backed, reuses `java`'s JDK when both are enabled).
+  kotlinNorm = normalize kotlin false;
+  kotlinIsDrv = kotlinNorm ? drv;
+  kotlinArgs = if kotlinNorm.active or false then kotlinNorm.args else { };
+  kotlinEnabled = kotlinIsDrv || (kotlinNorm.active or false);
+  kotlinJavaVersion = kotlinArgs.javaVersion or null;
+  kotlinJdk =
+    if !kotlinEnabled || kotlinIsDrv then
+      null
+    else if (kotlinArgs.jdk or null) != null then
+      kotlinArgs.jdk
+    else if javaJdk != null then
+      if kotlinJavaVersion != null && toString kotlinJavaVersion != toString javaVersion then
+        throw ''
+          coffee: `kotlin.javaVersion` (${toString kotlinJavaVersion}) disagrees with `java.version` (${toString javaVersion}).
+          Remove `kotlin.javaVersion` to reuse `java`'s JDK, or set both to the same version.
+        ''
+      else
+        javaJdk
+    else
+      jdkFor "Kotlin JDK" (if kotlinJavaVersion != null then kotlinJavaVersion else 25);
+  kotlinCompiler =
+    if !kotlinEnabled || kotlinIsDrv then null else pkgs.kotlin.override { jre = kotlinJdk; };
+  kotlinKtlint =
+    let
+      spec = kotlinArgs.ktlint or false;
+    in
+    if !kotlinEnabled || kotlinIsDrv || spec == false || spec == null then
+      null
+    else if lib.isDerivation spec then
+      spec
+    else if spec == true then
+      pkgs.ktlint
+    else
+      throw "coffee: `kotlin.ktlint` expected bool, derivation, or null.";
+  kotlinPkg =
+    if !kotlinEnabled then
+      null
+    else if kotlinIsDrv then
+      kotlinNorm.drv
+    else
+      joinWithSetupHook {
+        name = "kotlin-toolchain";
+        paths = [ kotlinCompiler ] ++ lib.optional (kotlinKtlint != null) kotlinKtlint;
+        setupHook = lib.optionalString (javaPkg == null) ''
+          export JAVA_HOME=${kotlinJdk}
+        '';
+        passthru = {
+          kotlin = kotlinCompiler;
+          ktlint = kotlinKtlint;
+          jdk = kotlinJdk;
+        };
+        meta = {
+          description = "Kotlin compiler${lib.optionalString (kotlinKtlint != null) " with ktlint"}";
+        };
+      };
+
+  # Resolve android SDK via nixpkgs' androidenv.composeAndroidPackages.
+  # Only androidenv receives an unfree/license-accepted nixpkgs import when the
+  # caller explicitly sets `android.acceptLicense = true` (or already configured
+  # pkgs.config); free companion tools always come from `pkgs`.
+  androidNorm = normalize android false;
+  androidIsDrv = androidNorm ? drv;
+  androidArgs = if androidNorm.active or false then androidNorm.args else { };
+  androidEnabled = androidIsDrv || (androidNorm.active or false);
+  androidAcceptLicense = androidArgs.acceptLicense or false;
+  androidAlreadyAllowed =
+    (pkgs.config.allowUnfree or false) && (pkgs.config.android_sdk.accept_license or false);
+  androidPkgs =
+    if !androidEnabled || androidIsDrv then
+      null
+    else if androidAlreadyAllowed then
+      pkgs
+    else if androidAcceptLicense then
+      import pkgs.path {
+        inherit system;
+        config = pkgs.config // {
+          allowUnfree = true;
+          android_sdk = (pkgs.config.android_sdk or { }) // {
+            accept_license = true;
+          };
+        };
+      }
+    else
+      throw ''
+        coffee: `android` requires an unfree Android SDK license.
+        Pass `android.acceptLicense = true;` to accept Google's Android SDK license,
+        or configure nixpkgs with `allowUnfree = true` and `android_sdk.accept_license = true`.
+      '';
+  androidComposition =
+    if !androidEnabled || androidIsDrv then
+      null
+    else
+      androidPkgs.androidenv.composeAndroidPackages (
+        lib.optionalAttrs (androidArgs ? buildToolsVersions && androidArgs.buildToolsVersions != null) {
+          inherit (androidArgs) buildToolsVersions;
+        }
+        // lib.optionalAttrs (androidArgs ? platformVersions && androidArgs.platformVersions != null) {
+          inherit (androidArgs) platformVersions;
+        }
+        // {
+          includeEmulator = androidArgs.includeEmulator or false;
+        }
+        // (androidArgs.composeArgs or { })
+      );
+  androidSdk =
+    if !androidEnabled then
+      null
+    else if androidIsDrv then
+      androidNorm.drv
+    else
+      androidComposition.androidsdk;
+  androidScrcpy =
+    let
+      spec = androidArgs.scrcpy or false;
+    in
+    if !androidEnabled || androidIsDrv || spec == false || spec == null then
+      null
+    else if lib.isDerivation spec then
+      spec
+    else if spec == true then
+      pkgs.scrcpy
+    else
+      throw "coffee: `android.scrcpy` expected bool, derivation, or null.";
+  androidNativeLibs = if androidIsDrv then false else androidArgs.nativeLibs or true;
+  androidPreferLocal = if androidIsDrv then false else androidArgs.preferLocal or false;
+  androidLocalProperties = if androidIsDrv then false else androidArgs.localProperties or false;
+  androidSdkRoot = if androidSdk == null then null else "${androidSdk}/libexec/android-sdk";
+  androidPkg =
+    if !androidEnabled then
+      null
+    else if androidIsDrv then
+      androidNorm.drv
+    else
+      joinWithSetupHook {
+        name = "android-toolchain";
+        paths = [
+          androidSdk
+        ]
+        ++ lib.optional (androidScrcpy != null) androidScrcpy
+        ++ lib.optionals androidNativeLibs (
+          [
+            pkgs.ncurses
+            pkgs.zlib
+          ]
+          ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.patchelf
+        );
+        passthru = {
+          sdk = androidSdk;
+          composition = androidComposition;
+          scrcpy = androidScrcpy;
+          sdkRoot = androidSdkRoot;
+        };
+        meta = {
+          description = "Android SDK environment${lib.optionalString (androidScrcpy != null) " with scrcpy"}";
+        };
+      };
+
+  activeJavaHome =
+    if javaJdk != null then
+      "${javaJdk}"
+    else if kotlinJdk != null then
+      "${kotlinJdk}"
+    else
+      null;
+
   toolchains = lib.filterAttrs (_: v: v != null) {
     rust = rustPkg;
     node = nodePkg;
@@ -255,6 +523,9 @@ let
     blaze = blazePkg;
     forge = forgePkg;
     bun = bunPkg;
+    java = javaPkg;
+    kotlin = kotlinPkg;
+    android = androidPkg;
   };
 
   extraPackages = if builtins.isFunction packages then packages pkgs else packages;
@@ -263,14 +534,17 @@ let
   # mkShell (unless llvm is included, which provides its own cc-wrapper).
   needsCC =
     llvmPkg == null
-    && lib.any (p: p != null) [
-      rustPkg
-      goPkg
-      zigPkg
-      leanPkg
-      blazePkg
-      forgePkg
-    ];
+    && (
+      lib.any (p: p != null) [
+        rustPkg
+        goPkg
+        zigPkg
+        leanPkg
+        blazePkg
+        forgePkg
+      ]
+      || (androidPkg != null && androidNativeLibs && pkgs.stdenv.hostPlatform.isLinux)
+    );
   useCC = if cc != null then cc else needsCC;
   baseMkShell = if useCC then pkgs.mkShell else pkgs.mkShellNoCC;
   mkShellFn = if stdenv != null then baseMkShell.override { inherit stdenv; } else baseMkShell;
@@ -294,10 +568,52 @@ let
   nodeBinHook = lib.optionalString (nodeBinEnabled && nodePkg != null) ''
     export PATH="$PWD/node_modules/.bin:$PATH"
   '';
+  javaHook = lib.optionalString (activeJavaHome != null && (javaIsDrv || kotlinIsDrv)) ''
+    export JAVA_HOME="${activeJavaHome}"
+  '';
+  androidHook = lib.optionalString (androidSdkRoot != null) (
+    (
+      if androidPreferLocal then
+        ''
+          if [ -z "''${ANDROID_HOME:-}" ]; then
+            if [ -d "$HOME/Library/Android/sdk" ]; then
+              export ANDROID_HOME="$HOME/Library/Android/sdk"
+            elif [ -d "$HOME/Android/Sdk" ]; then
+              export ANDROID_HOME="$HOME/Android/Sdk"
+            else
+              export ANDROID_HOME="${androidSdkRoot}"
+            fi
+          fi
+        ''
+      else
+        ''
+          export ANDROID_HOME="${androidSdkRoot}"
+        ''
+    )
+    + ''
+      export ANDROID_SDK_ROOT="$ANDROID_HOME"
+      export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+    ''
+    + lib.optionalString androidLocalProperties ''
+      if [ -n "''${ANDROID_HOME:-}" ] && [ -w . ]; then
+        if [ -f "local.properties" ]; then
+          current_sdk=$(grep -E '^sdk\.dir=' local.properties | head -n1 | cut -d'=' -f2- || true)
+          if [ -n "$current_sdk" ] && [ ! -d "$current_sdk" ]; then
+            tmp_local=$(mktemp local.properties.XXXXXX)
+            sed "s|^sdk\.dir=.*|sdk.dir=$ANDROID_HOME|" local.properties > "$tmp_local" && mv "$tmp_local" local.properties
+          fi
+        else
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+        fi
+      fi
+    ''
+  );
 
   combinedHook = lib.concatStringsSep "\n" (
     lib.filter (s: s != "") [
       nodeBinHook
+      javaHook
+      androidHook
       venvHook
       shellHook
     ]
@@ -307,6 +623,13 @@ let
     (lib.optionalAttrs (pythonVenv && pythonPkg != null) {
       PIP_DISABLE_PIP_VERSION_CHECK = "1";
     })
+    // lib.optionalAttrs (activeJavaHome != null) {
+      JAVA_HOME = activeJavaHome;
+    }
+    // lib.optionalAttrs (androidSdkRoot != null && !androidPreferLocal) {
+      ANDROID_HOME = androidSdkRoot;
+      ANDROID_SDK_ROOT = androidSdkRoot;
+    }
     // env;
 in
 mkShellFn (

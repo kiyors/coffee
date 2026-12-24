@@ -58,6 +58,35 @@ Individual language builders (`coffee.lib.${system}.node.toolchain { ... }`,
 `coffee.lib.${system}.rust.fromToolchainFile { ... }`, etc.) also work on their
 own inside `pkgs.mkShell` or `packages`.
 
+`coffee.lib.${system}.toolchain` also supports nixpkgs-backed `java`, `kotlin`,
+and `android` options (not pinned upstream in `data/`, per
+[docs/template-policy.md](docs/template-policy.md)) for JVM and Android dev
+shells — see [docs/android.md](docs/android.md) for the full option reference,
+license handling, and `local.properties` behavior:
+
+```nix
+coffee.lib.${system}.toolchain {
+  java = {
+    version = 17; # pkgs.jdk17; also supports gradle, maven, lombok, jdk
+    gradle = true;
+  };
+  kotlin = {
+    ktlint = true; # reuses java's JDK when both are enabled
+  };
+  android = {
+    acceptLicense = true; # required unless pkgs.config already accepts Android SDK license
+    buildToolsVersions = [ "36.0.0" ];
+    platformVersions = [ "36" ];
+    includeEmulator = false;
+    scrcpy = true;
+    preferLocal = true; # check $HOME/Library/Android/sdk and $HOME/Android/Sdk before Nix SDK
+    localProperties = true; # create or repair local.properties sdk.dir
+  };
+  python.uv = false;
+  packages = pkgs: [ pkgs.just ];
+}
+```
+
 ### 3. Install user-wide with Home Manager
 
 ```nix
@@ -151,6 +180,7 @@ settings.nixd.options.coffee.expr =
 | [docs/laravel.md](docs/laravel.md)                 | Laravel CLI (`laravel/cli`) and PHP / Go / Rust templates          |
 | [docs/llvm.md](docs/llvm.md)                       | LLVM toolchains, clang wrapping, release window                    |
 | [docs/lean.md](docs/lean.md)                       | Lean 4 toolchains, Lake and the bundled toolchain                  |
+| [docs/android.md](docs/android.md)                 | Nixpkgs-backed `java`, `kotlin`, and `android` dev-shell options   |
 | [docs/templates.md](docs/templates.md)             | All templates, `coffee init` / `add`, overlay                      |
 | [docs/versions.md](docs/versions.md)               | Pinned releases, the update window, staying on one release         |
 | [docs/template-policy.md](docs/template-policy.md) | Pinned vs. nixpkgs-only template policy                            |

@@ -65,7 +65,12 @@ The design rests on two ideas:
 - `default.nix`: `{ pkgs } -> { rust, node, deno, elm, python, go, zig, tsrs, laravel, llvm, lean, blaze, toolchain, cli, cli-full }`, everything coffee provides for one nixpkgs
   instance. The flake, the overlay (`overlay.nix` → `pkgs.coffee`) and non-flake users all
   call it, so there is exactly one place where the pieces are wired together. `lib/common/toolchain.nix`
-  implements `coffee.lib.${system}.toolchain` (the composable devShell builder with `dir` auto-detection).
+  implements `coffee.lib.${system}.toolchain` (the composable devShell builder with `dir` auto-detection,
+  plus opt-in nixpkgs-backed `java`, `kotlin`, and `android` helpers). Those three stay in
+  `lib/common/toolchain.nix` rather than `lib/<lang>/` because they have no `data/` pins; when
+  `android.acceptLicense = true` is passed and `pkgs.config` does not already allow unfree Android
+  SDK packages, only `androidenv.composeAndroidPackages` receives a re-imported `pkgs.path`, while
+  companion tools stay on `pkgs` and Linux adds `patchelf` plus `mkShell`'s C compiler (`needsCC`).
 - `lib/common/systems.nix`: the supported systems (`x86_64-linux`, `aarch64-linux`,
   `aarch64-darwin`), meaning the ones that both nixpkgs and the fork's releases support. The
   CLI's `HOSTS` in `crates/upstream/src/manifest.rs` must list the same systems in the same
