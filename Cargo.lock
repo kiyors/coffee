@@ -410,7 +410,7 @@ dependencies = [
 
 [[package]]
 name = "coffee"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -698,7 +698,7 @@ dependencies = [
 
 [[package]]
 name = "doctor"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "serde_json",
@@ -1105,7 +1105,7 @@ dependencies = [
 
 [[package]]
 name = "init"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "serde_json",
@@ -1462,7 +1462,7 @@ dependencies = [
 
 [[package]]
 name = "pins"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "indexmap",
@@ -2251,7 +2251,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "upstream"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "base64",
