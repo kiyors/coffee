@@ -393,16 +393,19 @@ so every CI run also proves that the toolchain packages a real crate. Its source
 cut down to the Cargo manifests, `crates/` without Nix or Markdown, and
 `data/node/release-keys.asc`, so editing docs or Nix does not rebuild the CLI.
 
-There are five crates. The first cut is the one that matters to users, what the user build
-compiles; the second follows the one layering the network code already has.
+The workspace contains thirteen crates split by capability:
 
-- `crates/coffee`: the `coffee` binary, only clap and dispatch. Its default `net` feature
-  is nothing but the optional `pins` dependency, so the user build (`cli`,
-  `packages.coffee`, what `apps.default` runs) leaves out rustls, ring and every other
-  network dependency by not depending on them, not through `#[cfg]` in library code. The
-  package builds and tests with `--package`, so that build never compiles `pins` or `upstream`.
-- `crates/doctor`: `doctor` alone. It may not reach the network, and its dependencies
-  (`serde_json`, `toml`) are all the user build adds to the binary.
+- `crates/coffee`: the `coffee` binary, clap dispatch, `templates`, and `generate-completion`
+  (when `maint` is enabled). Its default features are `net` and `maint`:
+  - `net` enables `pins` (`update`, `pin`) and the TLS/GPG/hashing stack (`upstream`). The user
+    build (`cli`, `packages.coffee`, `apps.default`) builds with `--no-default-features --features maint`,
+    leaving out `pins` and `upstream`.
+  - `maint` enables the machine maintenance crates below (`reap-zombies`, `system-cleanup`/`clean`,
+    `clean-tmp`, `clean-clutter`/`clean-files`, `space`, `up`, `generate-completion`, and the
+    system checks in unified `doctor`). A bare `--no-default-features` build compiles only `init`,
+    `add`, and toolchain `doctor`.
+- `crates/doctor`: project toolchain checks (`doctor`). It may not reach the network, and its
+  dependencies (`serde_json`, `toml`) are minimal.
 - `crates/init`: `init [--force]`, which writes a `flake.nix` using `coffee.lib.forAllSystems`
   and `coffee.lib.${system}.toolchain { dir = ./.; }` (plus `rust.manifest = rust-manifest` for
   numbered Rust channels), letting `lib/common/toolchain.nix` resolve `rust-toolchain(.toml)`,
@@ -419,6 +422,15 @@ compiles; the second follows the one layering the network code already has.
   re-exports `upstream`'s modules, so `crate::http` and the rest read as they do in one crate.
   Adding a language means a step in `pins/src/update/` and, when it needs a new upstream
   format, a model in `upstream`.
+- Maintenance crates (`maint` feature):
+  - `crates/common`: shared helpers (`cmd`, `log`, `tool`, `ui` including `strip_ansi`, `notify`).
+  - `crates/space`: `coffee space` and disk accounting (`Volume`, `dir_size`, `usage_rows`, `total_free`).
+  - `crates/reap`: `coffee reap-zombies`, `ReapArgs` (including `background_agent_policy()`), and `any_process_matches`.
+  - `crates/tmp`: `coffee clean-tmp` (`/tmp` scanner with age guard and protection lists).
+  - `crates/clutter`: `coffee clean-clutter` (`clean-files`) repo clutter scanner.
+  - `crates/clean`: `coffee system-cleanup` (`clean`) pure command planner and `deep` cache cleanup.
+  - `crates/sys-doctor`: machine maintenance health report integrated into `coffee doctor`.
+  - `crates/up`: `coffee up` updater for `pkgs/` and `overlays/` using `serde_json` and `base64`.
 
 Everything is a library, so the trimming and parsing rules are tested without a network or a
 process.

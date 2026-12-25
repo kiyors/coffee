@@ -132,8 +132,8 @@ coffee.lib.${system}.toolchain {
 | `lean`                  | Newest pinned Lean 4 release                                     |
 | `blaze`                 | Experimental `blaze` (`aarch64-linux` and `aarch64-darwin` only) |
 | `forge`                 | Experimental Forge codegen backend and shared build cache        |
-| `coffee`                | User CLI (`init`, `add`, `doctor`)                               |
-| `coffee-full`           | Maintainer CLI (`init`, `add`, `doctor`, `update`, `pin`)        |
+| `coffee`                | User CLI (`init`, `add`, `doctor`, and maintenance commands)     |
+| `coffee-full`           | Maintainer CLI (`coffee` plus `update` and `pin`)                |
 
 ### Library & modules
 
