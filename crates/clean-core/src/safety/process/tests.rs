@@ -165,3 +165,45 @@ fn kern_procargs2_parser_extracts_argv() {
     let args = macos::parse_kern_procargs2(&buf);
     assert_eq!(args, vec!["cat", "foo/bar"]);
 }
+
+#[test]
+fn holders_for_paths_deduplicates_and_matches_prefixes_strictly() {
+    let dir = TestDir::new("proc-multi");
+    let target = dir.path().join("tmp-a");
+    let sibling = dir.path().join("tmp-a-sibling");
+    let link = dir.path().join("tmp-a-link");
+    std::fs::create_dir_all(&target).unwrap();
+    std::fs::create_dir_all(&sibling).unwrap();
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+
+    let snap = ProcessSnapshot::from_records(vec![
+        ProcessRecord {
+            pid: 301,
+            exe: None,
+            cwd: Some(target.join("nested")),
+            open_fds: vec![target.join("f1"), link.join("f2")],
+            mappings: vec![],
+            args: vec!["tool".into(), format!("--dir={}", link.display())],
+        },
+        ProcessRecord {
+            pid: 302,
+            exe: None,
+            cwd: Some(sibling),
+            open_fds: vec![],
+            mappings: vec![],
+            args: vec![],
+        },
+    ]);
+
+    let holders = snap.holders_for_paths(&[target.as_path(), link.as_path()]);
+    assert_eq!(holders.len(), 3);
+    assert_eq!(holders[0].pid, 301);
+    assert_eq!(holders[0].kind, HolderKind::Cwd);
+    assert_eq!(holders[1].pid, 301);
+    assert_eq!(holders[1].kind, HolderKind::OpenFd);
+    assert_eq!(holders[1].detail, target.join("f1").display().to_string());
+    assert_eq!(holders[2].pid, 301);
+    assert_eq!(holders[2].kind, HolderKind::Argument);
+    // Sibling prefix must never match `tmp-a`.
+    assert!(snap.holders_for_path(&dir.path().join("tmp")).is_empty());
+}

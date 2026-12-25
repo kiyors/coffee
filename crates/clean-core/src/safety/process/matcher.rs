@@ -55,33 +55,16 @@ pub(super) fn compute_snapshot_id(
     out
 }
 
-pub(super) fn path_holds_target(
+pub(super) fn resolve_cached<'a>(
     candidate: &Path,
-    target_lex: &Path,
-    target_phys: &Path,
-    cache: &mut HashMap<PathBuf, (PathBuf, PathBuf)>,
-) -> bool {
-    if !candidate.is_absolute() {
-        return false;
+    cache: &'a mut HashMap<PathBuf, (PathBuf, PathBuf)>,
+) -> &'a (PathBuf, PathBuf) {
+    if !cache.contains_key(candidate) {
+        let lex = normalize_lexical(candidate);
+        let phys = resolve_physical_best_effort(&lex);
+        cache.insert(candidate.to_path_buf(), (lex, phys));
     }
-    let (cand_lex, cand_phys) = match cache.get(candidate) {
-        Some(pair) => pair,
-        None => {
-            let lex = normalize_lexical(candidate);
-            let phys = resolve_physical_best_effort(&lex);
-            cache.entry(candidate.to_path_buf()).or_insert((lex, phys))
-        }
-    };
-    if is_equal_or_beneath(cand_lex, target_lex) || is_equal_or_beneath(cand_lex, target_phys) {
-        return true;
-    }
-    cand_phys != cand_lex
-        && (is_equal_or_beneath(cand_phys, target_lex)
-            || is_equal_or_beneath(cand_phys, target_phys))
-}
-
-pub(super) fn is_equal_or_beneath(candidate: &Path, target: &Path) -> bool {
-    candidate == target || candidate.starts_with(target)
+    cache.get(candidate).expect("inserted above")
 }
 
 /// Extract literal path candidates from a single argv entry.
