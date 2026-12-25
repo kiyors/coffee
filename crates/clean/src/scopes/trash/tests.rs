@@ -87,3 +87,28 @@ fn trash_scope_never_deletes_the_root_or_a_new_holder() {
         assert!(!root.join("folder").exists());
     });
 }
+
+#[test]
+fn trash_only_discovery_skips_process_probe_when_missing_or_empty() {
+    struct PanicProbe;
+    impl crate::safety::process::ProcessProbe for PanicProbe {
+        fn snapshot(
+            &mut self,
+            _force_refresh: bool,
+        ) -> Result<ProcessSnapshot, crate::safety::process::ProcessProbeError> {
+            panic!("process probe must not run when Trash is missing or empty");
+        }
+    }
+
+    super::super::scope_tests::with_home(Scope::Trash, |input| {
+        let mut probe = PanicProbe;
+        // Missing Trash.
+        let built = engine::discover_and_seal_plan(&input, &mut probe).unwrap();
+        assert!(built.plan.actions.is_empty());
+
+        // Existing empty Trash.
+        fs::create_dir_all(resolve_user_trash_dir(input.home)).unwrap();
+        let built = engine::discover_and_seal_plan(&input, &mut probe).unwrap();
+        assert!(built.plan.actions.is_empty());
+    });
+}

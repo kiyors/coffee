@@ -9,7 +9,24 @@ pub fn discover_and_seal_plan(
     let mut combined = DiscoveryOutput::default();
     let mut pending_helper: Option<PendingHelper> = None;
 
-    let needs_process_snapshot = input.scopes.iter().any(|&s| s != Scope::Nix);
+    let has_non_nix = input.scopes.iter().any(|&s| s != Scope::Nix);
+    let only_trash_needs_processes = input.scopes.contains(&Scope::Trash)
+        && input
+            .scopes
+            .iter()
+            .all(|&s| matches!(s, Scope::Nix | Scope::Trash));
+    // Preflight Trash before probing processes so TCC refusal (EPERM on ~/.Trash)
+    // or an empty/missing Trash skips the expensive live process snapshot.
+    let prepared_trash = if only_trash_needs_processes {
+        scopes::trash::preflight(input).map_err(PlanBuildError::Refused)?
+    } else {
+        None
+    };
+    let needs_process_snapshot = if only_trash_needs_processes {
+        prepared_trash.is_some()
+    } else {
+        has_non_nix
+    };
     let process_snapshot = if needs_process_snapshot {
         match probe.snapshot(false) {
             Ok(snap) if !snap.unreadable_pids().is_empty() => {
@@ -79,6 +96,9 @@ pub fn discover_and_seal_plan(
     };
 
     for &scope in input.scopes {
+        if scope == Scope::Trash && only_trash_needs_processes && prepared_trash.is_none() {
+            continue;
+        }
         if scope != Scope::Nix && process_snapshot.is_none() {
             continue;
         }
@@ -92,7 +112,11 @@ pub fn discover_and_seal_plan(
             }
             Scope::Trash => {
                 let snap = process_snapshot.as_ref().expect("checked above");
-                scopes::trash::discover(input, snap).map_err(PlanBuildError::Refused)?
+                if let Some(ref prepared) = prepared_trash {
+                    scopes::trash::discover_prepared(prepared, input, snap)
+                } else {
+                    scopes::trash::discover(input, snap).map_err(PlanBuildError::Refused)?
+                }
             }
             Scope::Caches => {
                 let snap = process_snapshot.as_ref().expect("checked above");

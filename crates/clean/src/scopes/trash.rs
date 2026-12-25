@@ -14,20 +14,20 @@ use crate::safety::trash::{freedesktop_info_dir, resolve_user_trash_dir};
 use std::ffi::{CStr, CString, OsStr};
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-struct Root<'a> {
-    path: &'a Path,
+struct Root {
+    path: PathBuf,
     fd: OwnedFd,
     identity: FileIdentity,
     case: Option<bool>,
 }
 
-impl<'a> Root<'a> {
-    fn open(path: &'a Path, uid: u32) -> Result<Self, String> {
-        let fd = open_root_no_follow(path).map_err(|e| e.message)?;
-        let stat = fstat_fd(fd.as_fd(), path).map_err(|e| e.message)?;
+impl Root {
+    fn open(path: PathBuf, uid: u32) -> Result<Self, String> {
+        let fd = open_root_no_follow(&path).map_err(|e| e.message)?;
+        let stat = fstat_fd(fd.as_fd(), &path).map_err(|e| e.message)?;
         if stat.uid != uid || super::is_dataless(&stat) {
             return Err(format!("coffee: cannot verify ownership and availability of Trash directory `{}`; inspect it manually",path.display()));
         }
@@ -81,7 +81,7 @@ impl<'a> Root<'a> {
         }
         let audit = crate::scopes::check_target_subtree_at(
             Some(self.fd.as_fd()),
-            self.path,
+            &self.path,
             relative,
             &stat,
             self.identity.dev,
@@ -96,7 +96,7 @@ impl<'a> Root<'a> {
             scope: Scope::Trash,
             kind: ActionKind::Remove,
             target: TargetRef {
-                root: self.path.to_owned(),
+                root: self.path.clone(),
                 relative: relative.to_owned(),
                 identity: stat.identity,
                 kind: TargetKind::TrashEntry,
@@ -104,7 +104,7 @@ impl<'a> Root<'a> {
             display: full.display().to_string(),
             estimate: audit.estimate,
             proof: Proof::TrashEntry {
-                contents: self.path.to_owned(),
+                contents: self.path.clone(),
             },
             guards: vec![
                 Guard::OwnedByUser {
@@ -131,43 +131,81 @@ impl<'a> Root<'a> {
     }
 }
 
-pub fn discover(
-    input: &PlanBuildInput<'_>,
-    snap: &ProcessSnapshot,
-) -> Result<DiscoveryOutput, String> {
-    discover_at(&resolve_user_trash_dir(input.home), input, snap)
+pub(crate) struct PreparedTrash {
+    files: Root,
+    info: Option<Root>,
+    names: Vec<CString>,
 }
 
-fn discover_at(
-    path: &Path,
-    input: &PlanBuildInput<'_>,
-    snap: &ProcessSnapshot,
-) -> Result<DiscoveryOutput, String> {
-    let mut out = DiscoveryOutput::default();
-    if matches!(std::fs::symlink_metadata(path), Err(e) if e.kind()==std::io::ErrorKind::NotFound) {
-        return Ok(out);
+/// Open and list the Trash directory read-only/no-follow before probing processes.
+///
+/// Returns `Ok(None)` when Trash is missing or empty, so callers can skip an
+/// expensive process snapshot on macOS when TCC refuses `~/.Trash` or nothing
+/// needs holder checks.
+pub(crate) fn preflight(input: &PlanBuildInput<'_>) -> Result<Option<PreparedTrash>, String> {
+    preflight_at(&resolve_user_trash_dir(input.home), input.expected_uid)
+}
+
+fn preflight_at(path: &Path, uid: u32) -> Result<Option<PreparedTrash>, String> {
+    if matches!(std::fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+    {
+        return Ok(None);
     }
-    let files = Root::open(path, input.expected_uid)?;
+    let files = Root::open(path.to_path_buf(), uid)?;
     let info_path = freedesktop_info_dir(path);
-    let info = info_path
-        .as_deref()
-        .map(|p| Root::open(p, input.expected_uid))
-        .transpose()?;
+    let info = info_path.map(|p| Root::open(p, uid)).transpose()?;
     if info
         .as_ref()
         .is_some_and(|i| i.identity.dev != files.identity.dev)
     {
         return Err("coffee: Trash contents and restore records are on different volumes; inspect Trash manually".into());
     }
+    let names = read_dir_names_fd(files.fd.as_fd())?;
+    if names.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(PreparedTrash { files, info, names }))
+}
+
+pub fn discover(
+    input: &PlanBuildInput<'_>,
+    snap: &ProcessSnapshot,
+) -> Result<DiscoveryOutput, String> {
+    match preflight(input)? {
+        Some(prepared) => Ok(discover_prepared(&prepared, input, snap)),
+        None => Ok(DiscoveryOutput::default()),
+    }
+}
+
+#[cfg(test)]
+fn discover_at(
+    path: &Path,
+    input: &PlanBuildInput<'_>,
+    snap: &ProcessSnapshot,
+) -> Result<DiscoveryOutput, String> {
+    match preflight_at(path, input.expected_uid)? {
+        Some(prepared) => Ok(discover_prepared(&prepared, input, snap)),
+        None => Ok(DiscoveryOutput::default()),
+    }
+}
+
+pub(crate) fn discover_prepared(
+    prepared: &PreparedTrash,
+    input: &PlanBuildInput<'_>,
+    snap: &ProcessSnapshot,
+) -> DiscoveryOutput {
+    let mut out = DiscoveryOutput::default();
+    let files = &prepared.files;
+    let info = prepared.info.as_ref();
     let mut ledger = InodeLedger::new();
-    for name in read_dir_names_fd(files.fd.as_fd())? {
+    for name in &prepared.names {
         // Use a scratch ledger per entry so rejected/unpaired entries never pollute
         // hardlink deduplication for later accepted Trash items.
         let mut entry_ledger = InodeLedger::new();
         let pair = (|| {
             // Check sibling `.trashinfo` first on freedesktop Trash so unpaired
             // entries neither trigger a full subtree walk nor mark discovery incomplete.
-            let info_action = if let Some(info) = &info {
+            let info_action = if let Some(info) = info {
                 let mut bytes = name.as_bytes().to_vec();
                 bytes.extend_from_slice(b".trashinfo");
                 let record_name = CString::new(bytes).expect("directory names contain no NUL");
@@ -200,7 +238,7 @@ fn discover_at(
             };
 
             let item = files.candidate(
-                &name,
+                name,
                 out.actions.len(),
                 input,
                 snap,
@@ -234,14 +272,14 @@ fn discover_at(
                 exclude(
                     &mut out,
                     Scope::Trash,
-                    path.join(OsStr::from_bytes(name.as_bytes())),
+                    files.path.join(OsStr::from_bytes(name.as_bytes())),
                     reason,
                     detail,
                 );
             }
         }
     }
-    Ok(out)
+    out
 }
 
 #[cfg(test)]
