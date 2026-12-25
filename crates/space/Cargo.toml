@@ -1,0 +1,17 @@
+[package]
+name = "space"
+description = "`coffee space`: disk usage accounting and largest-directory reporting"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+clap.workspace = true
+colored.workspace = true
+common.workspace = true
+sysinfo.workspace = true
+
+[lints]
+workspace = true
