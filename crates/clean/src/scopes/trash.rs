@@ -1,0 +1,248 @@
+//! Empty only direct entries. A freedesktop restore record must survive a failed deletion.
+
+use super::{exclude, read_dir_names_fd, DiscoveryOutput, SubtreeReject};
+use crate::accounting::InodeLedger;
+use crate::engine::PlanBuildInput;
+use crate::plan::{
+    Action, ActionId, ActionKind, ExclusionReason, FileIdentity, Guard, Proof, Scope, Sink,
+    TargetKind, TargetRef,
+};
+use crate::safety::deny::DenyContext;
+use crate::safety::path::{fstat_fd, fstatat_nofollow, open_root_no_follow, volume_case_sensitive};
+use crate::safety::process::ProcessSnapshot;
+use crate::safety::trash::{freedesktop_info_dir, resolve_user_trash_dir};
+use std::ffi::{CStr, CString, OsStr};
+use std::os::fd::{AsFd, OwnedFd};
+use std::os::unix::ffi::OsStrExt;
+use std::path::Path;
+use std::time::Duration;
+
+struct Root<'a> {
+    path: &'a Path,
+    fd: OwnedFd,
+    identity: FileIdentity,
+    case: Option<bool>,
+}
+
+impl<'a> Root<'a> {
+    fn open(path: &'a Path, uid: u32) -> Result<Self, String> {
+        let fd = open_root_no_follow(path).map_err(|e| e.message)?;
+        let stat = fstat_fd(fd.as_fd(), path).map_err(|e| e.message)?;
+        if stat.uid != uid || super::is_dataless(&stat) {
+            return Err(format!("coffee: cannot verify ownership and availability of Trash directory `{}`; inspect it manually",path.display()));
+        }
+        Ok(Self {
+            path,
+            case: volume_case_sensitive(fd.as_fd()),
+            fd,
+            identity: stat.identity,
+        })
+    }
+
+    fn candidate(
+        &self,
+        name: &CStr,
+        index: usize,
+        input: &PlanBuildInput<'_>,
+        snap: &ProcessSnapshot,
+        ledger: &mut InodeLedger,
+        record: bool,
+    ) -> Result<Action, SubtreeReject> {
+        let relative = Path::new(OsStr::from_bytes(name.to_bytes()));
+        let full = self.path.join(relative);
+        let stat = fstatat_nofollow(self.fd.as_fd(), name, &full)
+            .map_err(|e| SubtreeReject::Io(e.message))?;
+        if (record && !stat.is_file())
+            || !(stat.is_dir() || stat.is_file() || stat.is_symlink())
+            || full.to_str().is_none()
+        {
+            return Err(SubtreeReject::Exclusion(
+                ExclusionReason::ProtectedPath,
+                "unsupported Trash entry or restore record".into(),
+            ));
+        }
+        if let Some(hit) = input.denylist.check(
+            &full,
+            DenyContext {
+                allow_trash_contents: true,
+                ..Default::default()
+            },
+        ) {
+            return Err(SubtreeReject::Exclusion(
+                ExclusionReason::ProtectedPath,
+                hit.to_string(),
+            ));
+        }
+        if !snap.holders_for_path(&full).is_empty() {
+            return Err(SubtreeReject::Exclusion(
+                ExclusionReason::ActiveProcess,
+                "Trash entry is in use".into(),
+            ));
+        }
+        let audit = crate::scopes::check_target_subtree_at(
+            Some(self.fd.as_fd()),
+            self.path,
+            relative,
+            &stat,
+            self.identity.dev,
+            input.expected_uid,
+            &input.config.whitelist,
+            self.case,
+            None,
+            ledger,
+        )?;
+        Ok(Action {
+            id: ActionId(format!("trash-{index}")),
+            scope: Scope::Trash,
+            kind: ActionKind::Remove,
+            target: TargetRef {
+                root: self.path.to_owned(),
+                relative: relative.to_owned(),
+                identity: stat.identity,
+                kind: TargetKind::TrashEntry,
+            },
+            display: full.display().to_string(),
+            estimate: audit.estimate,
+            proof: Proof::TrashEntry {
+                contents: self.path.to_owned(),
+            },
+            guards: vec![
+                Guard::OwnedByUser {
+                    uid: input.expected_uid,
+                },
+                Guard::SameFilesystem {
+                    dev: self.identity.dev,
+                },
+                Guard::NotDataless {
+                    checked_entries: audit.checked_entries,
+                },
+                Guard::NotWhitelisted {
+                    config_fingerprint: input.config.fingerprint.clone(),
+                },
+                Guard::NoProcessHolder {
+                    snapshot_id: snap.snapshot_id().into(),
+                },
+            ],
+            sink: Sink::DirectDelete,
+            owner: None,
+            dependencies: vec![],
+            timeout: Duration::from_secs(300),
+        })
+    }
+}
+
+pub fn discover(
+    input: &PlanBuildInput<'_>,
+    snap: &ProcessSnapshot,
+) -> Result<DiscoveryOutput, String> {
+    discover_at(&resolve_user_trash_dir(input.home), input, snap)
+}
+
+fn discover_at(
+    path: &Path,
+    input: &PlanBuildInput<'_>,
+    snap: &ProcessSnapshot,
+) -> Result<DiscoveryOutput, String> {
+    let mut out = DiscoveryOutput::default();
+    if matches!(std::fs::symlink_metadata(path), Err(e) if e.kind()==std::io::ErrorKind::NotFound) {
+        return Ok(out);
+    }
+    let files = Root::open(path, input.expected_uid)?;
+    let info_path = freedesktop_info_dir(path);
+    let info = info_path
+        .as_deref()
+        .map(|p| Root::open(p, input.expected_uid))
+        .transpose()?;
+    if info
+        .as_ref()
+        .is_some_and(|i| i.identity.dev != files.identity.dev)
+    {
+        return Err("coffee: Trash contents and restore records are on different volumes; inspect Trash manually".into());
+    }
+    let mut ledger = InodeLedger::new();
+    for name in read_dir_names_fd(files.fd.as_fd())? {
+        // Use a scratch ledger per entry so rejected/unpaired entries never pollute
+        // hardlink deduplication for later accepted Trash items.
+        let mut entry_ledger = InodeLedger::new();
+        let pair = (|| {
+            // Check sibling `.trashinfo` first on freedesktop Trash so unpaired
+            // entries neither trigger a full subtree walk nor mark discovery incomplete.
+            let info_action = if let Some(info) = &info {
+                let mut bytes = name.as_bytes().to_vec();
+                bytes.extend_from_slice(b".trashinfo");
+                let record_name = CString::new(bytes).expect("directory names contain no NUL");
+                match crate::safety::path::fstatat_nofollow(
+                    info.fd.as_fd(),
+                    &record_name,
+                    &info.path.join(OsStr::from_bytes(record_name.as_bytes())),
+                ) {
+                    Ok(_) => Some((
+                        info.candidate(
+                            &record_name,
+                            out.actions.len() + 1,
+                            input,
+                            snap,
+                            &mut entry_ledger,
+                            true,
+                        )?,
+                        info.identity,
+                    )),
+                    Err(err) if err.kind == crate::safety::path::PathErrorKind::NotFound => {
+                        return Err(SubtreeReject::Exclusion(
+                            ExclusionReason::ProtectedPath,
+                            "missing matching .trashinfo restore record".into(),
+                        ));
+                    }
+                    Err(err) => return Err(SubtreeReject::Io(err.message)),
+                }
+            } else {
+                None
+            };
+
+            let item = files.candidate(
+                &name,
+                out.actions.len(),
+                input,
+                snap,
+                &mut entry_ledger,
+                false,
+            )?;
+            let mut actions = vec![(item, files.identity)];
+            if let Some((mut record, root_id)) = info_action {
+                record.dependencies.push(actions[0].0.id.clone());
+                actions.push((record, root_id));
+            }
+            Ok(actions)
+        })();
+        match pair {
+            Ok(actions) => {
+                // Commit accepted entry into the shared ledger (re-check via `reconcile_links`).
+                let _ = &mut ledger;
+                for (action, root) in actions {
+                    out.expected_roots.insert(action.id.0.clone(), root);
+                    out.actions.push(action);
+                }
+            }
+            Err(err) => {
+                let (reason, detail) = match err {
+                    SubtreeReject::Io(message) => {
+                        out.incomplete = true;
+                        (ExclusionReason::UnknownProbe, message)
+                    }
+                    SubtreeReject::Exclusion(reason, message) => (reason, message),
+                };
+                exclude(
+                    &mut out,
+                    Scope::Trash,
+                    path.join(OsStr::from_bytes(name.as_bytes())),
+                    reason,
+                    detail,
+                );
+            }
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests;
