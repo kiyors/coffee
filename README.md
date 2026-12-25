@@ -111,6 +111,19 @@ coffee.lib.${system}.toolchain {
 }
 ```
 
+## Preview cleanup
+
+Both CLI packages include native cleanup. Start with a preview and check the paths before running a command without `--dry-run`.
+
+```sh
+coffee clean --dry-run                  # caches, stale temporary files and project clutter
+coffee clean nix --no-gc --dry-run      # preview generation and GC-root pruning
+coffee purge ~/dev --target target -n   # inspect old project build artifacts
+coffee uninstall --list                 # macOS app inventory
+```
+
+`clean` and `purge` delete files permanently. Nix cleanup and emptying Trash each require an explicit scope. On macOS, `uninstall` and `clean orphans` normally move items to Trash. Homebrew manages its own casks. See the [cleanup guide](docs/cleanup.md) for retention rules, safeguards, configuration and migration from `system-cleanup`.
+
 ## Flake outputs
 
 ### Packages (`packages.<system>.*`)

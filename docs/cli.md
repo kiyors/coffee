@@ -4,10 +4,10 @@
 
 `coffee` is a Rust CLI workspace in `crates/`, built in two variants:
 
-| Flake output                    | Commands included       | Notes                                                      |
-| ------------------------------- | ----------------------- | ---------------------------------------------------------- |
-| `packages.<system>.coffee`      | `init`, `add`, `doctor` | Default (`nix run github:kiyors/coffee`); no TLS stack     |
-| `packages.<system>.coffee-full` | Above + `update`, `pin` | Built with Cargo `net` feature; used by CI and maintainers |
+| Flake output                    | Commands included                       | Notes                                                      |
+| ------------------------------- | --------------------------------------- | ---------------------------------------------------------- |
+| `packages.<system>.coffee`      | `init`, `add`, `doctor` and maintenance | Default (`nix run github:kiyors/coffee`); no TLS stack     |
+| `packages.<system>.coffee-full` | Above + `update`, `pin`                 | Built with Cargo `net` feature; used by CI and maintainers |
 
 ## Quick commands
 
@@ -21,6 +21,10 @@ nix run github:kiyors/coffee#coffee-full -- pin go 1.25.3      # per-system hash
 nix run github:kiyors/coffee#coffee-full -- pin python 3.14.0  # SHA256SUMS input
 nix run github:kiyors/coffee#coffee-full -- pin elm 0.19.3      # signed npm tarballs
 ```
+
+## Machine maintenance
+
+The [cleanup guide](cleanup.md) documents `coffee clean` (scopes `caches`, `tmp`, `clutter`, `nix`, `orphans`, `trash`, `external`, plus `clean whitelist`), `coffee purge` (and `purge roots`), macOS `coffee uninstall`, configuration (`~/.config/coffee/config.toml`), safety guardrails, JSON output, exit codes, and legacy migration. Both packaged variants include these commands. A Cargo build with `--no-default-features` omits them unless you enable `maint`.
 
 ## `coffee doctor`
 

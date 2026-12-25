@@ -400,8 +400,8 @@ The workspace contains eleven crates split by capability:
   - `net` enables `pins` (`update`, `pin`), `up/http` (`upstream::http`), and the TLS/GPG/hashing
     stack (`upstream`). The user build (`cli`, `packages.coffee`, `apps.default`) builds with
     `--no-default-features --features maint`, leaving out `pins` and `upstream`.
-  - `maint` enables the machine maintenance crates below (`reap-zombies`, `system-cleanup`/`clean`,
-    `clean-tmp`, `clean-clutter`/`clean-files`, `space`, `up`, `generate-completion`, and the
+  - `maint` enables the machine maintenance crates below (`reap-zombies`, `clean`,
+    `purge`, `uninstall`, `space`, `up`, `generate-completion`, and the
     system checks in unified `doctor`). A bare `--no-default-features` build compiles only `init`,
     `add`, and toolchain `doctor`.
 - `crates/doctor`: project toolchain checks (`doctor` / `doctor toolchains` / `doctor --toolchains`).
@@ -428,11 +428,22 @@ The workspace contains eleven crates split by capability:
   format, a model in `upstream`.
 - Maintenance crates (`maint` feature):
   - `crates/common`: pure-`std` shared helpers (`cmd`, `log`, `tool`, `notify`) plus optional pure-Rust `sri` for hex ↔ SRI.
-  - `crates/ui`: terminal output helpers (`Printer`, box tables, `human_bytes`, `strip_ansi`) and re-exported `colored` styling.
+  - `crates/ui`: terminal output helpers (`Printer`, box tables, `human_bytes`, `strip_ansi`) and re-exported `colored` styling. The pure progress and report models also work without the optional `live` terminal driver. The maintenance build uses the driver on stderr.
   - `crates/space`: `coffee space` and disk accounting (`Volume`, `dir_size`, `usage_rows`, `total_free`).
   - `crates/reap`: `coffee reap-zombies`, `ReapArgs` (including `background_agent_policy()`), and `any_process_matches`.
-  - `crates/clean`: `coffee system-cleanup` (`clean`) pure command planner plus `tmp` (`clean-tmp`), `clutter` (`clean-clutter` / `clean-files`), and `deep` cache cleanup modules.
+  - `crates/clean-core`: shared cleanup safety primitives (`safety`, including fd-relative traversal, denylist, whitelist, process probe, Trash sink, bounded subprocess execution, and Git protection), sealed `plan` model, `accounting`, `config`, `report`, `notify`, `fs_util`, and macOS app metadata (`apps`, including `plist` and `launchd`).
+  - `crates/clean-nix`: Nix generation/GC-root cleanup scope (`scope`), safe owner command runner (`nix`), and the privileged `__nix-helper` protocol/client/handler (`privilege`).
+  - `crates/clean` builds and executes sealed plans for `coffee clean` (`caches`, `clutter`, `tmp`, `trash`, `orphans`, `external`, and re-exported `nix`), re-exporting `clean-core` and `clean-nix` modules so callers use a single facade. Discovery records target identities, evidence and dependencies. Execution rechecks configured protections and uses descriptor-relative traversal for direct deletion. Human and JSON reports share the same outcomes and accounting. See [cleanup](docs/cleanup.md).
+  - `crates/purge` implements `coffee purge` (and `coffee purge roots`) on top of `clean-core`'s sealed plan, safety/git guards, LaunchAgent snapshot, and fd-relative deletion (via `clean`).
+  - `crates/uninstall` implements `coffee uninstall` and `co uninstall` on top of `clean-core`'s sealed plan, safety guards, Trash/fd-relative deletion, and `apps` metadata (via `clean`).
   - `crates/up`: `coffee up` updater for `pkgs/` and `overlays/` using `serde_json` and `common::sri`; with the optional `http` feature (`net`), uses `upstream::http` instead of `curl`, and `coffee up --pins` delegates to `pins::update`.
+
+The cleanup dependency review covers the nine additions to `Cargo.lock`. `crossterm`
+0.29.0 and `redox_syscall` 0.5.18 use MIT. `document-features` 0.2.12, `litrs` 1.1.0,
+`lock_api` 0.4.14, `parking_lot` 0.12.5, `parking_lot_core` 0.9.12, `scopeguard` 1.2.0
+and `unicode-width` 0.2.3 offer MIT or Apache-2.0. The existing `libc` and
+`unicode-segmentation` dependencies offer the same choice. The CLI has no runtime
+dependency on nh, Mole, dix or rom.
 
 Everything is a library, so the trimming and parsing rules are tested without a network or a
 process.
@@ -662,6 +673,26 @@ For a new windowed GitHub-release toolchain:
   toolchain that builds but cannot compile.
 - **Components are shared.** Anything keyed on more than the tarball (the toolchain's component
   list, for example) would break sharing between toolchains.
+
+## Cleanup and UI dependency licences
+
+Coffee is licensed under the MIT License ([LICENSE](LICENSE)). The native
+cleanup engine (`crates/clean`) and live UI driver (`crates/ui`) add only
+permissive MIT or Apache-2.0 dependencies:
+
+| Crate                         | Licence           | Used by                          |
+| ----------------------------- | ----------------- | -------------------------------- |
+| `crossterm 0.29.0`            | MIT               | `ui` (`live` feature only)       |
+| `document-features 0.2.12`    | MIT OR Apache-2.0 | transitive (`crossterm`)         |
+| `libc 0.2.191`                | MIT OR Apache-2.0 | `clean` (POSIX fd-relative ops)  |
+| `litrs 1.1.0`                 | MIT OR Apache-2.0 | transitive (`document-features`) |
+| `lock_api 0.4.14`             | MIT OR Apache-2.0 | transitive (`parking_lot`)       |
+| `parking_lot 0.12.5`          | MIT OR Apache-2.0 | transitive (`crossterm`)         |
+| `parking_lot_core 0.9.12`     | MIT OR Apache-2.0 | transitive (`parking_lot`)       |
+| `redox_syscall 0.5.18`        | MIT               | transitive (`parking_lot_core`)  |
+| `scopeguard 1.2.0`            | MIT OR Apache-2.0 | transitive (`lock_api`)          |
+| `unicode-segmentation 1.13.3` | MIT OR Apache-2.0 | `ui` (grapheme width)            |
+| `unicode-width 0.2.3`         | MIT OR Apache-2.0 | `ui` (column width)              |
 
 ## Not in the repo
 
