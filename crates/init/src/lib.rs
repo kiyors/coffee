@@ -15,6 +15,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 
 pub mod channel;
+pub mod templates;
 
 /// The systems the flake builds for, in order. Must match
 /// lib/common/systems.nix; the `init-flakes` check compares them.

@@ -1116,24 +1116,24 @@ fn template_name_lists_match() {
     // 4.6 made this flake the single template source. Both the CLI and
     // docs/templates.md must name it, and the CLI's accepted names must be the
     // flake attrs.
-    let cli = text("crates/coffee/src/templates.rs");
+    let cli = text("crates/init/src/templates.rs");
     assert!(
         cli.contains("github:kiyors/coffee")
             && templates_doc.contains("[`templates/`](../templates)"),
         "coffee: the CLI and docs/templates.md must name this flake's templates; edit \\
-         crates/coffee/src/templates.rs or docs/templates.md"
+         crates/init/src/templates.rs or docs/templates.md"
     );
     let entries = strings(fragment(
         &cli,
-        "crates/coffee/src/templates.rs",
+        "crates/init/src/templates.rs",
         "const TEMPLATE_DIRS",
         "];",
     ));
     let accepted: BTreeSet<String> = entries.iter().step_by(2).cloned().collect();
     assert_eq!(
         accepted, attrs,
-        "coffee: TEMPLATE_DIRS in crates/coffee/src/templates.rs must cover the \\
-         templates.nix attrs; edit crates/coffee/src/templates.rs or templates.nix"
+        "coffee: TEMPLATE_DIRS in crates/init/src/templates.rs must cover the \\
+         templates.nix attrs; edit crates/init/src/templates.rs or templates.nix"
     );
 }
 
