@@ -109,10 +109,11 @@ impl<'a> XmlCursor<'a> {
                     }
                 }
             }
-            let Some(next_lt) = slice[1..].find('<') else {
+            let step = slice.chars().next().map_or(1, char::len_utf8);
+            let Some(next_lt) = slice[step..].find('<') else {
                 break;
             };
-            scan += 1 + next_lt;
+            scan += step + next_lt;
         }
         Err(format!("missing closing </{close_tag}> tag"))
     }
