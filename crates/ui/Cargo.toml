@@ -7,8 +7,18 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+default = []
+# Optional live stderr terminal driver; keeps non-live builds free of crossterm.
+live = ["dep:crossterm"]
+
 [dependencies]
 colored.workspace = true
+crossterm = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+unicode-segmentation.workspace = true
+unicode-width.workspace = true
 
 [lints]
 workspace = true
