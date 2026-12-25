@@ -19,13 +19,11 @@ doctor = { path = "crates/doctor" }
 init = { path = "crates/init" }
 pins = { path = "crates/pins" }
 upstream = { path = "crates/upstream" }
-common = { path = "crates/common" }
+common = { path = "crates/common", default-features = false }
+ui = { path = "crates/ui" }
 space = { path = "crates/space" }
 reap = { path = "crates/reap" }
-tmp = { path = "crates/tmp" }
-clutter = { path = "crates/clutter" }
 clean = { path = "crates/clean" }
-sys-doctor = { path = "crates/sys-doctor" }
 up = { path = "crates/up" }
 
 anyhow = "1"

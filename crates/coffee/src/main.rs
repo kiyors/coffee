@@ -14,7 +14,7 @@ use clap::CommandFactory;
 #[cfg(feature = "maint")]
 use clap_complete::{generate, Shell};
 
-mod templates;
+use init::templates;
 
 #[cfg(feature = "net")]
 use pins::{pin, update};
@@ -50,7 +50,12 @@ struct Cli {
 }
 
 #[derive(Debug, Args)]
+#[cfg_attr(feature = "maint", command(args_conflicts_with_subcommands = true))]
 struct DoctorCliArgs {
+    #[cfg(feature = "maint")]
+    #[command(subcommand)]
+    subcommand: Option<DoctorSubcommand>,
+
     /// Run only project toolchain checks
     #[cfg(feature = "maint")]
     #[arg(long, default_value_t = false, conflicts_with = "system")]
@@ -78,6 +83,15 @@ struct DoctorCliArgs {
 }
 
 #[cfg(feature = "maint")]
+#[derive(Debug, Subcommand)]
+enum DoctorSubcommand {
+    /// Run only project toolchain checks
+    Toolchains,
+    /// Run only machine maintenance checks
+    System(doctor::system::DoctorArgs),
+}
+
+#[cfg(feature = "maint")]
 #[derive(Debug, Args)]
 struct CompletionArgs {
     #[arg(value_enum)]
@@ -86,6 +100,36 @@ struct CompletionArgs {
     /// Command name to generate completions for (default: "coffee")
     #[arg(long, default_value = "coffee")]
     bin_name: String,
+}
+
+/// Arguments for `coffee up`. With `net`, also accepts `--pins [SCOPE]` to
+/// refresh `coffee`'s own `data/` pins via `pins::update`.
+#[cfg(feature = "maint")]
+#[derive(Debug, Args)]
+struct UpCliArgs {
+    #[command(flatten)]
+    local: up::UpArgs,
+
+    /// Refresh coffee's own data/ pins instead of local pkgs/ and overlays/ (default scope: all)
+    #[cfg(feature = "net")]
+    #[arg(
+        long,
+        value_name = "SCOPE",
+        num_args = 0..=1,
+        default_missing_value = "all",
+        value_parser = clap::builder::PossibleValuesParser::new(pins::update::SCOPES)
+    )]
+    pins: Option<String>,
+
+    /// Re-verify pinned data provenance when using --pins
+    #[cfg(feature = "net")]
+    #[arg(long, requires = "pins")]
+    check: bool,
+
+    /// Repository root holding data/ when using --pins
+    #[cfg(feature = "net")]
+    #[arg(long, default_value = ".", requires = "pins")]
+    root: PathBuf,
 }
 
 #[derive(Subcommand)]
@@ -146,17 +190,18 @@ enum Command {
     SystemCleanup(clean::CleanupArgs),
     /// Clean stale temporary build and scratch files from /tmp
     #[cfg(feature = "maint")]
-    CleanTmp(tmp::TmpArgs),
+    CleanTmp(clean::tmp::TmpArgs),
     /// Clean loose project build clutter (`*.tsbuildinfo`, `*.pyc`, `.DS_Store`, stale logs, result symlinks)
     #[cfg(feature = "maint")]
     #[command(name = "clean-clutter", visible_alias = "clean-files")]
-    CleanClutter(clutter::ClutterArgs),
+    CleanClutter(clean::clutter::ClutterArgs),
     /// Report which directories are using the most disk space
     #[cfg(feature = "maint")]
     Space(space::SpaceArgs),
-    /// Update self-maintained Nix packages (`pkgs/`) and overlays (`overlays/`)
+    /// Update self-maintained Nix packages (`pkgs/`) and overlays (`overlays/`),
+    /// or `coffee`'s own `data/` pins with `--pins` (`net`)
     #[cfg(feature = "maint")]
-    Up(up::UpArgs),
+    Up(UpCliArgs),
     /// Generate shell completions
     #[cfg(feature = "maint")]
     GenerateCompletion(CompletionArgs),
@@ -250,25 +295,31 @@ fn run() -> Result<ExitCode> {
         #[cfg(not(feature = "maint"))]
         Command::Doctor(_) => doctor::run(),
         #[cfg(feature = "maint")]
-        Command::Doctor(args) => {
-            let sys_only = args.system || args.reap_candidates || args.strict;
-            let run_toolchains = args.toolchains || !sys_only;
-            let run_system = args.system || !args.toolchains;
+        Command::Doctor(args) => match args.subcommand {
+            Some(DoctorSubcommand::Toolchains) => Ok(exit_from_bool(doctor::run_ok()?)),
+            Some(DoctorSubcommand::System(sys_args)) => {
+                Ok(exit_from_bool(doctor::system::run(&sys_args)))
+            }
+            None => {
+                let sys_only = args.system || args.reap_candidates || args.strict;
+                let run_toolchains = args.toolchains || !sys_only;
+                let run_system = args.system || !args.toolchains;
 
-            let mut ok = true;
-            if run_toolchains {
-                ok &= doctor::run_ok()?;
+                let mut ok = true;
+                if run_toolchains {
+                    ok &= doctor::run_ok()?;
+                }
+                if run_system {
+                    let sys_args = doctor::system::DoctorArgs {
+                        reap_candidates: args.reap_candidates,
+                        strict: args.strict,
+                        quiet: args.quiet,
+                    };
+                    ok &= doctor::system::run(&sys_args);
+                }
+                Ok(exit_from_bool(ok))
             }
-            if run_system {
-                let sys_args = sys_doctor::DoctorArgs {
-                    reap_candidates: args.reap_candidates,
-                    strict: args.strict,
-                    quiet: args.quiet,
-                };
-                ok &= sys_doctor::run(&sys_args);
-            }
-            Ok(exit_from_bool(ok))
-        }
+        },
         Command::Init {
             force,
             directory,
@@ -295,13 +346,25 @@ fn run() -> Result<ExitCode> {
         #[cfg(feature = "maint")]
         Command::SystemCleanup(args) => Ok(exit_from_bool(clean::run(&args))),
         #[cfg(feature = "maint")]
-        Command::CleanTmp(args) => Ok(exit_from_bool(tmp::run(&args))),
+        Command::CleanTmp(args) => Ok(exit_from_bool(clean::tmp::run(&args))),
         #[cfg(feature = "maint")]
-        Command::CleanClutter(args) => Ok(exit_from_bool(clutter::run(&args))),
+        Command::CleanClutter(args) => Ok(exit_from_bool(clean::clutter::run(&args))),
         #[cfg(feature = "maint")]
         Command::Space(args) => Ok(exit_from_bool(space::run(&args))),
         #[cfg(feature = "maint")]
-        Command::Up(args) => Ok(exit_from_bool(up::run(&args))),
+        Command::Up(args) => {
+            #[cfg(feature = "net")]
+            if let Some(what) = args.pins {
+                let scope = update::parse_scope(&what)?;
+                if args.check {
+                    update::check(scope, &args.root)?;
+                } else {
+                    update::run(scope, None, &args.root)?;
+                }
+                return Ok(ExitCode::SUCCESS);
+            }
+            Ok(exit_from_bool(up::run(&args.local)))
+        }
         #[cfg(feature = "maint")]
         Command::GenerateCompletion(args) => {
             let mut command = Cli::command();
@@ -416,9 +479,16 @@ mod tests {
             vec!["coffee", "clean-files"],
             vec!["coffee", "space", "/tmp", "--top", "5"],
             vec!["coffee", "up", "zuse", "-y", "--dry-run"],
+            #[cfg(feature = "net")]
+            vec!["coffee", "up", "--pins"],
+            #[cfg(feature = "net")]
+            vec!["coffee", "up", "--pins", "node", "--check"],
             vec!["coffee", "generate-completion", "zsh"],
             vec!["coffee", "doctor", "--toolchains"],
+            vec!["coffee", "doctor", "toolchains"],
             vec!["coffee", "doctor", "--system", "--strict"],
+            vec!["coffee", "doctor", "system", "--strict"],
+            vec!["coffee", "doctor", "system", "--reap-candidates"],
             vec!["coffee", "doctor", "--reap-candidates"],
         ] {
             assert!(

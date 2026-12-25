@@ -11,19 +11,17 @@ publish.workspace = true
 default = ["net", "maint"]
 # `update` and `pin`, and everything they download and hash with. Without it
 # the binary skips compiling ring's C and rustls.
-net = ["dep:pins"]
+net = ["dep:pins", "up?/http"]
 # Machine maintenance subcommands (`reap-zombies`, `system-cleanup`/`clean`,
 # `clean-tmp`, `clean-clutter`/`clean-files`, `space`, `up`, `generate-completion`,
 # and the system checks in `doctor`).
 maint = [
   "dep:clap_complete",
   "dep:clean",
-  "dep:clutter",
   "dep:reap",
   "dep:space",
-  "dep:sys-doctor",
-  "dep:tmp",
   "dep:up",
+  "doctor/system",
 ]
 
 [dependencies]
@@ -31,14 +29,11 @@ anyhow.workspace = true
 clap.workspace = true
 clap_complete = { workspace = true, optional = true }
 clean = { workspace = true, optional = true }
-clutter = { workspace = true, optional = true }
 doctor.workspace = true
 init.workspace = true
 pins = { workspace = true, optional = true }
 reap = { workspace = true, optional = true }
 space = { workspace = true, optional = true }
-sys-doctor = { workspace = true, optional = true }
-tmp = { workspace = true, optional = true }
 up = { workspace = true, optional = true }
 
 [lints]
