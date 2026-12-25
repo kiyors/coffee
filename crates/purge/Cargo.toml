@@ -1,0 +1,25 @@
+[package]
+name = "purge"
+description = "Native project-artifact purge engine, guards, and CLI for `coffee purge`"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# Enable live stderr progress rendering via `clean/live` (crossterm).
+live = ["clean/live"]
+
+[dependencies]
+clap.workspace = true
+clean.workspace = true
+libc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+ui.workspace = true
+
+[lints]
+workspace = true
