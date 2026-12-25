@@ -1,0 +1,21 @@
+[package]
+name = "clean"
+description = "`coffee system-cleanup`: Nix generation cleanup, deep dev cache purge, and summary reporting"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+clap.workspace = true
+clutter.workspace = true
+colored.workspace = true
+common.workspace = true
+reap.workspace = true
+space.workspace = true
+sysinfo.workspace = true
+tmp.workspace = true
+
+[lints]
+workspace = true
