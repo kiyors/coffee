@@ -1,0 +1,20 @@
+[package]
+name = "sys-doctor"
+description = "Read-only health report for machine maintenance tooling (disks, Mole, /tmp, launchd agents, reaper candidates)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+clap.workspace = true
+colored.workspace = true
+common.workspace = true
+reap.workspace = true
+space.workspace = true
+sysinfo.workspace = true
+tmp.workspace = true
+
+[lints]
+workspace = true
