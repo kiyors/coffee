@@ -1,0 +1,17 @@
+[package]
+name = "reap"
+description = "`coffee reap-zombies`: detect and signal stale orphaned developer processes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+clap.workspace = true
+colored.workspace = true
+common.workspace = true
+sysinfo.workspace = true
+
+[lints]
+workspace = true
