@@ -1,0 +1,147 @@
+use super::*;
+
+/// Optional live progress hook (no-op when `live` feature is off or disabled).
+pub struct ProgressSink {
+    #[cfg(feature = "live")]
+    inner: Option<LiveProgressState>,
+}
+
+#[cfg(feature = "live")]
+struct LiveProgressState {
+    events: ui::live::EventSender,
+    renderer: std::thread::JoinHandle<()>,
+}
+
+impl ProgressSink {
+    pub fn disabled() -> Self {
+        Self {
+            #[cfg(feature = "live")]
+            inner: None,
+        }
+    }
+
+    pub fn maybe_enable(
+        no_progress: bool,
+        quiet: bool,
+        json: bool,
+        no_color: bool,
+        title: &str,
+    ) -> Self {
+        #[cfg(feature = "live")]
+        {
+            let activation = ui::live::detect_os_activation(no_progress, quiet, json, no_color);
+            if ui::live::decide_mode(activation) == ui::live::LiveMode::Disabled {
+                return Self::disabled();
+            }
+            let terminal = ui::live::CrosstermTerminal::stderr();
+            let mut driver = ui::live::LiveDriver::new(terminal, activation);
+            if driver.is_retired() || driver.mode() == ui::live::LiveMode::Disabled {
+                return Self::disabled();
+            }
+            let mut model = ui::progress::ProgressModel::new(ui::progress::RunId(1), title);
+            model.apply(ui::progress::ProgressEvent::RunStarted {
+                run_id: ui::progress::RunId(1),
+                title: title.to_string(),
+                at: SystemTime::now(),
+            });
+            // A blocked filesystem probe must not freeze the spinner. Only this
+            // thread writes the live region, and finish joins it before any prompt.
+            let (events, receiver) = ui::live::event_channel();
+            let renderer = std::thread::spawn(move || {
+                loop {
+                    let batch = receiver.wait_and_drain(ui::live::FRAME_INTERVAL);
+                    let mut dirty = false;
+                    let mut done = false;
+                    for event in batch {
+                        dirty |= event.is_state_change();
+                        done |= matches!(event, ui::progress::ProgressEvent::RunFinished { .. });
+                        model.apply(event);
+                    }
+                    if done || SignalGuard::received().is_some() {
+                        break;
+                    }
+                    let _ = driver.render(&model, SystemTime::now(), dirty, false);
+                }
+                let _ = driver.finish();
+            });
+            Self {
+                inner: Some(LiveProgressState { events, renderer }),
+            }
+        }
+        #[cfg(not(feature = "live"))]
+        {
+            let _ = (no_progress, quiet, json, no_color, title);
+            Self::disabled()
+        }
+    }
+
+    pub fn task_started(&mut self, id: u64, label: &str, current: u64, total: u64) {
+        #[cfg(feature = "live")]
+        if let Some(ref mut state) = self.inner {
+            let now = SystemTime::now();
+            state.events.send(ui::progress::ProgressEvent::TaskStarted {
+                id: ui::progress::TaskId(id),
+                parent: None,
+                label: label.to_string(),
+                progress: (total > 0).then(|| {
+                    ui::progress::Progress::determinate(
+                        current,
+                        total,
+                        ui::progress::ProgressUnit::Items,
+                    )
+                }),
+                detail: None,
+                at: now,
+            });
+        }
+        #[cfg(not(feature = "live"))]
+        let _ = (id, label, current, total);
+    }
+
+    pub fn task_finished(&mut self, id: u64, outcome: &Outcome) {
+        #[cfg(feature = "live")]
+        if let Some(ref mut state) = self.inner {
+            let now = SystemTime::now();
+            let task_outcome = match outcome {
+                Outcome::Removed { .. }
+                | Outcome::Trashed { .. }
+                | Outcome::Unlinked
+                | Outcome::OwnerCompleted { .. } => ui::progress::TaskOutcome::Done,
+                Outcome::Skipped { .. } => ui::progress::TaskOutcome::Skipped,
+                Outcome::Failed { .. } | Outcome::TimedOut { .. } => {
+                    ui::progress::TaskOutcome::Failed
+                }
+                Outcome::Cancelled { .. } => ui::progress::TaskOutcome::Cancelled,
+            };
+            state
+                .events
+                .send(ui::progress::ProgressEvent::TaskFinished {
+                    id: ui::progress::TaskId(id),
+                    outcome: task_outcome,
+                    detail: None,
+                    at: now,
+                });
+        }
+        #[cfg(not(feature = "live"))]
+        let _ = (id, outcome);
+    }
+
+    pub fn finish(&mut self) {
+        #[cfg(feature = "live")]
+        if let Some(state) = self.inner.take() {
+            let now = SystemTime::now();
+            state.events.send(ui::progress::ProgressEvent::RunFinished {
+                run_id: ui::progress::RunId(1),
+                status: ui::progress::RunStatus::Completed,
+                at: now,
+            });
+            let _ = state.renderer.join();
+        }
+    }
+}
+
+impl Drop for ProgressSink {
+    fn drop(&mut self) {
+        self.finish();
+    }
+}
