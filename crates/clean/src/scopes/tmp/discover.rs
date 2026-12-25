@@ -279,11 +279,12 @@ pub fn discover_with(ctx: &TmpDiscoveryContext<'_>) -> DiscoveryOutput {
                 continue;
             }
 
-            // Process-holder check (check both lexical and canonical path).
-            let mut holders = ctx.processes.holders_for_path(&full);
-            if lexical != full {
-                holders.extend(ctx.processes.holders_for_path(&lexical));
-            }
+            // Process-holder check (check both lexical and canonical path in one pass).
+            let holders = if lexical != full {
+                ctx.processes.holders_for_paths(&[&full, &lexical])
+            } else {
+                ctx.processes.holders_for_path(&full)
+            };
             if !holders.is_empty() {
                 let summary = holders
                     .iter()

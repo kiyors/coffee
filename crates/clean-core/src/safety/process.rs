@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 /// Maximum time a live snapshot probe may run before failing closed.
@@ -128,8 +128,6 @@ pub struct ProcessRecord {
     pub args: Vec<String>,
 }
 
-type PathResolveCache = Arc<Mutex<HashMap<PathBuf, (PathBuf, PathBuf)>>>;
-
 /// Point-in-time snapshot of current-user processes.
 #[derive(Debug, Clone)]
 pub struct ProcessSnapshot {
@@ -138,13 +136,13 @@ pub struct ProcessSnapshot {
     processes: Vec<ProcessRecord>,
     unreadable_pids: Vec<u32>,
     restricted_system_pids: Vec<u32>,
-    resolve_cache: PathResolveCache,
+    index: Arc<OnceLock<snapshot::ProcessIndex>>,
 }
 
 mod matcher;
 mod snapshot;
 
-use matcher::{argument_path_candidates, compute_snapshot_id, path_holds_target};
+use matcher::{argument_path_candidates, compute_snapshot_id};
 
 /// Trait implemented by live OS probes and deterministic test doubles.
 pub trait ProcessProbe {
