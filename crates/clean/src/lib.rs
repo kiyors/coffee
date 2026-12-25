@@ -213,8 +213,8 @@ pub fn plan(args: &CleanupArgs) -> Vec<PlannedCommand> {
 
 #[derive(Debug, Default)]
 struct CleanupStats {
-    direct_bytes: u64,
     tmp_items: usize,
+    tmp_bytes: u64,
     clutter_items: usize,
     clutter_bytes: u64,
     dev_cache_bytes: u64,
@@ -246,7 +246,7 @@ fn print_stats(args: &CleanupArgs, stats: &CleanupStats, out: &Printer) {
     if stats.tmp_items > 0 {
         rows.push(vec![
             format!("/tmp clutter ({} item(s))", stats.tmp_items),
-            ui::human_bytes(stats.direct_bytes.saturating_sub(stats.clutter_bytes)),
+            ui::human_bytes(stats.tmp_bytes),
         ]);
     }
 
@@ -271,11 +271,13 @@ fn print_stats(args: &CleanupArgs, stats: &CleanupStats, out: &Printer) {
         ]);
     }
 
-    ui::table(
-        &["Category", "Size"],
-        &rows,
-        &[ui::Align::Left, ui::Align::Right],
-    );
+    if !rows.is_empty() {
+        ui::table(
+            &["Category", "Size"],
+            &rows,
+            &[ui::Align::Left, ui::Align::Right],
+        );
+    }
 
     if args.dry_run {
         out.line("  Preview only — nothing was deleted.".magenta());
@@ -381,8 +383,13 @@ pub fn run(args: &CleanupArgs) -> bool {
              add it via `mo clean --whitelist`",
         );
 
-        let system = reap::sample_processes();
-        stats.dev_cache_bytes += deep::clean_dev_caches(args.dry_run, args.quiet, &system);
+        let has_dev_cache = deep::dev_caches()
+            .iter()
+            .any(|cache| std::fs::symlink_metadata(&cache.path).is_ok());
+        if has_dev_cache {
+            let system = reap::sample_processes();
+            stats.dev_cache_bytes += deep::clean_dev_caches(args.dry_run, args.quiet, &system);
+        }
         deep::nanobrew_cleanup(args.dry_run, args.quiet);
         deep::brew_cleanup(args.dry_run, args.quiet);
         deep::flush_macos_caches(args.dry_run, args.quiet);
@@ -398,7 +405,10 @@ pub fn run(args: &CleanupArgs) -> bool {
 
         let tmp_stats = tmp::clean(args.dry_run, args.quiet, args.tmp_min_age);
         stats.tmp_items = tmp_stats.accounted();
-        stats.direct_bytes += tmp_stats.bytes;
+        stats.tmp_bytes = tmp_stats.bytes;
+        if tmp_stats.failed > 0 {
+            succeeded = false;
+        }
     }
 
     if (args.deep() || args.clean_clutter()) && succeeded {
@@ -406,7 +416,9 @@ pub fn run(args: &CleanupArgs) -> bool {
         let clutter_stats = clutter::clean_with_roots(args.dry_run, args.quiet, &[]);
         stats.clutter_items = clutter_stats.accounted();
         stats.clutter_bytes = clutter_stats.bytes;
-        stats.direct_bytes += clutter_stats.bytes;
+        if clutter_stats.failed > 0 {
+            succeeded = false;
+        }
     }
 
     if args.all {
@@ -630,7 +642,7 @@ mod tests {
     #[test]
     fn freed_never_reports_a_negative_change() {
         let stats = CleanupStats {
-            direct_bytes: 100,
+            tmp_bytes: 100,
             tmp_items: 2,
             free_before: 10_000,
             free_after: 9_000,

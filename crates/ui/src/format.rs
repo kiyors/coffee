@@ -15,15 +15,37 @@ pub fn human_bytes(bytes: u64) -> String {
     format!("{value:.1} {}", UNITS[unit])
 }
 
-/// Remove CSI ANSI escape sequences from `input`.
+/// Remove CSI and OSC ANSI escape sequences from `input`.
 pub fn strip_ansi(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
-    let mut chars = input.chars();
+    let mut chars = input.chars().peekable();
     while let Some(ch) = chars.next() {
         if ch == '\u{1b}' {
-            for c in chars.by_ref() {
-                if c.is_ascii_alphabetic() {
-                    break;
+            match chars.peek().copied() {
+                Some('[') => {
+                    chars.next();
+                    // CSI ends with a byte in 0x40..=0x7E.
+                    for c in chars.by_ref() {
+                        if ('@'..='~').contains(&c) {
+                            break;
+                        }
+                    }
+                }
+                Some(']') => {
+                    chars.next();
+                    // OSC ends with BEL (\x07) or ST (\x1b\\).
+                    while let Some(c) = chars.next() {
+                        if c == '\u{07}' {
+                            break;
+                        }
+                        if c == '\u{1b}' && chars.peek() == Some(&'\\') {
+                            chars.next();
+                            break;
+                        }
+                    }
+                }
+                _ => {
+                    // Leave unrelated text intact after a stray ESC.
                 }
             }
             continue;
@@ -67,5 +89,11 @@ mod tests {
         assert_eq!(display_width("\u{1b}[31mabc\u{1b}[0m"), 3);
         assert_eq!(display_width("\u{1b}[1m\u{1b}[31mab\u{1b}[27m\u{1b}[0m"), 2);
         assert_eq!(strip_ansi("\u{1b}[31mabc\u{1b}[0m"), "abc");
+        assert_eq!(strip_ansi("\u{1b}]0;window title\u{07}ok"), "ok");
+        assert_eq!(
+            strip_ansi("\u{1b}]8;;https://x\u{1b}\\link\u{1b}]8;;\u{1b}\\"),
+            "link"
+        );
+        assert_eq!(strip_ansi("\u{1b}plain"), "plain");
     }
 }

@@ -142,20 +142,34 @@ fn dir_is_empty(dir: &Path) -> bool {
 mod tests {
     use super::*;
 
+    struct TempDir(std::path::PathBuf);
+
+    impl TempDir {
+        fn new(label: &str) -> Self {
+            let dir = std::env::temp_dir()
+                .join(format!("coffee-templates-{}-{label}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
     #[test]
     fn init_rejects_an_existing_directory() {
-        let dir = std::env::temp_dir().join("coffee-init-exists");
-        std::fs::create_dir_all(&dir).unwrap();
-        assert!(init(&dir, None).is_err());
-        std::fs::remove_dir_all(&dir).ok();
+        let dir = TempDir::new("init-exists");
+        assert!(init(&dir.0, None).is_err());
     }
 
     #[test]
     fn add_in_rejects_an_empty_directory() {
-        let dir = std::env::temp_dir().join("coffee-add-empty");
-        std::fs::create_dir_all(&dir).unwrap();
-        assert!(add_in(&dir, None).is_err());
-        std::fs::remove_dir_all(&dir).ok();
+        let dir = TempDir::new("add-empty");
+        assert!(add_in(&dir.0, None).is_err());
     }
 
     #[test]

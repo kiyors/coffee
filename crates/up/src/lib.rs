@@ -1048,12 +1048,15 @@ fn fetch_latest_release(
     tag_prefix: &str,
 ) -> Result<UpstreamRelease, String> {
     let release_endpoint = format!("repos/{owner}/{repo}/releases/latest");
-    if let Ok(val) = fetch_github_json(&release_endpoint) {
-        return parse_release_json(&val);
-    }
+    let release_err = match fetch_github_json(&release_endpoint) {
+        Ok(val) => return parse_release_json(&val),
+        Err(err) => err,
+    };
 
-    let tags_endpoint = format!("repos/{owner}/{repo}/tags?per_page=20");
-    let val = fetch_github_json(&tags_endpoint)?;
+    let tags_endpoint = format!("repos/{owner}/{repo}/tags?per_page=100");
+    let val = fetch_github_json(&tags_endpoint).map_err(|tags_err| {
+        format!("releases/latest failed ({release_err}); tags fallback failed ({tags_err})")
+    })?;
     let tags = val
         .as_array()
         .ok_or_else(|| format!("unexpected tags JSON for {owner}/{repo}"))?;
@@ -1067,7 +1070,7 @@ fn fetch_latest_release(
             let vb = normalize_tag(b, current_version, pname, tag_prefix);
             compare_versions(&va, &vb)
         })
-        .ok_or_else(|| format!("no releases or tags found for {owner}/{repo}"))?;
+        .ok_or_else(|| format!("no releases or tags found for {owner}/{repo} ({release_err})"))?;
 
     Ok(UpstreamRelease {
         tag_name: best.to_string(),
@@ -1200,34 +1203,107 @@ fn normalize_tag(tag: &str, current_version: &str, pname: &str, tag_prefix: &str
     tag.to_string()
 }
 
-fn parse_version_segments(s: &str) -> Vec<(Option<u64>, &str)> {
-    s.split(['.', '-', '+'])
-        .map(|part| (part.parse::<u64>().ok(), part))
-        .collect()
+fn split_version(version: &str) -> (&str, Option<&str>) {
+    let without_build = version.split_once('+').map_or(version, |(head, _)| head);
+    match without_build.split_once('-') {
+        Some((core, pre)) if !pre.is_empty() => (core, Some(pre)),
+        _ => (without_build, None),
+    }
+}
+
+fn compare_alnum_segment(a: &str, b: &str) -> Ordering {
+    match (a.parse::<u64>(), b.parse::<u64>()) {
+        (Ok(na), Ok(nb)) => na.cmp(&nb),
+        _ => {
+            let mut ia = split_alpha_digit(a);
+            let mut ib = split_alpha_digit(b);
+            loop {
+                match (ia.next(), ib.next()) {
+                    (Some((pa, is_num_a)), Some((pb, is_num_b))) => {
+                        let ord = if is_num_a && is_num_b {
+                            pa.parse::<u64>()
+                                .unwrap_or(0)
+                                .cmp(&pb.parse::<u64>().unwrap_or(0))
+                        } else {
+                            pa.cmp(pb)
+                        };
+                        if ord != Ordering::Equal {
+                            return ord;
+                        }
+                    }
+                    (Some(_), None) => return Ordering::Greater,
+                    (None, Some(_)) => return Ordering::Less,
+                    (None, None) => return Ordering::Equal,
+                }
+            }
+        }
+    }
+}
+
+fn split_alpha_digit(s: &str) -> impl Iterator<Item = (&str, bool)> {
+    let mut rest = s;
+    std::iter::from_fn(move || {
+        let first = rest.chars().next()?;
+        let is_digit = first.is_ascii_digit();
+        let end = rest
+            .char_indices()
+            .find(|&(_, ch)| ch.is_ascii_digit() != is_digit)
+            .map_or(rest.len(), |(idx, _)| idx);
+        let (head, tail) = rest.split_at(end);
+        rest = tail;
+        Some((head, is_digit))
+    })
 }
 
 fn compare_versions(a: &str, b: &str) -> Ordering {
-    let sa = parse_version_segments(a);
-    let sb = parse_version_segments(b);
+    let (core_a, pre_a) = split_version(a);
+    let (core_b, pre_b) = split_version(b);
+
+    let sa: Vec<&str> = core_a.split('.').collect();
+    let sb: Vec<&str> = core_b.split('.').collect();
     let len = sa.len().max(sb.len());
 
     for i in 0..len {
         match (sa.get(i), sb.get(i)) {
-            (Some((Some(na), _)), Some((Some(nb), _))) => match na.cmp(nb) {
-                Ordering::Equal => {}
-                ord => return ord,
-            },
-            (Some((_, pa)), Some((_, pb))) => match pa.cmp(pb) {
-                Ordering::Equal => {}
-                ord => return ord,
-            },
-            (Some((Some(0), _)), None) | (None, Some((Some(0), _))) => {}
+            (Some(pa), Some(pb)) => {
+                let ord = compare_alnum_segment(pa, pb);
+                if ord != Ordering::Equal {
+                    return ord;
+                }
+            }
+            (Some(pa), None) if pa.parse::<u64>().ok() == Some(0) => {}
+            (None, Some(pb)) if pb.parse::<u64>().ok() == Some(0) => {}
             (Some(_), None) => return Ordering::Greater,
             (None, Some(_)) => return Ordering::Less,
-            (None, None) => return Ordering::Equal,
+            (None, None) => break,
         }
     }
-    Ordering::Equal
+
+    // Per SemVer, a prerelease always precedes the corresponding stable release.
+    match (pre_a, pre_b) {
+        (None, None) => Ordering::Equal,
+        (None, Some(_)) => Ordering::Greater,
+        (Some(_), None) => Ordering::Less,
+        (Some(pa), Some(pb)) => {
+            let pa_parts: Vec<&str> = pa.split(['.', '-']).collect();
+            let pb_parts: Vec<&str> = pb.split(['.', '-']).collect();
+            let pre_len = pa_parts.len().max(pb_parts.len());
+            for i in 0..pre_len {
+                match (pa_parts.get(i), pb_parts.get(i)) {
+                    (Some(x), Some(y)) => {
+                        let ord = compare_alnum_segment(x, y);
+                        if ord != Ordering::Equal {
+                            return ord;
+                        }
+                    }
+                    (Some(_), None) => return Ordering::Greater,
+                    (None, Some(_)) => return Ordering::Less,
+                    (None, None) => break,
+                }
+            }
+            Ordering::Equal
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1536,7 +1612,7 @@ fn update_fetchurl(
         edits.push((entry.hash_span, formatted_hash));
     }
 
-    let updated = apply_edits(&original, &edits);
+    let updated = apply_edits(&original, &edits)?;
     std::fs::write(&spec.path, updated)
         .map_err(|err| format!("failed to write {}: {err}", spec.path.display()))
 }
@@ -1623,7 +1699,7 @@ fn update_fetch_from_github(
     for &(_, span) in &fod_steps {
         initial_edits.push((span, FAKE_SRI_HASH.to_string()));
     }
-    current_text = apply_edits(&current_text, &initial_edits);
+    current_text = apply_edits(&current_text, &initial_edits)?;
     std::fs::write(&spec.path, &current_text)
         .map_err(|err| format!("failed to write {}: {err}", spec.path.display()))?;
 
@@ -1632,7 +1708,13 @@ fn update_fetch_from_github(
 
         let real_hash = match resolve_fod_hash(repo_root, spec, attr) {
             Ok(Some(hash)) => hash,
-            Ok(None) => continue,
+            Ok(None) => {
+                return Err(format!(
+                    "could not resolve `{}` hash (fake placeholder was not rejected) — rolled back {}",
+                    attr.nix_attr(),
+                    spec.path.display()
+                ));
+            }
             Err(err) => return Err(err),
         };
 
@@ -1645,7 +1727,7 @@ fn update_fetch_from_github(
             ));
         };
 
-        current_text = apply_edits(&current_text, &[(target_span, real_hash)]);
+        current_text = apply_edits(&current_text, &[(target_span, real_hash)])?;
         std::fs::write(&spec.path, &current_text)
             .map_err(|err| format!("failed to write {}: {err}", spec.path.display()))?;
 
@@ -1669,16 +1751,35 @@ fn find_fod_span(spec: &NixPackageSpec, attr: FodAttr) -> Option<Span> {
         .map(|entry| entry.hash_span)
 }
 
+fn nix_string_literal(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    let mut chars = s.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '$' if chars.peek() == Some(&'{') => {
+                out.push_str("\\${");
+                chars.next();
+            }
+            _ => out.push(ch),
+        }
+    }
+    out.push('"');
+    out
+}
+
 fn nix_drv_expr(repo_root: &Path, spec: &NixPackageSpec) -> String {
-    let root = repo_root.display();
-    let file = spec.path.display();
+    let root = nix_string_literal(&repo_root.to_string_lossy());
+    let file = nix_string_literal(&spec.path.to_string_lossy());
+    let pname = nix_string_literal(&spec.pname);
     match spec.section {
         Section::Packages => format!(
-            "let f = builtins.getFlake (toString {root}); pkgs = f.lib.mkPkgs builtins.currentSystem; in pkgs.callPackage {file} {{ }}"
+            "let f = builtins.getFlake {root}; pkgs = f.lib.mkPkgs builtins.currentSystem; in pkgs.callPackage (builtins.toPath {file}) {{ }}"
         ),
         Section::Overlays => format!(
-            "let f = builtins.getFlake (toString {root}); pkgs = f.lib.mkPkgs builtins.currentSystem; o = import {file} pkgs pkgs; in o.{} or (builtins.head (builtins.attrValues o))",
-            spec.pname
+            "let f = builtins.getFlake {root}; pkgs = f.lib.mkPkgs builtins.currentSystem; o = import (builtins.toPath {file}) pkgs pkgs; in o.{pname} or (builtins.head (builtins.attrValues o))"
         ),
     }
 }
@@ -1771,18 +1872,11 @@ fn tail_error(stderr: &str) -> String {
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("drv"))
         })
     {
-        if let Ok(log_out) = cmd::output("nix", &["log", drv]) {
-            if log_out.status.success() {
-                let log_lines: Vec<&str> = log_out
-                    .stdout
-                    .lines()
-                    .map(str::trim)
-                    .filter(|l| !l.is_empty() && !l.starts_with("@nix "))
-                    .collect();
-                if !log_lines.is_empty() {
-                    let log_start = log_lines.len().saturating_sub(4);
-                    return format!("{summary} [log: {}]", log_lines[log_start..].join(" | "));
-                }
+        if let Some(log_lines) = cmd::tail_lines("nix", &["log", drv], 4, |l| {
+            !l.is_empty() && !l.starts_with("@nix ")
+        }) {
+            if !log_lines.is_empty() {
+                return format!("{summary} [log: {}]", log_lines.join(" | "));
             }
         }
     }
@@ -1790,15 +1884,34 @@ fn tail_error(stderr: &str) -> String {
     summary
 }
 
-fn apply_edits(source: &str, edits: &[(Span, String)]) -> String {
+fn apply_edits(source: &str, edits: &[(Span, String)]) -> Result<String, String> {
     let mut sorted = edits.to_vec();
-    sorted.sort_by_key(|item| std::cmp::Reverse(item.0.start));
+    sorted.sort_by(|a, b| a.0.start.cmp(&b.0.start).then(a.0.end.cmp(&b.0.end)));
+
+    let mut prev_end = 0;
+    for (idx, (span, _)) in sorted.iter().enumerate() {
+        if span.start > span.end || span.end > source.len() {
+            return Err(format!(
+                "edit span {}..{} is out of bounds for source length {}",
+                span.start,
+                span.end,
+                source.len()
+            ));
+        }
+        if idx > 0 && span.start < prev_end {
+            return Err(format!(
+                "overlapping edit spans at offset {} (< previous end {})",
+                span.start, prev_end
+            ));
+        }
+        prev_end = span.end;
+    }
 
     let mut out = source.to_string();
-    for (span, replacement) in sorted {
+    for (span, replacement) in sorted.into_iter().rev() {
         out.replace_range(span.start..span.end, &replacement);
     }
-    out
+    Ok(out)
 }
 
 fn print_summary(results: &[PackageResult], out: &Printer) {
@@ -1845,9 +1958,9 @@ fn print_summary(results: &[PackageResult], out: &Printer) {
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_edits, compare_versions, extract_nix_got_hash, is_entry_active, normalize_tag,
-        parse_nix_package, parse_release_json, parse_selection, render_url, FodAttr, Section,
-        SourceKind,
+        apply_edits, compare_versions, extract_nix_got_hash, is_entry_active, nix_string_literal,
+        normalize_tag, parse_nix_package, parse_release_json, parse_selection, render_url, FodAttr,
+        Section, SourceKind, Span,
     };
     use common::sri;
     use serde_json::Value;
@@ -1930,7 +2043,8 @@ in stdenv.mkDerivation { inherit pname version; }
                 (entries[0].hash_span, "sha256-NEW1=".to_string()),
                 (entries[1].hash_span, "sha256-NEW2=".to_string()),
             ],
-        );
+        )
+        .expect("non-overlapping edits");
         assert!(updated.contains("version = \"0.27.10\";"));
         assert!(updated.contains("sha256 = \"sha256-NEW1=\";"));
         assert!(updated.contains("sha256 = \"sha256-NEW2=\";"));
@@ -2022,6 +2136,33 @@ rustPlatform.buildRustPackage {
         assert_eq!(compare_versions("0.27.10", "0.27.10"), Ordering::Equal);
         assert_eq!(compare_versions("4.1.3", "4.0.1"), Ordering::Greater);
         assert_eq!(compare_versions("0.10.20", "0.17.0"), Ordering::Less);
+        assert_eq!(compare_versions("1.2.3-rc1", "1.2.3"), Ordering::Less);
+        assert_eq!(
+            compare_versions("1.2.3-alpha", "1.2.3-beta"),
+            Ordering::Less
+        );
+        assert_eq!(compare_versions("1.2.3-rc2", "1.2.3-rc10"), Ordering::Less);
+        assert_eq!(compare_versions("1.2", "1.2.0"), Ordering::Equal);
+        assert_eq!(
+            compare_versions("1.2.3+build1", "1.2.3+build2"),
+            Ordering::Equal
+        );
+    }
+
+    #[test]
+    fn escapes_nix_string_literals_and_rejects_overlapping_edits() {
+        assert_eq!(
+            nix_string_literal("/Users/a b/c\"d\\e${f}"),
+            "\"/Users/a b/c\\\"d\\\\e\\${f}\""
+        );
+        assert!(apply_edits(
+            "abcdef",
+            &[
+                (Span { start: 1, end: 4 }, "x".into()),
+                (Span { start: 3, end: 5 }, "y".into()),
+            ],
+        )
+        .is_err());
     }
 
     #[test]

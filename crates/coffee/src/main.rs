@@ -301,7 +301,7 @@ fn run() -> Result<ExitCode> {
                 Ok(exit_from_bool(doctor::system::run(&sys_args)))
             }
             None => {
-                let sys_only = args.system || args.reap_candidates || args.strict;
+                let sys_only = args.system || args.reap_candidates || args.strict || args.quiet;
                 let run_toolchains = args.toolchains || !sys_only;
                 let run_system = args.system || !args.toolchains;
 

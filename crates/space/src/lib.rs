@@ -4,10 +4,14 @@ mod cmd;
 
 pub use cmd::{run, SpaceArgs};
 
+use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Display};
 use std::path::{Path, PathBuf};
 use sysinfo::Disks;
 use ui::Colorize;
+
+/// Hard recursion guard so pathological directory trees cannot overflow the stack.
+const MAX_DIR_DEPTH: usize = 128;
 
 /// Entries smaller than this are skipped in `largest_children` reports.
 const MIN_REPORTABLE: u64 = 1024 * 1024;
@@ -99,18 +103,47 @@ pub fn total_free() -> u64 {
 
 /// Recursive size of a path. Symlinks are measured, never followed.
 pub fn dir_size(path: &Path) -> u64 {
+    let mut seen_inodes = HashSet::new();
+    dir_size_inner(path, 0, &mut seen_inodes, None)
+}
+
+fn dir_size_inner(
+    path: &Path,
+    depth: usize,
+    seen_inodes: &mut HashSet<(u64, u64)>,
+    memo: Option<&HashMap<PathBuf, u64>>,
+) -> u64 {
+    if depth >= MAX_DIR_DEPTH {
+        return 0;
+    }
+
+    if let Some(cache) = memo {
+        if let Some(&cached) = cache.get(path) {
+            return cached;
+        }
+    }
+
     let Ok(meta) = std::fs::symlink_metadata(path) else {
         return 0;
     };
 
     if !meta.is_dir() || meta.file_type().is_symlink() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if meta.nlink() > 1 && !seen_inodes.insert((meta.dev(), meta.ino())) {
+                return 0;
+            }
+        }
+        #[cfg(not(unix))]
+        let _ = seen_inodes;
         return meta.len();
     }
 
     std::fs::read_dir(path).map_or(0, |entries| {
         entries
             .flatten()
-            .map(|entry| dir_size(&entry.path()))
+            .map(|entry| dir_size_inner(&entry.path(), depth + 1, seen_inodes, memo))
             .sum::<u64>()
     })
 }
@@ -133,11 +166,40 @@ pub fn largest_children(root: &Path, limit: usize) -> Vec<Usage> {
 }
 
 /// Biggest immediate children across `roots`, with `limit` applied once after merging.
+///
+/// Roots are processed deepest-first and their totals memoized so overlapping
+/// defaults like `$HOME` and `$HOME/.cache` are not walked twice.
 pub fn usage_rows(roots: &[PathBuf], limit: usize) -> Vec<Usage> {
-    let mut rows: Vec<Usage> = roots
-        .iter()
-        .flat_map(|root| largest_children(root, usize::MAX))
-        .collect();
+    let mut ordered: Vec<&PathBuf> = roots.iter().collect();
+    ordered.sort_by(|a, b| {
+        b.components()
+            .count()
+            .cmp(&a.components().count())
+            .then_with(|| a.cmp(b))
+    });
+    ordered.dedup();
+
+    let mut memo: HashMap<PathBuf, u64> = HashMap::new();
+    let mut rows: Vec<Usage> = Vec::new();
+
+    for root in ordered {
+        let mut root_total = 0u64;
+        let Ok(entries) = std::fs::read_dir(root) else {
+            continue;
+        };
+
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let mut seen_inodes = HashSet::new();
+            let bytes = dir_size_inner(&path, 0, &mut seen_inodes, Some(&memo));
+            root_total = root_total.saturating_add(bytes);
+            if bytes >= MIN_REPORTABLE {
+                rows.push(Usage::new(path, bytes));
+            }
+        }
+
+        memo.insert(root.clone(), root_total);
+    }
 
     rows.sort_by(|a, b| b.bytes.cmp(&a.bytes).then(a.path.cmp(&b.path)));
     rows.truncate(limit);
@@ -233,6 +295,33 @@ mod tests {
         assert_eq!(rows[0].bytes, 4 * 1024 * 1024);
 
         std::fs::remove_dir_all(&dir).expect("clean up");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn dir_size_counts_hardlinks_once() {
+        let dir = scratch("sizes-hardlink");
+        let first = dir.join("first");
+        std::fs::write(&first, vec![0u8; 4096]).expect("write file");
+        std::fs::hard_link(&first, dir.join("second")).expect("hard link");
+
+        assert_eq!(dir_size(&dir), 4096);
+        std::fs::remove_dir_all(&dir).expect("clean up");
+    }
+
+    #[test]
+    fn usage_rows_handles_overlapping_and_duplicate_roots() {
+        let root = scratch("usage-overlap");
+        let sub = root.join("sub");
+        std::fs::create_dir_all(&sub).expect("mkdir sub");
+        std::fs::write(sub.join("big"), vec![0u8; 2 * 1024 * 1024]).expect("write big");
+
+        let rows = usage_rows(&[root.clone(), sub.clone(), sub.clone()], 10);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].bytes, 2 * 1024 * 1024);
+        assert_eq!(rows[1].bytes, 2 * 1024 * 1024);
+
+        std::fs::remove_dir_all(&root).expect("clean up");
     }
 
     #[test]

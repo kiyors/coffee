@@ -246,10 +246,24 @@ fn protected_pids(system: &System) -> Vec<Pid> {
 
 /// Collect the processes matching the reaping policy.
 pub fn find_candidates(system: &System, args: &ReapArgs) -> Vec<Candidate> {
+    let normalized_targets: Vec<String> = args
+        .targets
+        .iter()
+        .map(|target| target.trim().to_lowercase())
+        .filter(|target| !target.is_empty())
+        .collect();
+    if normalized_targets.is_empty() {
+        return Vec::new();
+    }
+
     let ancestors = protected_pids(system);
-    let own_uid = system
+    // Fail closed if the current process cannot be resolved, so UID isolation is never bypassed.
+    let Some(own_uid) = system
         .process(Pid::from_u32(std::process::id()))
-        .map(|process| process.user_id());
+        .and_then(|process| process.user_id())
+    else {
+        return Vec::new();
+    };
 
     let mut candidates: Vec<Candidate> = system
         .processes()
@@ -269,10 +283,8 @@ pub fn find_candidates(system: &System, args: &ReapArgs) -> Vec<Candidate> {
                 return None;
             }
 
-            if let (Some(own), Some(theirs)) = (own_uid, Some(process.user_id())) {
-                if own != theirs {
-                    return None;
-                }
+            if process.user_id() != Some(own_uid) {
+                return None;
             }
 
             if process.parent().is_none_or(|parent| parent.as_u32() != 1) {
@@ -290,7 +302,11 @@ pub fn find_candidates(system: &System, args: &ReapArgs) -> Vec<Candidate> {
             }
 
             let command = command_line(process);
-            if !command_matches(&command, &args.targets) {
+            let command_lower = command.to_lowercase();
+            if !normalized_targets
+                .iter()
+                .any(|target| command_lower.contains(target))
+            {
                 return None;
             }
 
@@ -319,11 +335,14 @@ pub fn find_candidates(system: &System, args: &ReapArgs) -> Vec<Candidate> {
 
 /// Whether any process already in `system` has a command line containing `fragment`.
 pub fn any_process_matches(system: &System, fragment: &str) -> bool {
-    let targets = [fragment.to_string()];
+    let needle = fragment.trim().to_lowercase();
+    if needle.is_empty() {
+        return false;
+    }
     system
         .processes()
         .values()
-        .any(|process| command_matches(&command_line(process), &targets))
+        .any(|process| command_line(process).to_lowercase().contains(&needle))
 }
 
 impl Candidate {

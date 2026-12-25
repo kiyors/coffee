@@ -88,10 +88,8 @@ pub fn is_clutter_symlink(path: &Path) -> bool {
         return false;
     };
     if name == "result" || name.starts_with("result-") {
-        return std::fs::read_link(path).is_ok_and(|target| {
-            let target_str = target.to_string_lossy();
-            target_str.starts_with("/nix/store") || target_str.contains("/nix/store")
-        });
+        return std::fs::read_link(path)
+            .is_ok_and(|target| target.to_string_lossy().starts_with("/nix/store/"));
     }
     false
 }
@@ -143,8 +141,18 @@ pub fn project_roots() -> Vec<PathBuf> {
         .collect()
 }
 
+const MAX_SCAN_DEPTH: usize = 128;
+
 /// Recursively find all clutter items under `dir`.
 pub fn scan_dir(dir: &Path, results: &mut Vec<PathBuf>) {
+    scan_dir_inner(dir, 0, results);
+}
+
+fn scan_dir_inner(dir: &Path, depth: usize, results: &mut Vec<PathBuf>) {
+    if depth >= MAX_SCAN_DEPTH {
+        return;
+    }
+
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -163,7 +171,7 @@ pub fn scan_dir(dir: &Path, results: &mut Vec<PathBuf>) {
             let name = entry.file_name();
             let name_str = name.to_string_lossy();
             if !is_skippable_dir(&name_str) {
-                scan_dir(&path, results);
+                scan_dir_inner(&path, depth + 1, results);
             }
         } else if file_type.is_file() {
             let name = entry.file_name();
@@ -180,6 +188,7 @@ pub fn scan_dir(dir: &Path, results: &mut Vec<PathBuf>) {
 pub struct ClutterStats {
     pub removed: usize,
     pub skipped: usize,
+    pub failed: usize,
     pub bytes: u64,
 }
 
@@ -205,6 +214,7 @@ pub fn clean_with_roots(dry_run: bool, quiet: bool, roots: &[PathBuf]) -> Clutte
         scan_dir(root, &mut clutter_paths);
     }
     clutter_paths.sort();
+    clutter_paths.dedup();
 
     if clutter_paths.is_empty() {
         return stats;
@@ -217,7 +227,8 @@ pub fn clean_with_roots(dry_run: bool, quiet: bool, roots: &[PathBuf]) -> Clutte
     });
 
     for path in clutter_paths {
-        let size = std::fs::symlink_metadata(&path).map_or(0, |m| m.len());
+        let meta = std::fs::symlink_metadata(&path).ok();
+        let size = meta.as_ref().map_or(0, |m| m.len());
 
         if dry_run {
             out.dry_run(format!(
@@ -230,10 +241,11 @@ pub fn clean_with_roots(dry_run: bool, quiet: bool, roots: &[PathBuf]) -> Clutte
             continue;
         }
 
-        let remove_res = if path.is_symlink() || path.is_file() {
-            std::fs::remove_file(&path)
-        } else {
+        let is_real_dir = meta.is_some_and(|m| !m.file_type().is_symlink() && m.is_dir());
+        let remove_res = if is_real_dir {
             std::fs::remove_dir_all(&path)
+        } else {
+            std::fs::remove_file(&path)
         };
 
         match remove_res {
@@ -247,6 +259,7 @@ pub fn clean_with_roots(dry_run: bool, quiet: bool, roots: &[PathBuf]) -> Clutte
                 stats.bytes += size;
             }
             Err(e) => {
+                stats.failed += 1;
                 out.failure(format!("Failed to remove {}: {e}", path.display()));
             }
         }
@@ -257,8 +270,7 @@ pub fn clean_with_roots(dry_run: bool, quiet: bool, roots: &[PathBuf]) -> Clutte
 
 /// CLI entrypoint for `coffee clean-clutter`.
 pub fn run(args: &ClutterArgs) -> bool {
-    clean_with_roots(args.dry_run, args.quiet, &args.paths);
-    true
+    clean_with_roots(args.dry_run, args.quiet, &args.paths).failed == 0
 }
 
 #[cfg(test)]
@@ -326,6 +338,42 @@ mod tests {
         assert!(found.iter().any(|p| p.ends_with(".DS_Store")));
         assert!(found.iter().any(|p| p.ends_with("tsconfig.tsbuildinfo")));
         assert!(!found.iter().any(|p| p.ends_with("main.rs")));
+
+        let _ = std::fs::remove_dir_all(&temp);
+    }
+
+    #[test]
+    fn overlapping_roots_are_deduplicated() {
+        let temp =
+            std::env::temp_dir().join(format!("coffee_clutter_dedup_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&temp);
+        let sub = temp.join("src");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join(".DS_Store"), "abc").unwrap();
+
+        let stats = clean_with_roots(true, true, &[temp.clone(), sub]);
+        assert_eq!(stats.skipped, 1);
+        assert_eq!(stats.bytes, 3);
+        assert_eq!(stats.failed, 0);
+
+        let _ = std::fs::remove_dir_all(&temp);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn result_symlink_must_point_into_nix_store_root() {
+        let temp =
+            std::env::temp_dir().join(format!("coffee_clutter_symlink_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&temp);
+        std::fs::create_dir_all(&temp).unwrap();
+
+        let real_nix = temp.join("result");
+        std::os::unix::fs::symlink("/nix/store/abc-pkg", &real_nix).unwrap();
+        assert!(is_clutter_symlink(&real_nix));
+
+        let fake_nix = temp.join("result-notes");
+        std::os::unix::fs::symlink("/home/user/notes/nix/store/doc", &fake_nix).unwrap();
+        assert!(!is_clutter_symlink(&fake_nix));
 
         let _ = std::fs::remove_dir_all(&temp);
     }

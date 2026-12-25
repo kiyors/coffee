@@ -8,9 +8,10 @@
 //! program could not be started" and "the program ran and exited non-zero".
 //! `nh` missing is a broken installation; `nh` exiting 1 is a cleanup problem.
 
-use std::io::ErrorKind;
+use std::collections::VecDeque;
+use std::io::{BufRead, BufReader, ErrorKind};
 use std::path::Path;
-use std::process::{Command, ExitStatus, Output};
+use std::process::{Command, ExitStatus, Output, Stdio};
 use std::time::Duration;
 
 /// Build a [`std::process::Command`] for `program` with `args` appended.
@@ -118,6 +119,73 @@ pub fn first_line(program: &str, args: &[impl AsRef<str>]) -> Option<String> {
     (!line.is_empty()).then_some(line)
 }
 
+/// First line of an already-resolved executable's stdout, trimmed.
+pub fn first_line_path(exe: &Path, args: &[impl AsRef<str>]) -> Option<String> {
+    let output = Command::new(exe)
+        .args(args.iter().map(AsRef::as_ref))
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let line = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    (!line.is_empty()).then_some(line)
+}
+
+/// Stream `program`'s stdout and keep only the last `limit` trimmed lines that
+/// satisfy `keep`, avoiding buffering large logs in memory.
+pub fn tail_lines(
+    program: &str,
+    args: &[impl AsRef<str>],
+    limit: usize,
+    keep: impl Fn(&str) -> bool,
+) -> Option<Vec<String>> {
+    if limit == 0 {
+        return Some(Vec::new());
+    }
+
+    let mut child = command(program, args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+
+    let mut ring = VecDeque::with_capacity(limit);
+    let mut read_ok = true;
+    if let Some(stdout) = child.stdout.take() {
+        let mut reader = BufReader::new(stdout);
+        let mut buf = Vec::new();
+        loop {
+            match reader.read_until(b'\n', &mut buf) {
+                Ok(0) => break,
+                Ok(_) => {
+                    let line = String::from_utf8_lossy(&buf);
+                    let trimmed = line.trim();
+                    if keep(trimmed) {
+                        if ring.len() == limit {
+                            ring.pop_front();
+                        }
+                        ring.push_back(trimmed.to_owned());
+                    }
+                    buf.clear();
+                }
+                Err(_) => {
+                    read_ok = false;
+                    break;
+                }
+            }
+        }
+    }
+
+    let status = child.wait().ok()?;
+    (read_ok && status.success()).then(|| ring.into_iter().collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{capture, first_line, run, Launch};
@@ -151,12 +219,23 @@ mod tests {
     fn a_program_that_is_not_executable_is_not_reported_as_missing() {
         use std::os::unix::fs::PermissionsExt;
 
-        let path = std::env::temp_dir().join(format!("coffee-cmd-notexec-{}", std::process::id()));
-        std::fs::write(&path, b"#!/bin/sh\ntrue\n").expect("write a non-executable file");
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("chmod");
+        struct RemoveOnDrop(std::path::PathBuf);
+        impl Drop for RemoveOnDrop {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_file(&self.0);
+            }
+        }
 
-        let path = path.to_str().expect("utf-8 path").to_string();
-        match run(path.as_str(), &[] as &[&str]) {
+        let guard = RemoveOnDrop(std::env::temp_dir().join(format!(
+            "coffee-cmd-notexec-{}-{}",
+            std::process::id(),
+            line!()
+        )));
+        std::fs::write(&guard.0, b"#!/bin/sh\ntrue\n").expect("write a non-executable file");
+        std::fs::set_permissions(&guard.0, std::fs::Permissions::from_mode(0o644)).expect("chmod");
+
+        let path = guard.0.to_str().expect("utf-8 path");
+        match run(path, &[] as &[&str]) {
             Launch::Failed(error) => assert_eq!(
                 error.kind(),
                 std::io::ErrorKind::PermissionDenied,
@@ -164,8 +243,26 @@ mod tests {
             ),
             Launch::Ran(_) => panic!("the file is not executable"),
         }
+    }
 
-        std::fs::remove_file(&path).ok();
+    #[test]
+    fn tail_lines_keeps_only_the_last_matching_lines() {
+        let lines = super::tail_lines(
+            "/bin/sh",
+            &[
+                "-c",
+                "printf 'one\\n@nix skip\\n\\ntwo\\nthree\\nfour\\nfive\\n'",
+            ],
+            3,
+            |l| !l.is_empty() && !l.starts_with("@nix "),
+        )
+        .expect("tail_lines succeeds");
+        assert_eq!(lines, ["three", "four", "five"]);
+
+        assert_eq!(
+            super::tail_lines("/bin/sh", &["-c", "exit 1"], 3, |_| true),
+            None
+        );
     }
 
     #[test]

@@ -231,7 +231,6 @@ fn check_tools(report: &mut Report) {
 fn check_tmp(report: &mut Report) {
     let root = PathBuf::from("/tmp");
     let everything = clean::tmp::scan(&root, 0);
-    let eligible = clean::tmp::scan(&root, clean::tmp::DEFAULT_MIN_AGE);
 
     if everything.is_empty() {
         report.push(
@@ -243,6 +242,20 @@ fn check_tmp(report: &mut Report) {
         return;
     }
 
+    let cutoff = std::time::SystemTime::now()
+        .checked_sub(std::time::Duration::from_secs(clean::tmp::DEFAULT_MIN_AGE));
+    let eligible_count = cutoff.map_or(0, |cutoff| {
+        everything
+            .iter()
+            .filter(|path| {
+                std::fs::symlink_metadata(path)
+                    .ok()
+                    .and_then(|meta| meta.modified().ok())
+                    .is_some_and(|modified| modified <= cutoff)
+            })
+            .count()
+    });
+
     report.push(
         Section::Tmp,
         "clutter",
@@ -251,7 +264,7 @@ fn check_tmp(report: &mut Report) {
             "{} item(s) using {}; {} are older than {} and would be cleaned",
             everything.len(),
             ui::human_bytes(clean::tmp::total_size(&everything)),
-            eligible.len(),
+            eligible_count,
             humanize_duration(clean::tmp::DEFAULT_MIN_AGE),
         ),
     );
@@ -259,6 +272,7 @@ fn check_tmp(report: &mut Report) {
 
 fn check_agents(report: &mut Report) {
     let home = std::env::var("HOME").unwrap_or_default();
+    let mut cached_uid: Option<Option<String>> = None;
 
     for agent in AGENTS {
         let plist = if agent.plist.starts_with('/') {
@@ -277,18 +291,20 @@ fn check_agents(report: &mut Report) {
             continue;
         }
 
-        let target = match (agent.domain, uid()) {
-            ("gui", Some(uid)) => format!("gui/{uid}/{}", agent.label),
-            ("gui", None) => {
-                report.push(
-                    Section::Agents,
-                    agent.name,
-                    Status::Warn,
-                    "installed, but the user id could not be read",
-                );
-                continue;
-            }
-            (domain, _) => format!("{domain}/{}", agent.label),
+        let target = match agent.domain {
+            "gui" => match cached_uid.get_or_insert_with(uid).as_deref() {
+                Some(uid) => format!("gui/{uid}/{}", agent.label),
+                None => {
+                    report.push(
+                        Section::Agents,
+                        agent.name,
+                        Status::Warn,
+                        "installed, but the user id could not be read",
+                    );
+                    continue;
+                }
+            },
+            domain => format!("{domain}/{}", agent.label),
         };
 
         let state = launchd_state(&target);
@@ -347,7 +363,7 @@ fn check_reap_candidates(report: &mut Report, out: &Printer) {
 }
 
 fn check_mole(report: &mut Report) {
-    if tool::which("mo").is_none() {
+    let Some(mo_bin) = tool::which("mo") else {
         report.push(
             Section::Mole,
             "mole",
@@ -355,7 +371,7 @@ fn check_mole(report: &mut Report) {
             "not installed (optional)",
         );
         return;
-    }
+    };
 
     report.push(Section::Mole, "mole", Status::Ok, "installed");
 
@@ -430,14 +446,12 @@ fn check_mole(report: &mut Report) {
         ),
     }
 
-    let clean_dir = tool::which("mo")
-        .and_then(|mo_bin| std::fs::canonicalize(mo_bin).ok())
-        .and_then(|resolved| {
-            resolved
-                .parent()
-                .and_then(|p| p.parent())
-                .map(|p| p.join("libexec/lib/clean"))
-        });
+    let clean_dir = std::fs::canonicalize(mo_bin).ok().and_then(|resolved| {
+        resolved
+            .parent()
+            .and_then(|p| p.parent())
+            .map(|p| p.join("libexec/lib/clean"))
+    });
 
     if let Some(clean_dir) = clean_dir {
         let project_sh = clean_dir.join("project.sh");

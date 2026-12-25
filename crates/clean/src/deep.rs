@@ -48,12 +48,27 @@ pub fn clean_dev_caches(dry_run: bool, quiet: bool, system: &System) -> u64 {
     let out = Printer::quiet(quiet);
     let mut freed = 0;
 
-    for cache in dev_caches() {
-        if !cache.path.exists() {
-            continue;
-        }
+    let existing: Vec<(DevCache, std::fs::Metadata)> = dev_caches()
+        .into_iter()
+        .filter_map(|cache| {
+            let meta = std::fs::symlink_metadata(&cache.path).ok()?;
+            Some((cache, meta))
+        })
+        .collect();
 
-        if reap::any_process_matches(system, cache.busy_marker) {
+    if existing.is_empty() {
+        return 0;
+    }
+
+    let commands: Vec<String> = system
+        .processes()
+        .values()
+        .map(|process| reap::command_line(process).to_lowercase())
+        .collect();
+
+    for (cache, meta) in existing {
+        let marker = cache.busy_marker.to_lowercase();
+        if commands.iter().any(|cmd| cmd.contains(&marker)) {
             out.warn(format!(
                 "Skipping {} — a `{}` process is running",
                 cache.path.display(),
@@ -74,7 +89,13 @@ pub fn clean_dev_caches(dry_run: bool, quiet: bool, system: &System) -> u64 {
             continue;
         }
 
-        if let Err(error) = std::fs::remove_dir_all(&cache.path) {
+        let result = if !meta.file_type().is_symlink() && meta.is_dir() {
+            std::fs::remove_dir_all(&cache.path)
+        } else {
+            std::fs::remove_file(&cache.path)
+        };
+
+        if let Err(error) = result {
             out.failure(format!(
                 "Failed to remove {}: {error}",
                 cache.path.display()

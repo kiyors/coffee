@@ -53,8 +53,9 @@ pub fn is_junk(name: &str) -> bool {
 }
 
 fn is_old_enough(entry: &std::fs::DirEntry, cutoff: Option<SystemTime>) -> bool {
+    // Underflow means `min_age` exceeds the clock epoch, so nothing is old enough.
     let Some(cutoff) = cutoff else {
-        return true;
+        return false;
     };
 
     entry
@@ -93,6 +94,7 @@ pub fn total_size(paths: &[PathBuf]) -> u64 {
 pub struct TmpStats {
     pub removed: usize,
     pub skipped: usize,
+    pub failed: usize,
     pub bytes: u64,
 }
 
@@ -110,11 +112,18 @@ pub fn clean(dry_run: bool, quiet: bool, min_age: u64) -> TmpStats {
 
     if std::fs::read_dir(tmp).is_err() {
         out.failure("Failed to read /tmp");
+        stats.failed += 1;
         return stats;
     }
 
+    let measure_sizes = !quiet || dry_run;
+
     for path in scan(tmp, min_age) {
-        let bytes = total_size(std::slice::from_ref(&path));
+        let bytes = if measure_sizes {
+            total_size(std::slice::from_ref(&path))
+        } else {
+            0
+        };
 
         if dry_run {
             out.dry_run(format!("Would remove {}", path.display()));
@@ -123,7 +132,9 @@ pub fn clean(dry_run: bool, quiet: bool, min_age: u64) -> TmpStats {
             continue;
         }
 
-        let removed = if path.is_dir() {
+        let is_real_dir = std::fs::symlink_metadata(&path)
+            .is_ok_and(|meta| !meta.file_type().is_symlink() && meta.is_dir());
+        let removed = if is_real_dir {
             std::fs::remove_dir_all(&path)
         } else {
             std::fs::remove_file(&path)
@@ -135,6 +146,7 @@ pub fn clean(dry_run: bool, quiet: bool, min_age: u64) -> TmpStats {
             stats.removed += 1;
             stats.bytes += bytes;
         } else {
+            stats.failed += 1;
             out.failure(format!("Failed to remove {}", path.display()));
         }
     }
@@ -154,8 +166,7 @@ pub fn clean(dry_run: bool, quiet: bool, min_age: u64) -> TmpStats {
 
 /// CLI entrypoint for `coffee clean-tmp`.
 pub fn run(args: &TmpArgs) -> bool {
-    clean(args.dry_run, args.quiet, args.min_age);
-    true
+    clean(args.dry_run, args.quiet, args.min_age).failed == 0
 }
 
 #[cfg(test)]
@@ -319,7 +330,7 @@ mod tests {
 
         std::fs::write(dir.join("dbg.rs"), b"x").expect("write junk file");
 
-        assert_eq!(names_of(&scan(&dir, u64::MAX)), ["dbg.rs"]);
+        assert_eq!(scan(&dir, u64::MAX), [] as [std::path::PathBuf; 0]);
 
         std::fs::remove_dir_all(&dir).expect("clean up temp dir");
     }
