@@ -393,20 +393,24 @@ so every CI run also proves that the toolchain packages a real crate. Its source
 cut down to the Cargo manifests, `crates/` without Nix or Markdown, and
 `data/node/release-keys.asc`, so editing docs or Nix does not rebuild the CLI.
 
-The workspace contains thirteen crates split by capability:
+The workspace contains eleven crates split by capability:
 
-- `crates/coffee`: the `coffee` binary, clap dispatch, `templates`, and `generate-completion`
-  (when `maint` is enabled). Its default features are `net` and `maint`:
-  - `net` enables `pins` (`update`, `pin`) and the TLS/GPG/hashing stack (`upstream`). The user
-    build (`cli`, `packages.coffee`, `apps.default`) builds with `--no-default-features --features maint`,
-    leaving out `pins` and `upstream`.
+- `crates/coffee`: the `coffee` binary, purely clap and dispatch (plus `generate-completion`
+  when `maint` is enabled). Its default features are `net` and `maint`:
+  - `net` enables `pins` (`update`, `pin`), `up/http` (`upstream::http`), and the TLS/GPG/hashing
+    stack (`upstream`). The user build (`cli`, `packages.coffee`, `apps.default`) builds with
+    `--no-default-features --features maint`, leaving out `pins` and `upstream`.
   - `maint` enables the machine maintenance crates below (`reap-zombies`, `system-cleanup`/`clean`,
     `clean-tmp`, `clean-clutter`/`clean-files`, `space`, `up`, `generate-completion`, and the
     system checks in unified `doctor`). A bare `--no-default-features` build compiles only `init`,
     `add`, and toolchain `doctor`.
-- `crates/doctor`: project toolchain checks (`doctor`). It may not reach the network, and its
-  dependencies (`serde_json`, `toml`) are minimal.
-- `crates/init`: `init [--force]`, which writes a `flake.nix` using `coffee.lib.forAllSystems`
+- `crates/doctor`: project toolchain checks (`doctor` / `doctor toolchains` / `doctor --toolchains`).
+  Its default build may not reach the network and depends only on `anyhow`, `common` (default
+  features off, pure `std`), `serde_json`, and `toml`. With the optional `system` feature (enabled
+  by `coffee`'s `maint` feature), it also exposes `doctor::system` (`doctor system` /
+  `doctor --system`) for machine maintenance checks.
+- `crates/init`: `init [--force]`, `init <dir> [template]`, and `add [template]` (`templates.rs`),
+  writing a `flake.nix` using `coffee.lib.forAllSystems`
   and `coffee.lib.${system}.toolchain { dir = ./.; }` (plus `rust.manifest = rust-manifest` for
   numbered Rust channels), letting `lib/common/toolchain.nix` resolve `rust-toolchain(.toml)`,
   `package.json`, `deno.json(c)`, `pyproject.toml`, `.python-version`, `go.mod`, `build.zig.zon`,
@@ -423,14 +427,12 @@ The workspace contains thirteen crates split by capability:
   Adding a language means a step in `pins/src/update/` and, when it needs a new upstream
   format, a model in `upstream`.
 - Maintenance crates (`maint` feature):
-  - `crates/common`: shared helpers (`cmd`, `log`, `tool`, `ui` including `strip_ansi`, `notify`).
+  - `crates/common`: pure-`std` shared helpers (`cmd`, `log`, `tool`, `notify`) plus optional pure-Rust `sri` for hex ↔ SRI.
+  - `crates/ui`: terminal output helpers (`Printer`, box tables, `human_bytes`, `strip_ansi`) and re-exported `colored` styling.
   - `crates/space`: `coffee space` and disk accounting (`Volume`, `dir_size`, `usage_rows`, `total_free`).
   - `crates/reap`: `coffee reap-zombies`, `ReapArgs` (including `background_agent_policy()`), and `any_process_matches`.
-  - `crates/tmp`: `coffee clean-tmp` (`/tmp` scanner with age guard and protection lists).
-  - `crates/clutter`: `coffee clean-clutter` (`clean-files`) repo clutter scanner.
-  - `crates/clean`: `coffee system-cleanup` (`clean`) pure command planner and `deep` cache cleanup.
-  - `crates/sys-doctor`: machine maintenance health report integrated into `coffee doctor`.
-  - `crates/up`: `coffee up` updater for `pkgs/` and `overlays/` using `serde_json` and `base64`.
+  - `crates/clean`: `coffee system-cleanup` (`clean`) pure command planner plus `tmp` (`clean-tmp`), `clutter` (`clean-clutter` / `clean-files`), and `deep` cache cleanup modules.
+  - `crates/up`: `coffee up` updater for `pkgs/` and `overlays/` using `serde_json` and `common::sri`; with the optional `http` feature (`net`), uses `upstream::http` instead of `curl`, and `coffee up --pins` delegates to `pins::update`.
 
 Everything is a library, so the trimming and parsing rules are tested without a network or a
 process.

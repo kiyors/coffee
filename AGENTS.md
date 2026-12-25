@@ -81,7 +81,7 @@ shellcheck scripts/linux-from-macos.sh
   - `REPO`, `TAG_PREFIX`, `PLATFORMS` and the `lean-<version>-<platform>.tar.zst` asset name in
     `crates/pins/src/update/lean.rs` ↔ the archive URLs in `data/lean/lean.json`
   - template names in `templates.nix` ↔ the `templates/` directories (compared by `tests/init.nix`)
-    ↔ the `docs/templates.md` list ↔ the CLI's `crates/coffee/src/templates.rs` names
+    ↔ the `docs/templates.md` list ↔ `crates/init/src/templates.rs` names
   - `systems` in `dev/flake.nix` ↔ `lib/common/systems.nix` (same systems, same order;
     `x86_64-darwin` is excluded because pinned nixpkgs dropped it)
   - `PLATFORMS` in `crates/pins/src/update/blaze.rs` ↔ `lib/blaze/systems.nix` ↔ `blazeSystems`
