@@ -188,13 +188,15 @@ let
             autoPatchelf -- $out
           ''
           + optionalString (stdenv.hostPlatform.isLinux && isRustc) wrapRustLld
-          + optionalString (stdenv.hostPlatform.isDarwin && rustc != null) ''
-            # llvm-tools look for @rpath/libLLVM.dylib in lib/rustlib/<host>/lib;
-            # some releases ship it there, the others only in rustc's lib/.
+          + optionalString (stdenv.hostPlatform.isDarwin && (isRustc || rustc != null)) ''
+            # rustc's bundled tools (rust-objcopy, rust-lld) and llvm-tools look
+            # for @rpath/libLLVM.dylib in lib/rustlib/<host>/lib; some releases
+            # ship it there, the others only in rustc's lib/.
             lib_llvm=$out/lib/rustlib/${host}/lib/libLLVM.dylib
-            if [ -d $out/lib/rustlib/${host}/bin ] && [ ! -e $lib_llvm ] && [ -e ${rustc}/lib/libLLVM.dylib ]; then
+            llvm_src=${if isRustc then "$out" else rustc}/lib/libLLVM.dylib
+            if [ -d $out/lib/rustlib/${host}/bin ] && [ ! -e $lib_llvm ] && [ -e "$llvm_src" ]; then
               mkdir -p $out/lib/rustlib/${host}/lib
-              ln -s ${rustc}/lib/libLLVM.dylib $lib_llvm
+              ln -s "$llvm_src" $lib_llvm
             fi
           '';
 
