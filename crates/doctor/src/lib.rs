@@ -31,9 +31,18 @@ use std::time::Duration;
 use anyhow::Result;
 
 pub fn run() -> Result<ExitCode> {
+    if run_ok()? {
+        Ok(ExitCode::SUCCESS)
+    } else {
+        Ok(ExitCode::FAILURE)
+    }
+}
+
+/// Like [`run`], returning whether every check passed without errors.
+pub fn run_ok() -> Result<bool> {
     let cwd = env::current_dir()?;
     let env = Env::process();
-    Ok(exit_code(&run_all(&cwd, &env)))
+    Ok(run_all(&cwd, &env).errors == 0)
 }
 
 /// Every check, against one cwd and environment. `run` supplies the process's
@@ -59,6 +68,7 @@ fn run_all(cwd: &Path, env: &Env) -> Checks {
 }
 
 /// Only errors fail the command; warnings and hints do not.
+#[cfg(test)]
 fn exit_code(checks: &Checks) -> ExitCode {
     if checks.errors == 0 {
         ExitCode::SUCCESS

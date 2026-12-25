@@ -4,8 +4,10 @@
 {
   lib,
   rustPlatform,
-  # false is the user build (the `net` feature off): `init`, `add` and
-  # `doctor`, without `update` and `pin` and the rustls and ring they compile.
+  installShellFiles,
+  # false is the user build (the `net` feature off): `init`, `add`, `doctor`,
+  # and the maintenance commands (`maint`), without `update` and `pin` and the
+  # rustls and ring they compile.
   net ? true,
 }:
 let
@@ -17,6 +19,7 @@ rustPlatform.buildRustPackage {
   pname = manifest.package.name + lib.optionalString net "-full";
   inherit (workspace.workspace.package) version;
   buildNoDefaultFeatures = !net;
+  buildFeatures = lib.optionals (!net) [ "maint" ];
 
   # The workspace root is the repo root, so the source is cut down to what
   # cargo reads: a README or Nix edit must not rebuild the CLI. gpg.rs
@@ -44,26 +47,41 @@ rustPlatform.buildRustPackage {
   };
   cargoLock.lockFile = root + "/Cargo.lock";
 
+  nativeBuildInputs = [ installShellFiles ];
+
   # Only the binary's package: building the whole workspace would pull the
   # net code back into the user build.
   cargoBuildFlags = [
     "--package"
     manifest.package.name
   ];
-  # The full build tests every crate. The user build tests just what it
-  # compiles, so it still never builds pins or upstream.
+  # The full build tests every crate. The user build tests everything except
+  # pins and upstream, so it still never compiles the net crates.
   cargoTestFlags =
     if net then
       [ "--workspace" ]
     else
       [
-        "--package"
-        manifest.package.name
-        "--package"
-        "doctor"
-        "--package"
-        "init"
+        "--workspace"
+        "--exclude"
+        "pins"
+        "--exclude"
+        "upstream"
       ];
+
+  postInstall = ''
+    ln -s $out/bin/coffee $out/bin/co
+
+    for bin in coffee co; do
+      for shell in bash zsh fish; do
+        $out/bin/coffee generate-completion "$shell" --bin-name "$bin" \
+          > "$TMPDIR/coffee-completion-$bin-$shell"
+        installShellCompletion \
+          --cmd "$bin" \
+          --"$shell" "$TMPDIR/coffee-completion-$bin-$shell"
+      done
+    done
+  '';
 
   meta = {
     inherit (manifest.package) description;

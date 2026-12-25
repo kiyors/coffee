@@ -343,6 +343,13 @@ fn the_mirror_still_matches_the_real_cli() {
     has("#[arg(long)]\n        check: bool,");
     has("#[arg(long, default_value = \".\")]\n        root: PathBuf,");
     has("#[cfg(feature = \"net\")]\n    #[command(subcommand)]\n    Pin(Pin),");
+    has("#[cfg(feature = \"maint\")]\n    ReapZombies(reap::ReapArgs),");
+    has("#[cfg(feature = \"maint\")]\n    #[command(name = \"system-cleanup\", visible_alias = \"clean\")]\n    SystemCleanup(clean::CleanupArgs),");
+    has("#[cfg(feature = \"maint\")]\n    CleanTmp(tmp::TmpArgs),");
+    has("#[cfg(feature = \"maint\")]\n    #[command(name = \"clean-clutter\", visible_alias = \"clean-files\")]\n    CleanClutter(clutter::ClutterArgs),");
+    has("#[cfg(feature = \"maint\")]\n    Space(space::SpaceArgs),");
+    has("#[cfg(feature = \"maint\")]\n    Up(up::UpArgs),");
+    has("#[cfg(feature = \"maint\")]\n    GenerateCompletion(CompletionArgs),");
     has("#[cfg(not(feature = \"net\"))]\n    #[command(external_subcommand)]\n    Missing(Vec<String>),");
     // The exact help lines the Nix check greps, and the pointer it greps in
     // the user build's error for `pin` and `update`.

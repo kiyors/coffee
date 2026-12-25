@@ -1,5 +1,5 @@
-//! `coffee`: start a toolchain flake and diagnose its environment; the
-//! `net` build adds the repo's pin updater and channel pin helper.
+//! `coffee`: start a toolchain flake, diagnose its environment, maintain the
+//! machine (`maint`), and refresh the repo's pins (`net`).
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -7,7 +7,12 @@ use std::process::ExitCode;
 #[cfg(feature = "net")]
 use anyhow::bail;
 use anyhow::Result;
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
+
+#[cfg(feature = "maint")]
+use clap::CommandFactory;
+#[cfg(feature = "maint")]
+use clap_complete::{generate, Shell};
 
 mod templates;
 
@@ -20,18 +25,67 @@ use pins::{pin, update};
 #[derive(Parser)]
 #[command(name = "coffee", version, arg_required_else_help = true)]
 #[cfg_attr(
-    feature = "net",
+    all(feature = "net", feature = "maint"),
+    command(
+        about = "Start a toolchain flake, diagnose its environment, maintain the machine and refresh Coffee and Co's pins"
+    )
+)]
+#[cfg_attr(
+    all(not(feature = "net"), feature = "maint"),
+    command(about = "Start a toolchain flake, diagnose its environment and maintain the machine")
+)]
+#[cfg_attr(
+    all(feature = "net", not(feature = "maint")),
     command(
         about = "Start a toolchain flake, diagnose its environment and refresh Coffee and Co's pins"
     )
 )]
 #[cfg_attr(
-    not(feature = "net"),
+    all(not(feature = "net"), not(feature = "maint")),
     command(about = "Start a toolchain flake and diagnose its environment")
 )]
 struct Cli {
     #[command(subcommand)]
     command: Command,
+}
+
+#[derive(Debug, Args)]
+struct DoctorCliArgs {
+    /// Run only project toolchain checks
+    #[cfg(feature = "maint")]
+    #[arg(long, default_value_t = false, conflicts_with = "system")]
+    toolchains: bool,
+
+    /// Run only machine maintenance checks
+    #[cfg(feature = "maint")]
+    #[arg(long, default_value_t = false, conflicts_with = "toolchains")]
+    system: bool,
+
+    /// Also list processes that `reap-zombies` would target right now
+    #[cfg(feature = "maint")]
+    #[arg(long, default_value_t = false)]
+    reap_candidates: bool,
+
+    /// Exit non-zero when a maintenance warning or failure is reported
+    #[cfg(feature = "maint")]
+    #[arg(long, default_value_t = false)]
+    strict: bool,
+
+    /// Only print maintenance warnings and failures
+    #[cfg(feature = "maint")]
+    #[arg(short, long, default_value_t = false)]
+    quiet: bool,
+}
+
+#[cfg(feature = "maint")]
+#[derive(Debug, Args)]
+struct CompletionArgs {
+    #[arg(value_enum)]
+    shell: Shell,
+
+    /// Command name to generate completions for (default: "coffee")
+    #[arg(long, default_value = "coffee")]
+    bin_name: String,
 }
 
 #[derive(Subcommand)]
@@ -59,8 +113,9 @@ enum Command {
         root: PathBuf,
     },
     /// Check that the toolchains on PATH work: cargo is the fork, and Node.js,
-    /// Python, Go, Zig, Deno and Elm match the project
-    Doctor,
+    /// Python, Go, Zig, Deno and Elm match the project; also checks machine
+    /// maintenance health when built with `maint`
+    Doctor(DoctorCliArgs),
     /// Write a flake.nix in this directory from its project files; with a
     /// directory, create a new project there from a template instead
     Init {
@@ -82,6 +137,29 @@ enum Command {
     #[cfg(feature = "net")]
     #[command(subcommand)]
     Pin(Pin),
+    /// Reap stale, CPU-heavy orphaned developer processes
+    #[cfg(feature = "maint")]
+    ReapZombies(reap::ReapArgs),
+    /// Clean old Nix generations, with optional deep cache cleanup
+    #[cfg(feature = "maint")]
+    #[command(name = "system-cleanup", visible_alias = "clean")]
+    SystemCleanup(clean::CleanupArgs),
+    /// Clean stale temporary build and scratch files from /tmp
+    #[cfg(feature = "maint")]
+    CleanTmp(tmp::TmpArgs),
+    /// Clean loose project build clutter (`*.tsbuildinfo`, `*.pyc`, `.DS_Store`, stale logs, result symlinks)
+    #[cfg(feature = "maint")]
+    #[command(name = "clean-clutter", visible_alias = "clean-files")]
+    CleanClutter(clutter::ClutterArgs),
+    /// Report which directories are using the most disk space
+    #[cfg(feature = "maint")]
+    Space(space::SpaceArgs),
+    /// Update self-maintained Nix packages (`pkgs/`) and overlays (`overlays/`)
+    #[cfg(feature = "maint")]
+    Up(up::UpArgs),
+    /// Generate shell completions
+    #[cfg(feature = "maint")]
+    GenerateCompletion(CompletionArgs),
     // The user build (`packages.coffee`, what `nix run
     // github:kiyors/coffee` runs) leaves out `update` and `pin`, so
     // `-- pin rust 1.99` lands here; say where the command went instead of
@@ -158,9 +236,39 @@ fn format_error(err: &anyhow::Error) -> String {
     }
 }
 
+#[cfg(feature = "maint")]
+fn exit_from_bool(succeeded: bool) -> ExitCode {
+    if succeeded {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
 fn run() -> Result<ExitCode> {
     match Cli::parse().command {
-        Command::Doctor => doctor::run(),
+        #[cfg(not(feature = "maint"))]
+        Command::Doctor(_) => doctor::run(),
+        #[cfg(feature = "maint")]
+        Command::Doctor(args) => {
+            let sys_only = args.system || args.reap_candidates || args.strict;
+            let run_toolchains = args.toolchains || !sys_only;
+            let run_system = args.system || !args.toolchains;
+
+            let mut ok = true;
+            if run_toolchains {
+                ok &= doctor::run_ok()?;
+            }
+            if run_system {
+                let sys_args = sys_doctor::DoctorArgs {
+                    reap_candidates: args.reap_candidates,
+                    strict: args.strict,
+                    quiet: args.quiet,
+                };
+                ok &= sys_doctor::run(&sys_args);
+            }
+            Ok(exit_from_bool(ok))
+        }
         Command::Init {
             force,
             directory,
@@ -180,6 +288,29 @@ fn run() -> Result<ExitCode> {
         }
         Command::Add { template } => {
             templates::add(template.as_deref())?;
+            Ok(ExitCode::SUCCESS)
+        }
+        #[cfg(feature = "maint")]
+        Command::ReapZombies(args) => Ok(exit_from_bool(reap::run(&args))),
+        #[cfg(feature = "maint")]
+        Command::SystemCleanup(args) => Ok(exit_from_bool(clean::run(&args))),
+        #[cfg(feature = "maint")]
+        Command::CleanTmp(args) => Ok(exit_from_bool(tmp::run(&args))),
+        #[cfg(feature = "maint")]
+        Command::CleanClutter(args) => Ok(exit_from_bool(clutter::run(&args))),
+        #[cfg(feature = "maint")]
+        Command::Space(args) => Ok(exit_from_bool(space::run(&args))),
+        #[cfg(feature = "maint")]
+        Command::Up(args) => Ok(exit_from_bool(up::run(&args))),
+        #[cfg(feature = "maint")]
+        Command::GenerateCompletion(args) => {
+            let mut command = Cli::command();
+            generate(
+                args.shell,
+                &mut command,
+                args.bin_name,
+                &mut std::io::stdout(),
+            );
             Ok(ExitCode::SUCCESS)
         }
         #[cfg(not(feature = "net"))]
@@ -265,5 +396,35 @@ mod tests {
             format_error(&anyhow!("coffee: refresh data/node/release-keys.asc")),
             "coffee: refresh data/node/release-keys.asc"
         );
+    }
+
+    #[test]
+    fn the_command_definition_is_internally_consistent() {
+        use clap::CommandFactory;
+        Cli::command().debug_assert();
+    }
+
+    #[cfg(feature = "maint")]
+    #[test]
+    fn maintenance_subcommands_parse_with_aliases() {
+        for argv in [
+            vec!["coffee", "reap-zombies"],
+            vec!["coffee", "system-cleanup"],
+            vec!["coffee", "clean"],
+            vec!["coffee", "clean-tmp"],
+            vec!["coffee", "clean-clutter"],
+            vec!["coffee", "clean-files"],
+            vec!["coffee", "space", "/tmp", "--top", "5"],
+            vec!["coffee", "up", "zuse", "-y", "--dry-run"],
+            vec!["coffee", "generate-completion", "zsh"],
+            vec!["coffee", "doctor", "--toolchains"],
+            vec!["coffee", "doctor", "--system", "--strict"],
+            vec!["coffee", "doctor", "--reap-candidates"],
+        ] {
+            assert!(
+                Cli::try_parse_from(&argv).is_ok(),
+                "failed to parse {argv:?}"
+            );
+        }
     }
 }
