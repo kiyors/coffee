@@ -1155,7 +1155,7 @@ fn nixpkgs_only_languages_are_explicitly_unsupported() {
     let table = fragment(&pin, pin_file, "pub(crate) const UNSUPPORTED", "];");
     let update_file = "crates/pins/src/update/mod.rs";
     let update = text(update_file);
-    let main_file = "crates/coffee/src/main.rs";
+    let main_file = "crates/coffee/src/dispatch.rs";
     let main = text(main_file);
     let policy = text("docs/template-policy.md");
 

@@ -23,7 +23,11 @@ common = { path = "crates/common", default-features = false }
 ui = { path = "crates/ui" }
 space = { path = "crates/space" }
 reap = { path = "crates/reap" }
+clean-core = { path = "crates/clean-core" }
+clean-nix = { path = "crates/clean-nix" }
 clean = { path = "crates/clean" }
+purge = { path = "crates/purge" }
+uninstall = { path = "crates/uninstall" }
 up = { path = "crates/up" }
 
 anyhow = "1"
@@ -31,9 +35,14 @@ base64 = "0.22"
 clap = { version = "4.5", features = ["derive"] }
 clap_complete = "4.6"
 colored = "3.1"
+crossterm = { version = "0.29", default-features = false }
+unicode-segmentation = "1.13"
+unicode-width = "0.2"
 sysinfo = "0.39"
 # Ordered maps, so a manifest's package order survives into data/rust/*.json.
 indexmap = { version = "2", features = ["serde"] }
+# POSIX fd-relative filesystem and statvfs primitives for cleanup safety checks.
+libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 # The channel manifest is big and its package order is part of the output, so
 # both parsers must keep insertion order.

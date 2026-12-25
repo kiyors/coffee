@@ -149,6 +149,19 @@ import ./rust { inherit pkgs coffee; }
         ! grep -qE '^  (update|pin) ' help
         ! $full > help-full 2>&1
         for cmd in update pin; do grep -qE "^  $cmd " help-full; done
+        # Exercise the shipped clap tree and registry without scanning the builder.
+        for cli in "$slim" "$full"; do
+          "$cli" clean --help > clean-help
+          grep -q -- '--dry-run' clean-help
+          "$cli" purge --list-targets > targets
+          grep -q '^node_modules ' targets
+          "$cli" uninstall --help > uninstall-help
+          grep -q -- '--keep-data' uninstall-help
+          "$cli" generate-completion bash > completion
+          for subcommand in clean purge uninstall; do
+            grep -q "$subcommand" completion
+          done
+        done
         $full doctor > full
         grep -q 'huacnlee/cargo' full
         # The user build must still carry the Node.js checks,

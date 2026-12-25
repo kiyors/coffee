@@ -184,17 +184,34 @@ enum Command {
     /// Reap stale, CPU-heavy orphaned developer processes
     #[cfg(feature = "maint")]
     ReapZombies(reap::ReapArgs),
-    /// Clean old Nix generations, with optional deep cache cleanup
+    /// Clean caches, stale temp files and clutter, with optional explicit scopes
     #[cfg(feature = "maint")]
-    #[command(name = "system-cleanup", visible_alias = "clean")]
-    SystemCleanup(clean::CleanupArgs),
-    /// Clean stale temporary build and scratch files from /tmp
+    Clean(Box<clean::CleanArgs>),
+    /// Remove regenerable project build artifacts under scan roots
     #[cfg(feature = "maint")]
-    CleanTmp(clean::tmp::TmpArgs),
-    /// Clean loose project build clutter (`*.tsbuildinfo`, `*.pyc`, `.DS_Store`, stale logs, result symlinks)
+    Purge(purge::PurgeArgs),
+    /// Uninstall macOS apps and their owned data, using Trash by default
     #[cfg(feature = "maint")]
-    #[command(name = "clean-clutter", visible_alias = "clean-files")]
-    CleanClutter(clean::clutter::ClutterArgs),
+    Uninstall(uninstall::UninstallArgs),
+    /// Removed legacy command (kept hidden to emit migration guidance)
+    #[cfg(feature = "maint")]
+    #[command(name = "system-cleanup", hide = true)]
+    SystemCleanup {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true, hide = true)]
+        _args: Vec<String>,
+    },
+    /// Deprecated alias for `coffee clean tmp`
+    #[cfg(feature = "maint")]
+    #[command(hide = true)]
+    CleanTmp(clean::LegacyTmpArgs),
+    /// Deprecated alias for `coffee clean clutter`
+    #[cfg(feature = "maint")]
+    #[command(name = "clean-clutter", alias = "clean-files", hide = true)]
+    CleanClutter(clean::LegacyClutterArgs),
+    /// Hidden privileged Nix helper (versioned JSON on stdin)
+    #[cfg(feature = "maint")]
+    #[command(name = "__nix-helper", hide = true)]
+    NixHelper,
     /// Report which directories are using the most disk space
     #[cfg(feature = "maint")]
     Space(space::SpaceArgs),
@@ -259,6 +276,10 @@ enum Pin {
     },
 }
 
+mod dispatch;
+
+use dispatch::run;
+
 fn main() -> ExitCode {
     match run() {
         Ok(code) => code,
@@ -290,211 +311,5 @@ fn exit_from_bool(succeeded: bool) -> ExitCode {
     }
 }
 
-fn run() -> Result<ExitCode> {
-    match Cli::parse().command {
-        #[cfg(not(feature = "maint"))]
-        Command::Doctor(_) => doctor::run(),
-        #[cfg(feature = "maint")]
-        Command::Doctor(args) => match args.subcommand {
-            Some(DoctorSubcommand::Toolchains) => Ok(exit_from_bool(doctor::run_ok()?)),
-            Some(DoctorSubcommand::System(sys_args)) => {
-                Ok(exit_from_bool(doctor::system::run(&sys_args)))
-            }
-            None => {
-                let sys_only = args.system || args.reap_candidates || args.strict || args.quiet;
-                let run_toolchains = args.toolchains || !sys_only;
-                let run_system = args.system || !args.toolchains;
-
-                let mut ok = true;
-                if run_toolchains {
-                    ok &= doctor::run_ok()?;
-                }
-                if run_system {
-                    let sys_args = doctor::system::DoctorArgs {
-                        reap_candidates: args.reap_candidates,
-                        strict: args.strict,
-                        quiet: args.quiet,
-                    };
-                    ok &= doctor::system::run(&sys_args);
-                }
-                Ok(exit_from_bool(ok))
-            }
-        },
-        Command::Init {
-            force,
-            directory,
-            template,
-        } => {
-            if let Some(directory) = directory {
-                templates::init(&directory, template.as_deref())?;
-            } else {
-                if template.is_some() {
-                    anyhow::bail!(
-                        "a template needs a directory: `coffee init <directory> [template]`"
-                    );
-                }
-                init::run(&std::env::current_dir()?, force)?;
-            }
-            Ok(ExitCode::SUCCESS)
-        }
-        Command::Add { template } => {
-            templates::add(template.as_deref())?;
-            Ok(ExitCode::SUCCESS)
-        }
-        #[cfg(feature = "maint")]
-        Command::ReapZombies(args) => Ok(exit_from_bool(reap::run(&args))),
-        #[cfg(feature = "maint")]
-        Command::SystemCleanup(args) => Ok(exit_from_bool(clean::run(&args))),
-        #[cfg(feature = "maint")]
-        Command::CleanTmp(args) => Ok(exit_from_bool(clean::tmp::run(&args))),
-        #[cfg(feature = "maint")]
-        Command::CleanClutter(args) => Ok(exit_from_bool(clean::clutter::run(&args))),
-        #[cfg(feature = "maint")]
-        Command::Space(args) => Ok(exit_from_bool(space::run(&args))),
-        #[cfg(feature = "maint")]
-        Command::Up(args) => {
-            #[cfg(feature = "net")]
-            if let Some(what) = args.pins {
-                let scope = update::parse_scope(&what)?;
-                if args.check {
-                    update::check(scope, &args.root)?;
-                } else {
-                    update::run(scope, None, &args.root)?;
-                }
-                return Ok(ExitCode::SUCCESS);
-            }
-            Ok(exit_from_bool(up::run(&args.local)))
-        }
-        #[cfg(feature = "maint")]
-        Command::GenerateCompletion(args) => {
-            let mut command = Cli::command();
-            generate(
-                args.shell,
-                &mut command,
-                args.bin_name,
-                &mut std::io::stdout(),
-            );
-            Ok(ExitCode::SUCCESS)
-        }
-        #[cfg(not(feature = "net"))]
-        Command::Missing(args) => anyhow::bail!(
-            "`{}` is a maintainer command, left out of this build; run `nix run github:kiyors/coffee#coffee-full -- {}`",
-            args[0],
-            args.join(" ")
-        ),
-        #[cfg(feature = "net")]
-        Command::Update {
-            what,
-            version,
-            check,
-            root,
-        } => {
-            let scope = update::parse_scope(&what)?;
-            if check {
-                if version.is_some() {
-                    bail!("--check verifies the pinned versions, so --version cannot be used with it");
-                }
-                update::check(scope, &root)?;
-            } else {
-                update::run(scope, version, &root)?;
-            }
-            Ok(ExitCode::SUCCESS)
-        }
-        #[cfg(feature = "net")]
-        Command::Pin(Pin::Rust { channel }) => {
-            pin::run(&channel)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        #[cfg(feature = "net")]
-        Command::Pin(Pin::Node { version }) => {
-            pin::node(&version)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        #[cfg(feature = "net")]
-        Command::Pin(Pin::Elm { version }) => {
-            pin::elm(&version)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        #[cfg(feature = "net")]
-        Command::Pin(Pin::Go { version }) => {
-            pin::go(&version)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        #[cfg(feature = "net")]
-        Command::Pin(Pin::Python { version }) => {
-            pin::python(&version)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        // These three are accepted by clap only to reach the shared helper:
-        // the user gets the reason and the policy doc, not "unknown command".
-        #[cfg(feature = "net")]
-        Command::Pin(Pin::Swift { .. }) => pin::unsupported("swift").map(|()| ExitCode::SUCCESS),
-        #[cfg(feature = "net")]
-        Command::Pin(Pin::Elixir { .. }) => pin::unsupported("elixir").map(|()| ExitCode::SUCCESS),
-        #[cfg(feature = "net")]
-        Command::Pin(Pin::Hashi { .. }) => pin::unsupported("hashi").map(|()| ExitCode::SUCCESS),
-    }
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use anyhow::anyhow;
-
-    #[test]
-    fn errors_get_one_prefix_and_keep_their_chain() {
-        assert_eq!(
-            format_error(&anyhow!("no python3 is on PATH")),
-            "coffee: no python3 is on PATH"
-        );
-        assert_eq!(
-            format_error(&anyhow!("no such file").context("failed to read flake.nix")),
-            "coffee: failed to read flake.nix: no such file"
-        );
-    }
-
-    #[test]
-    fn an_existing_prefix_is_not_doubled() {
-        assert_eq!(
-            format_error(&anyhow!("coffee: refresh data/node/release-keys.asc")),
-            "coffee: refresh data/node/release-keys.asc"
-        );
-    }
-
-    #[test]
-    fn the_command_definition_is_internally_consistent() {
-        use clap::CommandFactory;
-        Cli::command().debug_assert();
-    }
-
-    #[cfg(feature = "maint")]
-    #[test]
-    fn maintenance_subcommands_parse_with_aliases() {
-        for argv in [
-            vec!["coffee", "reap-zombies"],
-            vec!["coffee", "system-cleanup"],
-            vec!["coffee", "clean"],
-            vec!["coffee", "clean-tmp"],
-            vec!["coffee", "clean-clutter"],
-            vec!["coffee", "clean-files"],
-            vec!["coffee", "space", "/tmp", "--top", "5"],
-            vec!["coffee", "up", "zuse", "-y", "--dry-run"],
-            #[cfg(feature = "net")]
-            vec!["coffee", "up", "--pins"],
-            #[cfg(feature = "net")]
-            vec!["coffee", "up", "--pins", "node", "--check"],
-            vec!["coffee", "generate-completion", "zsh"],
-            vec!["coffee", "doctor", "--toolchains"],
-            vec!["coffee", "doctor", "toolchains"],
-            vec!["coffee", "doctor", "--system", "--strict"],
-            vec!["coffee", "doctor", "system", "--strict"],
-            vec!["coffee", "doctor", "system", "--reap-candidates"],
-            vec!["coffee", "doctor", "--reap-candidates"],
-        ] {
-            assert!(
-                Cli::try_parse_from(&argv).is_ok(),
-                "failed to parse {argv:?}"
-            );
-        }
-    }
-}
+mod tests;
