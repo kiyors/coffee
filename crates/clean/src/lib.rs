@@ -1,13 +1,14 @@
 //! Planning and execution of the Nix garbage-collection and deep cleanup policy.
 
+pub mod clutter;
 pub mod deep;
+pub mod tmp;
 
 use clap::Args;
-use colored::Colorize;
 use common::cmd::Launch;
 use common::log::Mode as Launcher;
 use common::notify;
-use common::ui::{self, Printer};
+use ui::{self, Colorize, Printer};
 
 /// Arguments for `coffee system-cleanup` (`clean`).
 #[derive(Debug, Args)]

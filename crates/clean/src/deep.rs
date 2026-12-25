@@ -2,9 +2,9 @@
 
 use common::log::Mode;
 use common::tool;
-use common::ui::{self, Printer};
 use std::path::PathBuf;
 use sysinfo::System;
+use ui::{self, Printer};
 
 /// A global build cache that is safe to remove only when nothing is using it.
 pub struct DevCache {

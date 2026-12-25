@@ -1,10 +1,9 @@
 //! Conservative cleanup of stale scratch files under `/tmp`.
 
 use clap::Args;
-use colored::Colorize;
-use common::ui::Printer;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
+use ui::{Colorize, Printer};
 
 /// Default age guard: only remove `/tmp` entries older than a day.
 pub const DEFAULT_MIN_AGE: u64 = 86_400;

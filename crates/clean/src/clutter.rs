@@ -1,8 +1,8 @@
 //! Cleanup of loose project build clutter across repositories.
 
 use clap::Args;
-use common::ui::{self, Printer};
 use std::path::{Path, PathBuf};
+use ui::{self, Printer};
 
 /// Arguments for `coffee clean-clutter`.
 #[derive(Debug, Args)]
