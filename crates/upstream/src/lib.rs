@@ -9,4 +9,4 @@ pub mod manifest;
 pub mod npm;
 pub mod platforms;
 pub mod pnpm_lock;
-pub mod sri;
+pub use common::sri;

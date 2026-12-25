@@ -1,7 +1,10 @@
 //! Locating and interrogating external command-line tools.
 
 use crate::cmd;
-use std::path::PathBuf;
+use std::collections::HashSet;
+use std::ffi::OsStr;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 /// Find `name` on `PATH`, mirroring what a shell would resolve.
 pub fn which(name: &str) -> Option<PathBuf> {
@@ -10,10 +13,43 @@ pub fn which(name: &str) -> Option<PathBuf> {
 }
 
 /// [`which`], against an explicit search path so tests never mutate `PATH`.
-pub fn which_in(name: &str, path: &std::ffi::OsStr) -> Option<PathBuf> {
+pub fn which_in(name: &str, path: &OsStr) -> Option<PathBuf> {
     std::env::split_paths(path)
         .map(|dir| dir.join(name))
-        .find(|candidate| candidate.is_file())
+        .find(|candidate| is_executable(candidate))
+}
+
+/// Every distinct executable named `name` on `path`, in PATH order.
+/// Symlinks pointing to the same canonical file are collapsed.
+pub fn executables_in(name: &str, path: &OsStr) -> Vec<PathBuf> {
+    let mut seen = HashSet::new();
+    let mut found = Vec::new();
+    for dir in std::env::split_paths(path) {
+        let candidate = dir.join(name);
+        if !is_executable(&candidate) {
+            continue;
+        }
+        let key = fs::canonicalize(&candidate).unwrap_or_else(|_| candidate.clone());
+        if seen.insert(key) {
+            found.push(candidate);
+        }
+    }
+    found
+}
+
+#[cfg(unix)]
+fn is_executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    fs::metadata(path)
+        .map(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+        .unwrap_or(false)
+}
+
+#[cfg(not(unix))]
+fn is_executable(path: &Path) -> bool {
+    fs::metadata(path)
+        .map(|meta| meta.is_file())
+        .unwrap_or(false)
 }
 
 /// Return the first line of `<name> --version`, if the tool is installed and responds.

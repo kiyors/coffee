@@ -8,7 +8,10 @@
 //! program could not be started" and "the program ran and exited non-zero".
 //! `nh` missing is a broken installation; `nh` exiting 1 is a cleanup problem.
 
-use std::process::ExitStatus;
+use std::io::ErrorKind;
+use std::path::Path;
+use std::process::{Command, ExitStatus, Output};
+use std::time::Duration;
 
 /// Build a [`std::process::Command`] for `program` with `args` appended.
 fn command(program: &str, args: &[impl AsRef<str>]) -> std::process::Command {
@@ -73,6 +76,26 @@ pub fn output(program: &str, args: &[impl AsRef<str>]) -> Result<CommandOutput, 
         stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
         stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
     })
+}
+
+/// Run `exe args` with `envs`, retrying a transient `ETXTBSY` on Linux where a
+/// just-written/chmodded script can briefly fail to exec.
+pub fn run_output(exe: &Path, args: &[&str], envs: &[(&str, &str)]) -> std::io::Result<Output> {
+    const RETRIES: u32 = 3;
+    let mut attempt = 0;
+    loop {
+        match Command::new(exe)
+            .args(args)
+            .envs(envs.iter().copied())
+            .output()
+        {
+            Err(err) if err.kind() == ErrorKind::ExecutableFileBusy && attempt < RETRIES => {
+                attempt += 1;
+                std::thread::sleep(Duration::from_millis(5 * u64::from(attempt)));
+            }
+            result => return result,
+        }
+    }
 }
 
 /// Run `program`, capture stdout, and return it as lossy UTF-8.

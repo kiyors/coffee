@@ -1,7 +1,7 @@
-//! SHA-256 hashes in the SRI form Nix expects.
+//! SHA-256 and SHA-1 hashes in the SRI form Nix expects.
 //!
-//! `static.rust-lang.org` and the fork's `SHA256SUMS` publish bare hex, and the
-//! flake only ever reads SRI, so convert here instead of shelling out to `nix`.
+//! `static.rust-lang.org`, GitHub release digests, and `SHA256SUMS` publish
+//! bare hex, and Nix reads SRI, so convert here instead of shelling out to `nix`.
 
 use anyhow::{bail, Result};
 use base64::engine::general_purpose::STANDARD;
@@ -20,6 +20,29 @@ pub fn from_hex(hex: &str) -> Result<String> {
         bail!("expected a 32-byte sha256, got {} bytes", raw.len());
     }
     Ok(format!("sha256-{}", STANDARD.encode(raw)))
+}
+
+/// Convert a Nix SRI sha256 (`sha256-<base64>`) back to 64-character lowercase hex.
+pub fn to_hex(sri: &str) -> Result<String> {
+    let b64 = sri
+        .trim()
+        .strip_prefix("sha256-")
+        .ok_or_else(|| anyhow::anyhow!("expected `sha256-...` SRI hash, got `{sri}`"))?;
+    let bytes = STANDARD
+        .decode(b64)
+        .map_err(|err| anyhow::anyhow!("invalid base64 in SRI hash: {err}"))?;
+    if bytes.len() != 32 {
+        bail!(
+            "expected a 32-byte sha256 digest, got {} bytes",
+            bytes.len()
+        );
+    }
+    let mut out = String::with_capacity(64);
+    for byte in bytes {
+        use std::fmt::Write as _;
+        let _ = write!(out, "{byte:02x}");
+    }
+    Ok(out)
 }
 
 /// Convert a 40-character hex sha1, such as the ones in Google's Android SDK
@@ -52,10 +75,12 @@ mod tests {
     #[test]
     fn converts_a_published_cargo_hash() {
         let hex = "4c9634493bfb3d6fc926a5cee14271afa2e33008a7793932148e31c4b4d543dd";
+        let sri_hash = from_hex(hex).unwrap();
         assert_eq!(
-            from_hex(hex).unwrap(),
+            sri_hash,
             "sha256-TJY0STv7PW/JJqXO4UJxr6LjMAineTkyFI4xxLTVQ90="
         );
+        assert_eq!(to_hex(&sri_hash).unwrap(), hex);
     }
 
     #[test]
@@ -78,11 +103,13 @@ mod tests {
     }
 
     #[test]
-    fn rejects_bad_hex() {
+    fn rejects_bad_hex_and_sri() {
         assert!(from_hex("zz").is_err());
         assert!(from_hex("abc").is_err());
         assert!(
             from_hex("4c9634493bfb3d6fc926a5cee14271afa2e33008a7793932148e31c4b4d543dd00").is_err()
         );
+        assert!(to_hex("sha512-abc=").is_err());
+        assert!(to_hex("sha256-abcd").is_err());
     }
 }

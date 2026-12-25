@@ -1,14 +1,21 @@
 [package]
 name = "common"
-description = "Shared helpers for coffee maintenance commands (process spawning, output formatting, tool lookup, notifications)"
+description = "Shared helpers for coffee crates (process spawning, tool lookup, notifications, optional SRI)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+default = []
+# Pure-Rust SHA-256/SHA-1 hex <-> SRI conversion (no TLS, ring, or pgp).
+sri = ["dep:anyhow", "dep:base64", "dep:sha2"]
+
 [dependencies]
-colored.workspace = true
+anyhow = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
 
 [lints]
 workspace = true
