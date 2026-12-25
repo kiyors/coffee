@@ -408,7 +408,7 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "clean"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "clap",
  "common",
@@ -431,7 +431,7 @@ dependencies = [
 
 [[package]]
 name = "coffee"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -462,7 +462,7 @@ dependencies = [
 
 [[package]]
 name = "common"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "base64",
@@ -752,7 +752,7 @@ dependencies = [
 
 [[package]]
 name = "doctor"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1166,7 +1166,7 @@ dependencies = [
 
 [[package]]
 name = "init"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "serde_json",
@@ -1589,7 +1589,7 @@ dependencies = [
 
 [[package]]
 name = "pins"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "indexmap",
@@ -1783,7 +1783,7 @@ dependencies = [
 
 [[package]]
 name = "reap"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "clap",
  "common",
@@ -2139,7 +2139,7 @@ dependencies = [
 
 [[package]]
 name = "space"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "clap",
  "sysinfo",
@@ -2366,7 +2366,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "ui"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "colored",
 ]
@@ -2419,7 +2419,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "up"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "clap",
  "common",
@@ -2430,7 +2430,7 @@ dependencies = [
 
 [[package]]
 name = "upstream"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "base64",
