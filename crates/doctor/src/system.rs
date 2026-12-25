@@ -1,13 +1,11 @@
 //! Read-only health report for this machine's maintenance setup.
 
 use clap::Args;
-use colored::Colorize;
-use common::cmd;
-use common::tool;
-use common::ui::{self, Printer};
+use common::{cmd, tool};
 use reap::ReapArgs;
 use std::path::PathBuf;
 use sysinfo::System;
+use ui::{self, Colorize, Printer};
 
 /// Arguments for the system maintenance checks in `coffee doctor`.
 #[derive(Debug, Clone, Copy, Default, Args)]
@@ -232,8 +230,8 @@ fn check_tools(report: &mut Report) {
 
 fn check_tmp(report: &mut Report) {
     let root = PathBuf::from("/tmp");
-    let everything = tmp::scan(&root, 0);
-    let eligible = tmp::scan(&root, tmp::DEFAULT_MIN_AGE);
+    let everything = clean::tmp::scan(&root, 0);
+    let eligible = clean::tmp::scan(&root, clean::tmp::DEFAULT_MIN_AGE);
 
     if everything.is_empty() {
         report.push(
@@ -252,9 +250,9 @@ fn check_tmp(report: &mut Report) {
         format!(
             "{} item(s) using {}; {} are older than {} and would be cleaned",
             everything.len(),
-            ui::human_bytes(tmp::total_size(&everything)),
+            ui::human_bytes(clean::tmp::total_size(&everything)),
             eligible.len(),
-            humanize_duration(tmp::DEFAULT_MIN_AGE),
+            humanize_duration(clean::tmp::DEFAULT_MIN_AGE),
         ),
     );
 }
@@ -584,7 +582,7 @@ fn humanize_duration(seconds: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::{humanize_duration, is_live_state, Report, Section, Status};
-    use common::ui::human_bytes;
+    use ui::human_bytes;
 
     #[test]
     fn durations_drop_empty_leading_units() {

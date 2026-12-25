@@ -1,6 +1,6 @@
 [package]
 name = "doctor"
-description = "`coffee doctor`: check the environment that uses Coffee and Co's toolchains"
+description = "`coffee doctor`: check project toolchains and (with `system`) machine maintenance health"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,10 +9,28 @@ publish.workspace = true
 
 # Nothing here may reach the network: it is part of the user
 # build that a bare `nix run github:kiyors/coffee` compiles.
+[features]
+default = []
+system = [
+  "dep:clap",
+  "dep:clean",
+  "dep:reap",
+  "dep:space",
+  "dep:sysinfo",
+  "dep:ui",
+]
+
 [dependencies]
 anyhow.workspace = true
+clap = { workspace = true, optional = true }
+clean = { workspace = true, optional = true }
+common.workspace = true
+reap = { workspace = true, optional = true }
 serde_json.workspace = true
+space = { workspace = true, optional = true }
+sysinfo = { workspace = true, optional = true }
 toml.workspace = true
+ui = { workspace = true, optional = true }
 
 [lints]
 workspace = true

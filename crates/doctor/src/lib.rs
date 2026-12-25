@@ -17,16 +17,16 @@ mod node;
 mod python;
 mod rust;
 mod swift;
+#[cfg(feature = "system")]
+pub mod system;
 mod zig;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::env;
 use std::ffi::OsString;
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Output};
-use std::time::Duration;
 
 use anyhow::Result;
 
@@ -145,7 +145,7 @@ impl Env {
     }
 
     fn executables(&self, name: &str) -> Vec<PathBuf> {
-        executables_in(name, &self.path)
+        common::tool::executables_in(name, &self.path)
     }
 
     /// A command resolved through this PATH, so a test's fake executable wins
@@ -193,27 +193,8 @@ fn stdout_of(
     }
 }
 
-/// `exe args`, retrying a transient `ETXTBSY`. On Linux a process can
-/// exec a file another thread just finished writing or chmodding only to be
-/// told "text file busy"; a few short retries ride out the writer finishing,
-/// and a persistently busy executable still fails. The spawn is rebuilt each
-/// attempt, so nothing about the call changes.
 fn run_output(exe: &Path, args: &[&str], envs: &[(&str, &str)]) -> std::io::Result<Output> {
-    const RETRIES: u32 = 3;
-    let mut attempt = 0;
-    loop {
-        match Command::new(exe)
-            .args(args)
-            .envs(envs.iter().copied())
-            .output()
-        {
-            Err(err) if err.kind() == ErrorKind::ExecutableFileBusy && attempt < RETRIES => {
-                attempt += 1;
-                std::thread::sleep(Duration::from_millis(5 * u64::from(attempt)));
-            }
-            result => return result,
-        }
-    }
+    common::cmd::run_output(exe, args, envs)
 }
 
 /// The nearest file with one of `names`, searched from `dir` upwards.
@@ -430,37 +411,8 @@ fn env_value(name: &str) -> Option<String> {
     env::var(name).ok().filter(|value| !value.is_empty())
 }
 
-/// `executables` for a given PATH value.
-fn executables_in(name: &str, path: &std::ffi::OsStr) -> Vec<PathBuf> {
-    let mut seen = HashSet::new();
-    let mut found = Vec::new();
-    for dir in env::split_paths(path) {
-        let candidate = dir.join(name);
-        if !is_executable(&candidate) {
-            continue;
-        }
-        let key = fs::canonicalize(&candidate).unwrap_or_else(|_| candidate.clone());
-        if seen.insert(key) {
-            found.push(candidate);
-        }
-    }
-    found
-}
-
-#[cfg(unix)]
-fn is_executable(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    fs::metadata(path)
-        .map(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
-        .unwrap_or(false)
-}
-
-#[cfg(not(unix))]
-fn is_executable(path: &Path) -> bool {
-    fs::metadata(path)
-        .map(|meta| meta.is_file())
-        .unwrap_or(false)
-}
+#[cfg(test)]
+use common::tool::executables_in;
 
 /// Fixtures the tests of every language share.
 #[cfg(test)]
