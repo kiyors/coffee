@@ -9,9 +9,8 @@ publish.workspace = true
 
 [dependencies]
 clap.workspace = true
-colored.workspace = true
-common.workspace = true
 sysinfo.workspace = true
+ui.workspace = true
 
 [lints]
 workspace = true

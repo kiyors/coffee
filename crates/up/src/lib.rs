@@ -1,19 +1,16 @@
 //! `coffee up` — update self-maintained Nix packages (`pkgs/`) and overlays (`overlays/`).
 //!
-//! Uses `serde_json` and `base64` from the workspace rather than a custom JSON parser.
+//! Uses `serde_json` and `common::sri` from the workspace; with the optional
+//! `http` feature it fetches GitHub metadata via `upstream::http`.
 
-use base64::engine::general_purpose::STANDARD as BASE64;
-use base64::Engine as _;
 use clap::Args;
-use colored::Colorize;
-use common::cmd;
-use common::tool;
-use common::ui::{self, strip_ansi, Align, Printer};
+use common::{cmd, sri, tool};
 use serde_json::Value;
 use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::io::{BufRead as _, IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
+use ui::{self, strip_ansi, Align, Colorize, Printer};
 
 const FAKE_SRI_HASH: &str = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
@@ -55,48 +52,6 @@ pub struct UpArgs {
     /// Suppress routine progress output
     #[arg(short, long, default_value_t = false)]
     pub quiet: bool,
-}
-
-fn hex_sha256_to_sri(hex: &str) -> Result<String, String> {
-    let trimmed = hex.trim();
-    if trimmed.len() != 64 {
-        return Err(format!(
-            "expected 64-character hex SHA-256 digest, got {} chars",
-            trimmed.len()
-        ));
-    }
-
-    let mut bytes = [0u8; 32];
-    for (i, pair) in trimmed.as_bytes().as_chunks::<2>().0.iter().enumerate() {
-        let pair_str = std::str::from_utf8(pair).map_err(|_| "invalid hex digest")?;
-        bytes[i] = u8::from_str_radix(pair_str, 16)
-            .map_err(|_| format!("invalid hex byte `{pair_str}`"))?;
-    }
-
-    Ok(format!("sha256-{}", BASE64.encode(bytes)))
-}
-
-fn sri_sha256_to_hex(sri: &str) -> Result<String, String> {
-    let b64 = sri
-        .trim()
-        .strip_prefix("sha256-")
-        .ok_or_else(|| format!("expected `sha256-...` SRI hash, got `{sri}`"))?;
-    let bytes = BASE64
-        .decode(b64)
-        .map_err(|err| format!("invalid base64 in SRI hash: {err}"))?;
-    if bytes.len() != 32 {
-        return Err(format!(
-            "expected 32-byte SHA-256 digest, got {} bytes",
-            bytes.len()
-        ));
-    }
-
-    let mut out = String::with_capacity(64);
-    for byte in bytes {
-        use std::fmt::Write as _;
-        let _ = write!(out, "{byte:02x}");
-    }
-    Ok(out)
 }
 
 /// Which repository directory a `.nix` file lives under.
@@ -1132,30 +1087,43 @@ fn fetch_github_json(endpoint: &str) -> Result<Value, String> {
     }
 
     let url = format!("https://api.github.com/{endpoint}");
-    let out = cmd::output(
-        "curl",
-        &[
-            "-fsSL",
-            "-H",
-            "Accept: application/vnd.github+json",
-            "-H",
-            "User-Agent: coffee-updater",
-            &url,
-        ],
-    )
-    .map_err(|err| format!("failed to run curl: {err}"))?;
 
-    if !out.status.success() {
-        let msg = out.stderr.trim();
-        return Err(if msg.is_empty() {
-            format!("GitHub API request failed for {endpoint}")
-        } else {
-            msg.to_string()
-        });
+    #[cfg(feature = "http")]
+    {
+        let body = upstream::http::Http::new()
+            .get(&url)
+            .map_err(|err| format!("GitHub API request failed for {endpoint}: {err}"))?;
+        serde_json::from_slice(&body)
+            .map_err(|err| format!("invalid GitHub JSON for {endpoint}: {err}"))
     }
 
-    serde_json::from_str(&out.stdout)
-        .map_err(|err| format!("invalid GitHub JSON for {endpoint}: {err}"))
+    #[cfg(not(feature = "http"))]
+    {
+        let out = cmd::output(
+            "curl",
+            &[
+                "-fsSL",
+                "-H",
+                "Accept: application/vnd.github+json",
+                "-H",
+                "User-Agent: coffee-updater",
+                &url,
+            ],
+        )
+        .map_err(|err| format!("failed to run curl: {err}"))?;
+
+        if !out.status.success() {
+            let msg = out.stderr.trim();
+            return Err(if msg.is_empty() {
+                format!("GitHub API request failed for {endpoint}")
+            } else {
+                msg.to_string()
+            });
+        }
+
+        serde_json::from_str(&out.stdout)
+            .map_err(|err| format!("invalid GitHub JSON for {endpoint}: {err}"))
+    }
 }
 
 fn parse_release_json(val: &Value) -> Result<UpstreamRelease, String> {
@@ -1597,7 +1565,7 @@ fn resolve_url_sri_hash(
         .find(|a| a.download_url == url || (!filename.is_empty() && a.name == filename))
     {
         if let Some(hex) = &asset.sha256_hex {
-            return hex_sha256_to_sri(hex);
+            return sri::from_hex(hex).map_err(|err| err.to_string());
         }
     }
 
@@ -1625,7 +1593,7 @@ fn resolve_url_sri_hash(
 
 fn format_hash_like(sri_hash: &str, existing: &str) -> Result<String, String> {
     if existing.len() == 64 && existing.bytes().all(|b| b.is_ascii_hexdigit()) {
-        sri_sha256_to_hex(sri_hash)
+        sri::to_hex(sri_hash).map_err(|err| err.to_string())
     } else {
         Ok(sri_hash.to_string())
     }
@@ -1877,10 +1845,11 @@ fn print_summary(results: &[PackageResult], out: &Printer) {
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_edits, compare_versions, extract_nix_got_hash, hex_sha256_to_sri, is_entry_active,
-        normalize_tag, parse_nix_package, parse_release_json, parse_selection, render_url,
-        sri_sha256_to_hex, FodAttr, Section, SourceKind,
+        apply_edits, compare_versions, extract_nix_got_hash, is_entry_active, normalize_tag,
+        parse_nix_package, parse_release_json, parse_selection, render_url, FodAttr, Section,
+        SourceKind,
     };
+    use common::sri;
     use serde_json::Value;
     use std::path::Path;
 
@@ -1889,11 +1858,11 @@ mod tests {
         let hex = "b89bd9754712e658297f69b387b2d6d5a9a012612cc371fa4e364b2fdc98e23f";
         let expected_sri = "sha256-uJvZdUcS5lgpf2mzh7LW1amgEmEsw3H6TjZLL9yY4j8=";
 
-        let sri = hex_sha256_to_sri(hex).expect("hex -> sri");
-        assert_eq!(sri, expected_sri);
-        assert_eq!(sri_sha256_to_hex(&sri).expect("sri -> hex"), hex);
-        assert!(hex_sha256_to_sri("abcd").is_err());
-        assert!(sri_sha256_to_hex("sha512-abc=").is_err());
+        let sri_hash = sri::from_hex(hex).expect("hex -> sri");
+        assert_eq!(sri_hash, expected_sri);
+        assert_eq!(sri::to_hex(&sri_hash).expect("sri -> hex"), hex);
+        assert!(sri::from_hex("abcd").is_err());
+        assert!(sri::to_hex("sha512-abc=").is_err());
     }
 
     #[test]

@@ -6,10 +6,10 @@
 //! users' processes are never signalled.
 
 use clap::Args;
-use colored::Colorize;
-use common::{notify, ui};
+use common::notify;
 use std::time::Duration;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, Signal, System};
+use ui::Colorize;
 
 /// Delay between the two process samples used to compute CPU delta.
 const CPU_SAMPLE_DELAY: Duration = Duration::from_millis(500);

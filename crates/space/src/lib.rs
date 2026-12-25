@@ -4,11 +4,10 @@ mod cmd;
 
 pub use cmd::{run, SpaceArgs};
 
-use colored::Colorize;
-use common::ui;
 use std::fmt::{self, Display};
 use std::path::{Path, PathBuf};
 use sysinfo::Disks;
+use ui::Colorize;
 
 /// Entries smaller than this are skipped in `largest_children` reports.
 const MIN_REPORTABLE: u64 = 1024 * 1024;
@@ -172,8 +171,8 @@ pub fn render_table(rows: &[Usage]) {
 #[cfg(test)]
 mod tests {
     use super::{dir_size, largest_children, usage_rows, volumes, Usage, Volume, LOW_FREE_BYTES};
-    use common::ui::human_bytes;
     use std::path::{Path, PathBuf};
+    use ui::human_bytes;
 
     fn scratch(name: &str) -> PathBuf {
         let dir =

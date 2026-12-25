@@ -2,9 +2,8 @@
 
 use crate::{render_table, usage_rows, volumes, Volume};
 use clap::Args;
-use colored::Colorize;
-use common::ui::{self, Printer};
 use std::path::PathBuf;
+use ui::{self, Colorize, Printer};
 
 /// Arguments for `coffee space`.
 #[derive(Debug, Args)]
@@ -106,7 +105,7 @@ pub fn run(args: &SpaceArgs) -> bool {
 mod tests {
     use super::{default_roots, volume_line};
     use crate::Volume;
-    use common::ui::strip_ansi;
+    use ui::strip_ansi;
 
     #[test]
     fn default_roots_are_absolute_and_include_the_nix_store() {

@@ -7,12 +7,17 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+default = []
+# Use `upstream::http` (ureq + retries + GITHUB_TOKEN) instead of shelling out to `curl`.
+http = ["dep:upstream"]
+
 [dependencies]
-base64.workspace = true
 clap.workspace = true
-colored.workspace = true
-common.workspace = true
+common = { workspace = true, features = ["sri"] }
 serde_json.workspace = true
+ui.workspace = true
+upstream = { workspace = true, optional = true }
 
 [lints]
 workspace = true
