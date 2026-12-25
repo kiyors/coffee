@@ -411,11 +411,38 @@ name = "clean"
 version = "0.6.0"
 dependencies = [
  "clap",
+ "clean-core",
+ "clean-nix",
  "common",
- "reap",
- "space",
- "sysinfo",
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2",
+ "toml",
  "ui",
+]
+
+[[package]]
+name = "clean-core"
+version = "0.6.0"
+dependencies = [
+ "common",
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2",
+ "toml",
+ "ui",
+]
+
+[[package]]
+name = "clean-nix"
+version = "0.6.0"
+dependencies = [
+ "clean-core",
+ "libc",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -440,8 +467,10 @@ dependencies = [
  "doctor",
  "init",
  "pins",
+ "purge",
  "reap",
  "space",
+ "uninstall",
  "up",
 ]
 
@@ -521,6 +550,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2b929dd2a135771f40afabd1073f85eed59c800b7c61901e5c254270497dad64"
 dependencies = [
  "cfg-if",
+]
+
+[[package]]
+name = "crossterm"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d8b9f2e4c67f833b660cdb0a3523065869fb35570177239812ed4c905aeff87b"
+dependencies = [
+ "bitflags",
+ "document-features",
+ "parking_lot",
+ "rustix",
 ]
 
 [[package]]
@@ -764,6 +805,15 @@ dependencies = [
  "sysinfo",
  "toml",
  "ui",
+]
+
+[[package]]
+name = "document-features"
+version = "0.2.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d4b8a88685455ed29a21542a33abd9cb6510b6b129abadabdcef0f4c55bc8f61"
+dependencies = [
+ "litrs",
 ]
 
 [[package]]
@@ -1251,6 +1301,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
+name = "litrs"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
+
+[[package]]
+name = "lock_api"
+version = "0.4.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965"
+dependencies = [
+ "scopeguard",
+]
+
+[[package]]
 name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1493,6 +1558,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "parking_lot"
+version = "0.12.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
+dependencies = [
+ "lock_api",
+ "parking_lot_core",
+]
+
+[[package]]
+name = "parking_lot_core"
+version = "0.9.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
+dependencies = [
+ "cfg-if",
+ "libc",
+ "redox_syscall",
+ "smallvec",
+ "windows-link",
+]
+
+[[package]]
 name = "password-hash"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1700,6 +1788,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "purge"
+version = "0.6.0"
+dependencies = [
+ "clap",
+ "clean",
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2",
+ "ui",
+]
+
+[[package]]
 name = "quick-error"
 version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1789,6 +1890,15 @@ dependencies = [
  "common",
  "sysinfo",
  "ui",
+]
+
+[[package]]
+name = "redox_syscall"
+version = "0.5.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
+dependencies = [
+ "bitflags",
 ]
 
 [[package]]
@@ -1936,6 +2046,12 @@ name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
+
+[[package]]
+name = "scopeguard"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "sec1"
@@ -2369,6 +2485,11 @@ name = "ui"
 version = "0.6.0"
 dependencies = [
  "colored",
+ "crossterm",
+ "serde",
+ "serde_json",
+ "unicode-segmentation",
+ "unicode-width",
 ]
 
 [[package]]
@@ -2390,10 +2511,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8"
 
 [[package]]
+name = "unicode-width"
+version = "0.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
+
+[[package]]
 name = "unicode-xid"
 version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
+
+[[package]]
+name = "uninstall"
+version = "0.6.0"
+dependencies = [
+ "clap",
+ "clean",
+ "libc",
+ "serde",
+ "serde_json",
+ "ui",
+]
 
 [[package]]
 name = "universal-hash"

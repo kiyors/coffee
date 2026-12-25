@@ -207,13 +207,17 @@ in
 {
   options.programs.coffee = (lib.mapAttrs simpleOption simpleTools) // {
     cli = {
-      enable = mkEnableOption "the coffee CLI (`coffee init`, `coffee add`, `coffee doctor`)";
+      enable = mkEnableOption "the coffee CLI with init, add, doctor and machine maintenance";
 
       package = mkOption {
         type = types.package;
         default = self.packages.${system}.coffee;
         defaultText = literalExpression "coffee.packages.\${system}.coffee";
-        description = "The coffee CLI package to install.";
+        description = ''
+          The coffee CLI package to install. The default includes `coffee clean`,
+          `coffee purge` and macOS `coffee uninstall`. Enabling this option
+          installs the commands without scheduling or running cleanup.
+        '';
       };
     };
 

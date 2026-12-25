@@ -11,7 +11,11 @@ use std::path::PathBuf;
 
 use clap::{CommandFactory, Parser, Subcommand};
 
-const SOURCE: &str = include_str!("../src/main.rs");
+const SOURCE: &str = concat!(
+    include_str!("../src/main.rs"),
+    "\n",
+    include_str!("../src/dispatch.rs")
+);
 const PINS_UPDATE: &str = include_str!("../../pins/src/update/mod.rs");
 const SCOPES: &[&str] = &[
     "all", "cargo", "rust", "node", "deno", "elm", "python", "go", "zig", "tsrs", "laravel",
@@ -22,7 +26,7 @@ const SCOPES: &[&str] = &[
 fn has(snippet: &str) {
     assert!(
         SOURCE.contains(snippet),
-        "coffee: crates/coffee/src/main.rs lost {snippet:?}; edit main.rs and this test"
+        "coffee: the coffee CLI lost {snippet:?}; edit the CLI and this test"
     );
 }
 
@@ -30,7 +34,7 @@ fn has(snippet: &str) {
 fn has_not(snippet: &str) {
     assert!(
         !SOURCE.contains(snippet),
-        "coffee: crates/coffee/src/main.rs unexpectedly contains {snippet:?}"
+        "coffee: the coffee CLI unexpectedly contains {snippet:?}"
     );
 }
 
@@ -344,9 +348,12 @@ fn the_mirror_still_matches_the_real_cli() {
     has("#[arg(long, default_value = \".\")]\n        root: PathBuf,");
     has("#[cfg(feature = \"net\")]\n    #[command(subcommand)]\n    Pin(Pin),");
     has("#[cfg(feature = \"maint\")]\n    ReapZombies(reap::ReapArgs),");
-    has("#[cfg(feature = \"maint\")]\n    #[command(name = \"system-cleanup\", visible_alias = \"clean\")]\n    SystemCleanup(clean::CleanupArgs),");
-    has("#[cfg(feature = \"maint\")]\n    CleanTmp(clean::tmp::TmpArgs),");
-    has("#[cfg(feature = \"maint\")]\n    #[command(name = \"clean-clutter\", visible_alias = \"clean-files\")]\n    CleanClutter(clean::clutter::ClutterArgs),");
+    has("#[cfg(feature = \"maint\")]\n    Clean(Box<clean::CleanArgs>),");
+    has("#[cfg(feature = \"maint\")]\n    Purge(purge::PurgeArgs),");
+    has("#[cfg(feature = \"maint\")]\n    Uninstall(uninstall::UninstallArgs),");
+    has("#[cfg(feature = \"maint\")]\n    #[command(name = \"system-cleanup\", hide = true)]");
+    has("#[cfg(feature = \"maint\")]\n    #[command(hide = true)]\n    CleanTmp(clean::LegacyTmpArgs),");
+    has("#[cfg(feature = \"maint\")]\n    #[command(name = \"clean-clutter\", alias = \"clean-files\", hide = true)]\n    CleanClutter(clean::LegacyClutterArgs),");
     has("#[cfg(feature = \"maint\")]\n    Space(space::SpaceArgs),");
     has("#[cfg(feature = \"maint\")]\n    Up(UpCliArgs),");
     has("#[cfg(feature = \"maint\")]\n    GenerateCompletion(CompletionArgs),");
