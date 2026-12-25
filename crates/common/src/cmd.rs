@@ -299,7 +299,7 @@ mod tests {
     #[test]
     fn arguments_are_passed_as_argv_rather_than_through_a_shell() {
         let evil = "$(echo pwned) *";
-        let out = capture("/bin/echo", &["-n", evil]).expect("echo runs");
+        let out = capture("echo", &["-n", evil]).expect("echo runs");
         assert_eq!(out, evil);
     }
 
@@ -308,12 +308,12 @@ mod tests {
         let owned: Vec<String> = vec!["one".into(), "two".into()];
 
         assert_eq!(
-            capture("/bin/echo", &["-n", "lit", owned[0].as_str()]).as_deref(),
+            capture("echo", &["-n", "lit", owned[0].as_str()]).as_deref(),
             Some("lit one")
         );
 
         let mut flags = vec!["-n".to_string()];
         flags.extend(owned);
-        assert_eq!(capture("/bin/echo", &flags).as_deref(), Some("one two"));
+        assert_eq!(capture("echo", &flags).as_deref(), Some("one two"));
     }
 }
