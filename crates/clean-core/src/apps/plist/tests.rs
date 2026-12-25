@@ -150,3 +150,26 @@ fn rejects_bplist_exponential_dag_blowup() {
     let err = parse_plist_bytes(&data).expect_err("must reject exponential DAG");
     assert!(err.contains("budget"), "unexpected error: {err}");
 }
+
+#[test]
+fn parses_multibyte_utf8_at_start_and_inside_text_nodes() {
+    let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+  <key>NSHumanReadableCopyright</key>
+  <string>© 2026 Example Corp</string>
+  <key>EmojiStart</key>
+  <string>☕ Coffee &amp; 🚀 Launch</string>
+  <key>😀Key</key>
+  <string>©©©<![CDATA[a&b©]]>😀</string>
+</dict>
+</plist>"#;
+
+    let val = parse_plist_bytes(xml.as_bytes()).expect("parse multibyte utf-8 plist");
+    assert_eq!(
+        val.get_str("NSHumanReadableCopyright"),
+        Some("© 2026 Example Corp")
+    );
+    assert_eq!(val.get_str("EmojiStart"), Some("☕ Coffee & 🚀 Launch"));
+    assert_eq!(val.get_str("😀Key"), Some("©©©a&b©😀"));
+}
