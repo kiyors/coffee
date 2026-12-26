@@ -66,10 +66,13 @@ pub fn run(args: &SpaceArgs) -> bool {
     };
 
     if !args.paths.is_empty() {
-        let missing: Vec<&PathBuf> = roots.iter().filter(|root| !root.exists()).collect();
+        let missing: Vec<&PathBuf> = roots.iter().filter(|root| !root.is_dir()).collect();
         if !missing.is_empty() {
             for root in missing {
-                out.failure(format!("No such directory: {}", root.display()));
+                out.failure(format!(
+                    "coffee: expected a directory, check the path `{}`",
+                    root.display()
+                ));
             }
             return false;
         }
@@ -78,9 +81,15 @@ pub fn run(args: &SpaceArgs) -> bool {
     out.heading("📊 Disk usage");
 
     for volume in volumes() {
-        out.line(volume_line(&volume));
+        if !args.quiet || volume.is_low() {
+            println!("{}", volume_line(&volume));
+        }
     }
 
+    // Neither volume-only mode needs to walk the home directory or Nix store.
+    if args.quiet || args.top == 0 {
+        return true;
+    }
     out.rule();
 
     let rows = usage_rows(&roots, args.top);
@@ -91,9 +100,11 @@ pub fn run(args: &SpaceArgs) -> bool {
 
     render_table(&rows);
 
-    let total: u64 = rows.iter().map(|row| row.bytes).sum();
+    let total = rows
+        .iter()
+        .fold(0u64, |sum, row| sum.saturating_add(row.bytes));
     out.note(format!(
-        "  {} across {} entries shown",
+        "  {} across {} entries shown (rows may overlap)",
         ui::human_bytes(total),
         rows.len()
     ));

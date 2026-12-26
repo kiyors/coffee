@@ -393,7 +393,7 @@ so every CI run also proves that the toolchain packages a real crate. Its source
 cut down to the Cargo manifests, `crates/` without Nix or Markdown, and
 `data/node/release-keys.asc`, so editing docs or Nix does not rebuild the CLI.
 
-The workspace contains eleven crates split by capability:
+The workspace contains fifteen crates split by capability:
 
 - `crates/coffee`: the `coffee` binary, purely clap and dispatch (plus `generate-completion`
   when `maint` is enabled). Its default features are `net` and `maint`:
@@ -406,7 +406,7 @@ The workspace contains eleven crates split by capability:
     `add`, and toolchain `doctor`.
 - `crates/doctor`: project toolchain checks (`doctor` / `doctor toolchains` / `doctor --toolchains`).
   Its default build may not reach the network and depends only on `anyhow`, `common` (default
-  features off, pure `std`), `serde_json`, and `toml`. With the optional `system` feature (enabled
+  features off, with `libc` for Unix process control), `serde_json`, and `toml`. With the optional `system` feature (enabled
   by `coffee`'s `maint` feature), it also exposes `doctor::system` (`doctor system` /
   `doctor --system`) for machine maintenance checks.
 - `crates/init`: `init [--force]`, `init <dir> [template]`, and `add [template]` (`templates.rs`),
@@ -420,23 +420,38 @@ The workspace contains eleven crates split by capability:
   `manifest_url` mirrors `manifestUrl` in `toolchain.nix` and `pins`' `pin` uses it too, so there
   is one copy.
 - `crates/upstream`: downloading, verifying and parsing upstream release metadata. Its modules
-  depend on nothing else in the workspace, and they hold the whole TLS, GPG and hashing stack.
+  depend on nothing else in the workspace, and they hold the TLS and GPG stack. The HTTP reader bounds decoded metadata before parsing.
 - `crates/pins`: `update` and `pin`, the two commands that turn that metadata into pins (in
   `data/`, or printed for a project). They share helpers, so they stay one crate. Its root
   re-exports `upstream`'s modules, so `crate::http` and the rest read as they do in one crate.
   Adding a language means a step in `pins/src/update/` and, when it needs a new upstream
   format, a model in `upstream`.
 - Maintenance crates (`maint` feature):
-  - `crates/common`: pure-`std` shared helpers (`cmd`, `log`, `tool`, `notify`) plus optional pure-Rust `sri` for hex ↔ SRI.
+  - `crates/common`: shared helpers (`cmd`, `log`, `tool`, `notify`), a Unix subprocess runner (`proc_exec`) plus optional pure-Rust `sri` for hex ↔ SRI.
   - `crates/ui`: terminal output helpers (`Printer`, box tables, `human_bytes`, `strip_ansi`) and re-exported `colored` styling. The pure progress and report models also work without the optional `live` terminal driver. The maintenance build uses the driver on stderr.
-  - `crates/space`: `coffee space` and disk accounting (`Volume`, `dir_size`, `usage_rows`, `total_free`).
+  - `crates/space` measures apparent sizes for `coffee space`. A single walk contributes to nested scan roots. A heap holds at most the requested number of rows. Hard-link identities are tracked separately for each subtree and merged into its parent. Cleanup has its own allocated-byte accounting in `clean-core`.
   - `crates/reap`: `coffee reap-zombies`, `ReapArgs` (including `background_agent_policy()`), and `any_process_matches`.
   - `crates/clean-core`: shared cleanup safety primitives (`safety`, including fd-relative traversal, denylist, whitelist, process probe, Trash sink, bounded subprocess execution, and Git protection), sealed `plan` model, `accounting`, `config`, `report`, `notify`, `fs_util`, and macOS app metadata (`apps`, including `plist` and `launchd`).
   - `crates/clean-nix`: Nix generation/GC-root cleanup scope (`scope`), safe owner command runner (`nix`), and the privileged `__nix-helper` protocol/client/handler (`privilege`).
   - `crates/clean` builds and executes sealed plans for `coffee clean` (`caches`, `clutter`, `tmp`, `trash`, `orphans`, `external`, and re-exported `nix`), re-exporting `clean-core` and `clean-nix` modules so callers use a single facade. Discovery records target identities, evidence and dependencies. Execution rechecks configured protections and uses descriptor-relative traversal for direct deletion. Human and JSON reports share the same outcomes and accounting. See [cleanup](docs/cleanup.md).
   - `crates/purge` implements `coffee purge` (and `coffee purge roots`) on top of `clean-core`'s sealed plan, safety/git guards, LaunchAgent snapshot, and fd-relative deletion (via `clean`).
   - `crates/uninstall` implements `coffee uninstall` and `co uninstall` on top of `clean-core`'s sealed plan, safety guards, Trash/fd-relative deletion, and `apps` metadata (via `clean`).
-  - `crates/up`: `coffee up` updater for `pkgs/` and `overlays/` using `serde_json` and `common::sri`; with the optional `http` feature (`net`), uses `upstream::http` instead of `curl`, and `coffee up --pins` delegates to `pins::update`.
+  - `crates/up` keeps Nix tokenization and byte spans in `lexer.rs` and release ordering in `version.rs`. `coffee up` updates `pkgs/` and `overlays/` using `serde_json` and `common::sri`. With the optional `http` feature (`net`), it uses `upstream::http` for the HTTP fallback. `coffee up --pins` delegates to `pins::update`.
+
+The cleanup crates and doctor share `crates/common/src/proc_exec.rs` through
+`common`, so a minimal doctor build stays independent of cleanup. Short probes
+reject incomplete output and stop the group at the first overflow. Cleanup
+commands can continue draining output after their capture buffers fill, since
+stopping a mutation midway can leave partial changes. Keep command-specific
+argument, environment, and output validation in the calling adapter. The shared
+runner owns the deadline, nonblocking pipes, output caps, and process group.
+The leader stays unreaped until the pipes close or the runner terminates the
+group, keeping the group ID reserved during timeout handling.
+
+The cleanup executor returns outcomes, status and accounting. The command
+selects `ReportMode` before building rows. The human renderer and JSON document
+share one summary calculation and take dry-run state from the sealed plan.
+Quiet mode skips both renderers unless JSON was requested.
 
 The cleanup dependency review covers the nine additions to `Cargo.lock`. `crossterm`
 0.29.0 and `redox_syscall` 0.5.18 use MIT. `document-features` 0.2.12, `litrs` 1.1.0,

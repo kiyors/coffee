@@ -7,7 +7,7 @@ pub mod deny;
 pub mod git;
 pub mod path;
 #[doc(hidden)]
-pub mod proc_exec;
+pub use common::proc_exec;
 pub mod process;
 pub mod trash;
 pub mod whitelist;

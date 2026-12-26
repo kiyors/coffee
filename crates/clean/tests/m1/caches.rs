@@ -187,7 +187,6 @@ fn caches_scope_per_target_process_browser_symlink_and_whitelist() {
         expected_uid: current_uid(),
         config: &snap_cfg,
         denylist: &deny,
-        verbose: true,
         sample_volumes: false,
         helper_client: None,
     };

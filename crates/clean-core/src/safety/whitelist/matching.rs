@@ -101,47 +101,58 @@ fn match_segment(tokens: &[SegmentToken], text: &str, case_insensitive: bool) ->
     ti == tokens.len()
 }
 
-/// Evaluate exact, ancestor-of-candidate (protected descendant), and proper-prefix
-/// (ancestor of protected pattern) matching in a single flat DP table.
+/// A fixed prefix has just one possible alignment. Only a `**` can
+/// introduce alternatives, and each step needs just the previous row.
 pub(super) fn classify_segments(
-    pat: &[PatternSegment],
-    segs: &[String],
+    mut pat: &[PatternSegment],
+    mut segs: &[String],
     case_insensitive: bool,
 ) -> Option<WhitelistHitKind> {
-    let m = pat.len();
+    use WhitelistHitKind::*;
+    while let Some(PatternSegment::Segment(tokens)) = pat.first() {
+        let Some((name, rest)) = segs.split_first() else {
+            return Some(AncestorOfProtected);
+        };
+        if !match_segment(tokens, name, case_insensitive) {
+            return None;
+        }
+        pat = &pat[1..];
+        segs = rest;
+    }
+    if pat.is_empty() {
+        return Some(if segs.is_empty() {
+            Exact
+        } else {
+            DescendantOfProtected
+        });
+    }
+
+    // row[j] means that this pattern prefix matches the first j components.
+    // A leading ** can absorb the entire remaining path, so a non-exact
+    // candidate is at least an ancestor unless a shorter full match wins.
     let n = segs.len();
-    let cols = n + 1;
-    let mut dp = vec![false; (m + 1) * cols];
-    dp[0] = true;
-
-    for i in 1..=m {
-        if pat[i - 1] == PatternSegment::DoubleStar {
-            dp[i * cols] = dp[(i - 1) * cols];
-        }
-    }
-
-    for i in 1..=m {
-        let row = i * cols;
-        let prev_row = (i - 1) * cols;
-        for j in 1..=n {
-            dp[row + j] = match &pat[i - 1] {
-                PatternSegment::DoubleStar => dp[prev_row + j] || dp[row + j - 1],
-                PatternSegment::Segment(tokens) => {
-                    dp[prev_row + j - 1] && match_segment(tokens, &segs[j - 1], case_insensitive)
+    let mut row = vec![false; n + 1];
+    row[0] = true;
+    for segment in pat {
+        match segment {
+            PatternSegment::DoubleStar => {
+                for j in 1..=n {
+                    row[j] |= row[j - 1];
                 }
-            };
+            }
+            PatternSegment::Segment(tokens) => {
+                for j in (1..=n).rev() {
+                    row[j] = row[j - 1] && match_segment(tokens, &segs[j - 1], case_insensitive);
+                }
+                row[0] = false;
+            }
         }
     }
-
-    let last_row = m * cols;
-    if dp[last_row + n] {
-        return Some(WhitelistHitKind::Exact);
-    }
-    if (0..n).any(|j| dp[last_row + j]) {
-        return Some(WhitelistHitKind::DescendantOfProtected);
-    }
-    if (0..m).any(|i| dp[i * cols + n]) {
-        return Some(WhitelistHitKind::AncestorOfProtected);
-    }
-    None
+    Some(if row[n] {
+        Exact
+    } else if row[..n].contains(&true) {
+        DescendantOfProtected
+    } else {
+        AncestorOfProtected
+    })
 }

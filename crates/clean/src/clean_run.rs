@@ -185,6 +185,7 @@ pub(super) fn run_validated(v: &ValidatedCleanPlan) -> CleanExitCode {
         }
     };
 
+    let mode = report::ReportMode::from_flags(v.json, v.quiet, v.verbose);
     // Dry-run stops right after rendering the sealed plan.
     if v.dry_run {
         let empty_outcomes = BTreeMap::new();
@@ -194,15 +195,7 @@ pub(super) fn run_validated(v: &ValidatedCleanPlan) -> CleanExitCode {
         } else {
             (RunStatusKind::Complete, CleanExitCode::Complete)
         };
-        let (human, json) = report::render_both(
-            &built.plan,
-            &empty_outcomes,
-            &accounting,
-            status,
-            true,
-            v.verbose,
-        );
-        emit_report(&human, &json, v.json, v.quiet);
+        mode.emit(&built.plan, &empty_outcomes, &accounting, status);
         return exit_code;
     }
 
@@ -241,7 +234,6 @@ pub(super) fn run_validated(v: &ValidatedCleanPlan) -> CleanExitCode {
         expected_uid: euid,
         config: &config_snap,
         denylist: &denylist,
-        verbose: v.verbose,
         sample_volumes: true,
         helper_client: nix_helper_client.as_deref(),
     };
@@ -259,7 +251,12 @@ pub(super) fn run_validated(v: &ValidatedCleanPlan) -> CleanExitCode {
         }
     };
 
-    emit_report(&result.human_report, &result.json_report, v.json, v.quiet);
+    mode.emit(
+        &built.plan,
+        &result.outcomes,
+        &result.accounting,
+        result.status,
+    );
 
     if result.exit_code == CleanExitCode::Complete {
         notify::maybe_send(false, v.no_notify, v.json, "Cleanup complete");

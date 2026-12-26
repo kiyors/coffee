@@ -1,56 +1,21 @@
 use super::format::{exclusion_row, map_action_outcome};
 use super::tags::proof_tag;
 use super::*;
-use ui::report::{Group, Summary};
+use ui::report::Group;
 
-pub fn build_report_model(
+pub(super) fn build_report_model(
     plan: &Plan,
     outcomes: &BTreeMap<crate::plan::ActionId, Outcome>,
     accounting: &AccountingSummary,
-    status: RunStatusKind,
-    dry_run: bool,
+    summary: Summary,
     verbose: bool,
 ) -> ReportModel {
+    let dry_run = plan.policy.dry_run;
     let command = plan.command.as_str();
     let title = if dry_run {
         format!("coffee {command} (dry run) — {}", plan.id)
     } else {
         format!("coffee {command} — {}", plan.id)
-    };
-
-    let owner_reported_sum = if accounting.owner_reported.is_empty() {
-        None
-    } else {
-        let mut any = false;
-        let mut total = 0u64;
-        for entry in &accounting.owner_reported {
-            if let Some(b) = entry.reported_bytes {
-                any = true;
-                total = total.saturating_add(b);
-            }
-        }
-        any.then_some(total)
-    };
-
-    // Never sum across distinct volumes/APFS containers; expose the scalar field
-    // only when exactly one pool was sampled.
-    let single_delta = if accounting.observed_deltas.len() == 1 {
-        let d = accounting.observed_deltas[0].delta_bytes;
-        Some(d.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64)
-    } else {
-        None
-    };
-
-    let summary = Summary {
-        status: status.as_str().to_string(),
-        removed_allocated: accounting.removed_allocated,
-        trashed_allocated: accounting.trashed_allocated,
-        owner_reported: owner_reported_sum,
-        observed_free_delta: single_delta,
-        total_before: None,
-        total_after: None,
-        total_delta: None,
-        hidden_count: 0,
     };
 
     let mut model = ReportModel::new(title, summary);

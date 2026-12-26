@@ -376,7 +376,7 @@ color = "auto" # "auto" | "never"
   - Whitelist entries only **add** protection.
   - `*` stays within a single path segment; `**` spans segments.
   - Matching checks both lexical and physical paths, protects both ancestors and descendants, and treats volumes with unknown case sensitivity as case-insensitive.
-- **Symlinked config:** Home Manager / dotfiles symlinks pointing to regular files are supported; FIFOs and non-regular files are rejected.
+- **Symlinked config:** Home Manager / dotfiles symlinks pointing to regular files are supported. A dangling config symlink, FIFO, or other non-regular file stops cleanup.
 
 ---
 
@@ -387,7 +387,7 @@ color = "auto" # "auto" | "never"
 - **Hard denylist:** protects `/`, `$HOME`, `~/Library`, `~/Documents`, `/System`, `/nix/store`, Trash roots, and cloud roots. Symlink unlinks (`nix` generations, `clutter` `result` links) protect the link entry and its physical parent without deleting the link destination.
 - **Process holder checks:** literal matching across `exe`, `cwd`, open fds, memory mappings, and resolved arguments (never arbitrary command-line substrings). Unknown, failed, or timed-out probes fail closed and keep targets.
   - **macOS SIP-restricted Apple system agents:** on macOS, non-Apple processes fail closed on any probe error. For canonical binaries strictly under `/System/Library/` or `/usr/libexec/`, Coffee skips individual `proc_pidfdinfo` descriptors that return `EPERM`/`EACCES` (which macOS denies even to unprivileged `lsof`), still checks their `exe`, `cwd`, mappings, arguments, and readable descriptors, and prints a `process-probe-system-restricted` warning listing affected counts/sample PIDs. No `com.apple.*` cache directories are registered as cleanup targets.
-- **Bounded memory & subprocess safety:** config, whitelist, manifest, and plist reads are bounded (with `.take(limit + 1)` to close size-check TOCTOU races). Subprocess runners (`nix`, `git`, `brew`, `diskutil`, `__nix-helper`) run in isolated process groups, drain pipes to EOF while capping captured bytes, enforce timeouts, join reader/writer threads on all exit paths, and never invoke a shell.
+- **Bounded memory & subprocess safety:** config, whitelist, manifest, and plist reads are bounded (with `.take(limit + 1)` to close size-check TOCTOU races). The binary plist parser also limits expanded string, data, and array storage to a 32 MiB budget. Cleanup runs `nix`, `git`, `brew`, `diskutil`, and `__nix-helper` in isolated process groups without a shell. A single deadline covers process exit and nonblocking pipe I/O, including pipes inherited by descendants. Output capture is bounded even while the runner continues draining the pipes.
 - **Confirmation:** interactive TTY runs default to **No** (`[y/N]`). Irreversible actions (`clean trash`, `--permanent` on `clean orphans` / `coffee uninstall`) require typing **`yes`**. Non-TTY mutation without `--yes` is refused.
 - **Signals:** `SIGINT` and `SIGTERM` handlers are installed **before** discovery begins, stop active walks and child process groups promptly, restore terminal cursor visibility before exiting, and return `130` / `143`.
 - **Honest accounting:** reports separate **logical bytes**, **allocated bytes** (hardlinks deduplicated once across scopes), **moved to Trash**, **owner-reported totals**, and **observed free-space deltas** (keyed by APFS container / device id so sibling APFS volumes are never summed).

@@ -29,19 +29,21 @@ let
     in
     lib.strings.hasInfix phrase flat;
 
-  # elm.json files written from the pins, like tests/go's go.mod, so these
-  # checks follow the daily update instead of breaking when it moves.
-  elmJson =
-    version:
-    builtins.toFile "elm.json" ''
-      {
-        "type": "application",
-        "source-directories": [ "src" ],
-        "elm-version": "${version}",
-        "dependencies": { "direct": {}, "indirect": {} },
-        "test-dependencies": { "direct": {}, "indirect": {} }
-      }
-    '';
+  # --no-build can evaluate with a read-only store. Feed generated
+  # fixtures directly to the parser without a toFile/readFile round trip.
+  fixtures = import ../../lib/elm/toolchain.nix {
+    inherit pkgs lib;
+    readFile = lib.id;
+  };
+  elmJson = version: ''
+    {
+      "type": "application",
+      "source-directories": [ "src" ],
+      "elm-version": "${version}",
+      "dependencies": { "direct": {}, "indirect": {} },
+      "test-dependencies": { "direct": {}, "indirect": {} }
+    }
+  '';
 in
 {
   elm =
@@ -91,13 +93,16 @@ in
   # with an actionable error.
   elm-from-elm-json =
     let
-      fromFile = file: fromElmJson { inherit file; };
+      fromFile = file: fixtures.fromElmJson { inherit file; };
     in
+    assert
+      (fromElmJson { file = ../../templates/elm/elm.json; }).version
+      == (lib.importJSON ../../templates/elm/elm.json)."elm-version";
     assert (fromFile (elmJson newestVersion)).version == newestVersion;
     assert rejected (fromFile (elmJson "0.99.0"));
-    assert rejected (fromFile (builtins.toFile "elm.json" ''{ "type": "application" }''));
+    assert rejected (fromFile ''{ "type": "application" }'');
     assert
-      (fromElmJson {
+      (fixtures.fromElmJson {
         file = elmJson "0.99.0";
         hashes = lib.mapAttrs (_: source: source.hash) pins.${newest}.platforms;
       }).version == "0.99.0";

@@ -3,6 +3,7 @@
 {
   lib,
   pkgs,
+  readFile ? builtins.readFile,
 }:
 let
   inherit (builtins)
@@ -10,7 +11,6 @@ let
     compareVersions
     head
     match
-    readFile
     ;
 
   zigFor = pkgs.callPackage ./zig.nix { };

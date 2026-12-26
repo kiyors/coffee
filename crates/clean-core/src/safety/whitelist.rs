@@ -229,11 +229,11 @@ impl Whitelist {
         }
         let case_insensitive = case_sensitive != Some(true);
         let lex = normalize_lexical(candidate);
-        let phys = resolve_physical_best_effort(&lex);
 
         if let Some(hit) = self.check_path(&lex, case_insensitive, false) {
             return Some(hit);
         }
+        let phys = resolve_physical_best_effort(&lex);
         if phys != lex {
             if let Some(hit) = self.check_path(&phys, case_insensitive, true) {
                 return Some(hit);

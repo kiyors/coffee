@@ -83,14 +83,22 @@ fn trash_default_reports_moved_not_freed_and_permanent_deletes_directly() {
     );
     assert_eq!(acc.removed_logical, 0);
     assert!(acc.trashed_logical > 0);
-    let (human, json) = report::render_both(
-        &built.plan,
-        &outcomes,
-        &acc,
-        RunStatusKind::Complete,
-        false,
-        false,
-    );
+    let render = |mode: report::ReportMode| {
+        let mut bytes = Vec::new();
+        mode.write_to(
+            &mut bytes,
+            &built.plan,
+            &outcomes,
+            &acc,
+            RunStatusKind::Complete,
+        )
+        .unwrap();
+        String::from_utf8(bytes).unwrap()
+    };
+    let human = render(report::ReportMode::Human { verbose: false });
+    let json: report::CleanJsonDocument =
+        serde_json::from_str(&render(report::ReportMode::Json)).unwrap();
+    assert!(!json.plan.dry_run);
     assert_eq!(json.command, "uninstall");
     assert_eq!(json.summary.removed_allocated, 0);
     assert_eq!(json.summary.trashed_allocated, acc.trashed_allocated);

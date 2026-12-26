@@ -110,6 +110,8 @@ fn filtering_groups_counts_hidden_rows_and_emits_static_note() {
     assert!(full.notes.is_empty());
 
     let human = report.render_human(&opts);
+    assert_eq!(human, filtered.render_human_raw());
+    assert_eq!(report.render_human_raw(), full.render_human_raw());
     let json: ReportModel = serde_json::from_str(&report.to_json(&opts).unwrap()).unwrap();
     assert_eq!(json.schema_version, REPORT_SCHEMA_VERSION);
     assert_eq!(json.groups[0].hidden_count, 1);

@@ -26,7 +26,7 @@ use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Output};
+use std::process::{Command, ExitCode};
 
 use anyhow::Result;
 
@@ -43,6 +43,16 @@ pub fn run_ok() -> Result<bool> {
     let cwd = env::current_dir()?;
     let env = Env::process();
     Ok(run_all(&cwd, &env).errors == 0)
+}
+
+// Limit signal handling to the lifetime of each isolated process group.
+// Filesystem walks between probes should remain immediately interruptible.
+fn probe(cmd: &mut Command) -> std::io::Result<common::proc_exec::BoundedOutput> {
+    // Parallel unit tests share the process's signal dispositions.
+    if cfg!(test) {
+        return common::proc_exec::probe(cmd);
+    }
+    common::proc_exec::SignalGuard::during_probes(|| common::proc_exec::probe(cmd))
 }
 
 /// Every check, against one cwd and environment. `run` supplies the process's
@@ -173,8 +183,8 @@ fn stdout_of(
     args: &[&str],
     envs: &[(&str, &str)],
 ) -> Option<String> {
-    match run_output(exe, args, envs) {
-        Ok(output) if output.status.success() => {
+    match probe(Command::new(exe).args(args).envs(envs.iter().copied())) {
+        Ok(output) if output.success => {
             Some(String::from_utf8_lossy(&output.stdout).trim().to_string())
         }
         Ok(output) => {
@@ -191,10 +201,6 @@ fn stdout_of(
             None
         }
     }
-}
-
-fn run_output(exe: &Path, args: &[&str], envs: &[(&str, &str)]) -> std::io::Result<Output> {
-    common::cmd::run_output(exe, args, envs)
 }
 
 /// The nearest file with one of `names`, searched from `dir` upwards.
@@ -607,6 +613,24 @@ mod tests {
         );
         fs::create_dir_all(&project).unwrap();
         (bin, project)
+    }
+
+    #[test]
+    fn doctor_rejects_a_version_with_excessive_stderr_and_continues() {
+        let root = scratch("doctor-overflow");
+        let (bin, project) = rust_project(&root);
+        write_executable(
+            &bin.join("node"),
+            b"#!/bin/sh\necho v22.0.0\nprintf '%0262145d' 0 >&2\n",
+        );
+        write_executable(&bin.join("deno"), b"#!/bin/sh\necho 'deno 2.1.0'\n");
+        let (lines, errors, code) = run_doctor(&project, &fake_env(&[&bin], &[]));
+        assert_line(&lines, "probe output exceeded");
+        assert_line(&lines, "deno 2.1.0");
+        assert!(!lines.iter().any(|line| line.contains("v22.0.0")));
+        assert_eq!(errors, 1);
+        assert_exit(code, ExitCode::FAILURE);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

@@ -215,8 +215,11 @@ in
         defaultText = literalExpression "coffee.packages.\${system}.coffee";
         description = ''
           The coffee CLI package to install. The default includes `coffee clean`,
-          `coffee purge` and macOS `coffee uninstall`. Enabling this option
-          installs the commands without scheduling or running cleanup.
+          `coffee purge`, macOS `coffee uninstall`, and `coffee space`.
+          Use `coffee space --quiet` for low-space warnings without a directory scan.
+          `coffee doctor` limits each external probe to five seconds and
+          256 KiB per output stream.
+          Enabling this option installs the commands without scheduling or running cleanup.
         '';
       };
     };

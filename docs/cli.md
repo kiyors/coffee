@@ -9,6 +9,8 @@
 | `packages.<system>.coffee`      | `init`, `add`, `doctor` and maintenance | Default (`nix run github:kiyors/coffee`); no TLS stack     |
 | `packages.<system>.coffee-full` | Above + `update`, `pin`                 | Built with Cargo `net` feature; used by CI and maintainers |
 
+The built-in HTTP client limits each decoded metadata response to 64 MiB. An oversized response stops that request without retries. Toolchain archive downloads are handled separately by Nix.
+
 ## Quick commands
 
 ```sh
@@ -24,11 +26,17 @@ nix run github:kiyors/coffee#coffee-full -- pin elm 0.19.3      # signed npm tar
 
 ## Machine maintenance
 
+`coffee space [PATH]... --top N` lists the largest immediate children of the selected directories. The default is 20 rows across all roots, with a 1 MiB minimum. The figures are apparent file sizes, so sparse files can occupy less disk space. Each row counts a hard-linked file once, but separate rows can include the same data. The sum of the rows does not predict how much space deletion would reclaim. A file supplied as a scan root is an error.
+
+`coffee space --top 0` reports writable volumes. `coffee space --quiet` prints only low-space warnings. Both validate explicit paths and skip recursive scanning.
+
 The [cleanup guide](cleanup.md) documents `coffee clean` (scopes `caches`, `tmp`, `clutter`, `nix`, `orphans`, `trash`, `external`, plus `clean whitelist`), `coffee purge` (and `purge roots`), macOS `coffee uninstall`, configuration (`~/.config/coffee/config.toml`), safety guardrails, JSON output, exit codes, and legacy migration. Both packaged variants include these commands. A Cargo build with `--no-default-features` omits them unless you enable `maint`.
 
 ## `coffee doctor`
 
 `doctor` inspects only the languages whose executables or project files exist in the working directory, exiting non-zero on any `error` (such as a non-fork `cargo` or mismatched project pin).
+
+Each external probe has a five-second deadline and a 256 KiB limit per output stream. Coffee stops the probe's process group if it runs too long or exceeds either limit. It allows 200 ms for termination before sending `SIGKILL`. Coffee discards incomplete output and continues the remaining checks. These limits apply separately to each command, including version, environment, sysroot and launchd queries. Filesystem walks and Nix builds have separate behavior.
 
 ### Checks by language
 

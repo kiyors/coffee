@@ -53,8 +53,10 @@ fn is_executable(path: &Path) -> bool {
 }
 
 /// Return the first line of `<name> --version`, if the tool is installed and responds.
-pub fn version_of(name: &str) -> Option<String> {
-    let exe = which(name)?;
+pub fn version_of(name: &str) -> std::io::Result<Option<String>> {
+    let Some(exe) = which(name) else {
+        return Ok(None);
+    };
     cmd::first_line_path(&exe, &["--version"])
 }
 
@@ -79,7 +81,9 @@ mod tests {
 
     #[test]
     fn version_of_is_none_for_a_tool_that_is_not_installed() {
-        assert!(version_of("definitely-not-a-real-tool-xyz").is_none());
+        assert!(version_of("definitely-not-a-real-tool-xyz")
+            .unwrap()
+            .is_none());
     }
 
     struct TempDir(std::path::PathBuf);
@@ -119,6 +123,7 @@ mod tests {
         assert_eq!(found.as_deref(), Some(tool.as_path()));
 
         let version = crate::cmd::first_line_path(&tool, &["--version"])
+            .expect("the probe should complete")
             .expect("the fake tool should report a version");
 
         assert_eq!(version, "fake 1.2.3");

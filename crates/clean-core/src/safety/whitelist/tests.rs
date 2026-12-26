@@ -136,3 +136,23 @@ fn unreadable_whitelist_fails_closed() {
         .expect_err("missing whitelist must fail closed");
     assert!(err.to_string().starts_with("coffee:"));
 }
+
+#[test]
+fn wildcard_prefixes_preserve_match_priority() {
+    use WhitelistHitKind::*;
+    let wl = Whitelist::compile(&["/dev/**/app/**/keep".into()], &home()).unwrap();
+    for (path, expected) in [
+        ("/other", None),
+        ("/dev", Some(AncestorOfProtected)),
+        ("/dev/x/app", Some(AncestorOfProtected)),
+        ("/dev/app/keep/log", Some(DescendantOfProtected)),
+        ("/dev/app/keep/log/keep", Some(Exact)),
+        ("/dev/x/app/y/keep", Some(Exact)),
+    ] {
+        assert_eq!(
+            wl.check_physical(Path::new(path), None).map(|hit| hit.kind),
+            expected,
+            "{path}"
+        );
+    }
+}

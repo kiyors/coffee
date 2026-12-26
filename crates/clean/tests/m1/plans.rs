@@ -61,16 +61,30 @@ fn plan_determinism_dry_run_equality_and_report_agreement() {
         assert_eq!(a.estimate, b.estimate);
     }
 
-    // Human and JSON derive from the exact same filtered ReportModel.
-    let acct = clean::accounting::summarize_run(&p1.plan.actions, &BTreeMap::new(), &[], &[]);
-    let (human, json) = report::render_both(
-        &p1.plan,
-        &BTreeMap::new(),
-        &acct,
-        RunStatusKind::Complete,
-        true,
-        false,
-    );
+    let outcomes = BTreeMap::new();
+    let acct = clean::accounting::summarize_run(&p1.plan.actions, &outcomes, &[], &[]);
+    let render = |as_json, quiet, verbose| {
+        let mut bytes = Vec::new();
+        report::ReportMode::from_flags(as_json, quiet, verbose)
+            .write_to(
+                &mut bytes,
+                &p1.plan,
+                &outcomes,
+                &acct,
+                RunStatusKind::Complete,
+            )
+            .unwrap();
+        String::from_utf8(bytes).unwrap()
+    };
+    let human = render(false, false, false);
+    assert!(render(false, true, true).is_empty());
+    assert!(!human.contains("proof:"));
+    assert!(render(false, false, true).contains("proof:"));
+    let document = render(true, false, false);
+    assert_eq!(document, render(true, true, true));
+    assert!(document.ends_with("}\n"));
+    let json: report::CleanJsonDocument = serde_json::from_str(&document).unwrap();
+    assert!(json.plan.dry_run);
     assert_eq!(json.schema_version, CLEAN_JSON_SCHEMA_VERSION);
     assert_eq!(json.command, "clean");
     assert_eq!(json.status, "complete");
@@ -143,7 +157,6 @@ fn hardlinks_across_scopes_are_counted_once_in_plan_and_outcomes() {
             expected_uid: current_uid(),
             config: &cfg_snap,
             denylist: &deny,
-            verbose: false,
             sample_volumes: false,
             helper_client: None,
         },

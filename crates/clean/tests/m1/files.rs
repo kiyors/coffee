@@ -106,7 +106,6 @@ fn tmp_scope_enforces_junk_protected_locks_age_symlinks_and_dedupe() {
         expected_uid: current_uid(),
         config: &cfg_snap,
         denylist: &deny,
-        verbose: false,
         sample_volumes: false,
         helper_client: None,
     };
@@ -261,7 +260,6 @@ fn clutter_scope_rules_root_validation_cloud_skip_and_symlink_unlink() {
         expected_uid: current_uid(),
         config: &cfg_snap,
         denylist: &deny,
-        verbose: true,
         sample_volumes: false,
         helper_client: None,
     };

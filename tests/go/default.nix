@@ -16,11 +16,14 @@ let
   # Whether a toolchain is rejected at evaluation time.
   rejected = toolchain: !(builtins.tryEval toolchain.drvPath).success;
 
-  # go.mod files written from the pins, so these checks follow the daily
-  # update instead of breaking when a line leaves support. builtins.toFile
-  # needs no build, so reading them back is not import-from-derivation.
-  goMod = name: directives: builtins.toFile "go.mod" "module example.com/${name}\n\n${directives}\n";
-  fromGoMod = file: go.fromGoMod { inherit file; };
+  # --no-build can evaluate with a read-only store. Feed generated
+  # fixtures directly to the parser without a toFile/readFile round trip.
+  fixtures = import ../../lib/go/toolchain.nix {
+    inherit pkgs lib;
+    readFile = lib.id;
+  };
+  goMod = name: directives: "module example.com/${name}\n\n${directives}\n";
+  fromGoMod = file: fixtures.fromGoMod { inherit file; };
   oldestLine = lib.versions.majorMinor oldest.version;
 
   # The sandbox has no network; GOPROXY=off makes a module download fail with
@@ -136,6 +139,7 @@ in
       byLine = fromGoMod (goMod "line" "go ${oldestLine}");
       exactPin = fromGoMod (goMod "exact" "go ${oldest.version}");
     in
+    assert (go.fromGoMod { file = ./hello/go.mod; }).version == oldest.version;
     assert byToolchain.version == stable.version;
     assert byGo.version == oldest.version;
     assert byLine.version == oldest.version;
@@ -192,7 +196,7 @@ in
       );
     assert
       !rejected (
-        go.fromGoMod {
+        fixtures.fromGoMod {
           file = goMod "hashes" "go 1.25.3";
           hashes.${pkgs.stdenv.hostPlatform.system} = lib.fakeHash;
         }

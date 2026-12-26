@@ -111,6 +111,12 @@ fn load_optional_returns_defaults_for_missing_but_fails_on_invalid() {
     assert!(!snap.loaded_from_disk);
     assert_eq!(snap.config, Config::default());
 
+    let link = dir.path().join("config.toml");
+    std::os::unix::fs::symlink(&missing, &link).unwrap();
+    assert!(load_optional(&link, &home()).is_err());
+    std::fs::write(&missing, "version = 1").unwrap();
+    assert!(load_optional(&link, &home()).unwrap().loaded_from_disk);
+
     let bad = dir.path().join("bad.toml");
     std::fs::write(&bad, "version = 99\n").unwrap();
     assert!(load_optional(&bad, &home()).is_err());

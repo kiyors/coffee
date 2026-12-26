@@ -14,7 +14,7 @@ use crate::plan::{
 use crate::privilege::{
     HelperExecutionMeta, HelperMode, HelperRequest, HelperSelectors, HelperStatus, NixHelperClient,
 };
-use crate::report::{self, CleanJsonDocument, RunStatusKind};
+use crate::report::{self, RunStatusKind};
 use crate::safety::deny::{DenyContext, Denylist};
 use crate::safety::path::{
     self, delete_verified_beneath, fstat_fd, open_root_no_follow, unlink_symlink_beneath,

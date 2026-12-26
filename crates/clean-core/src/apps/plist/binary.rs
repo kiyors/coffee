@@ -16,6 +16,7 @@ struct BplistParser<'a> {
     object_ref_size: usize,
     offsets: Vec<usize>,
     remaining_ops: Cell<usize>,
+    remaining_bytes: Cell<usize>,
 }
 
 pub(super) fn parse_bplist(bytes: &[u8]) -> Result<PlistValue, String> {
@@ -51,6 +52,9 @@ pub(super) fn parse_bplist(bytes: &[u8]) -> Result<PlistValue, String> {
         return Err("bplist00 offset table out of bounds".to_string());
     }
 
+    if num_objects > MAX_BPLIST_OPS {
+        return Err("bplist00 exceeds object table budget".into());
+    }
     let mut offsets = Vec::with_capacity(num_objects);
     for i in 0..num_objects {
         let start = offset_table_offset + i * offset_int_size;
@@ -67,11 +71,24 @@ pub(super) fn parse_bplist(bytes: &[u8]) -> Result<PlistValue, String> {
         object_ref_size,
         offsets,
         remaining_ops: Cell::new(MAX_BPLIST_OPS),
+        remaining_bytes: Cell::new(4 * MAX_PLIST_BYTES),
     };
     parser.read_object(top_object, 0)
 }
 
 impl BplistParser<'_> {
+    // Many references can point at the same large payload. Count each
+    // expansion before allocating, including pending nested array capacity.
+    fn charge(&self, bytes: usize) -> Result<(), String> {
+        let left = self
+            .remaining_bytes
+            .get()
+            .checked_sub(bytes)
+            .ok_or_else(|| "bplist00 exceeds expanded byte budget".to_string())?;
+        self.remaining_bytes.set(left);
+        Ok(())
+    }
+
     fn read_object(&self, index: usize, depth: usize) -> Result<PlistValue, String> {
         if depth > MAX_NESTING_DEPTH {
             return Err("bplist00 exceeds maximum nesting depth".to_string());
@@ -140,6 +157,7 @@ impl BplistParser<'_> {
                     .checked_add(len)
                     .filter(|&e| e <= self.offset_table_offset)
                     .ok_or_else(|| "bplist00 data out of range".to_string())?;
+                self.charge(len)?;
                 Ok(PlistValue::Data(self.bytes[start..end].to_vec()))
             }
             0x50 => {
@@ -148,6 +166,7 @@ impl BplistParser<'_> {
                     .checked_add(len)
                     .filter(|&e| e <= self.offset_table_offset)
                     .ok_or_else(|| "bplist00 ASCII string out of range".to_string())?;
+                self.charge(len)?;
                 let s = std::str::from_utf8(&self.bytes[start..end])
                     .map_err(|_| "bplist00 ASCII string is not valid UTF-8".to_string())?;
                 Ok(PlistValue::String(s.to_owned()))
@@ -161,6 +180,8 @@ impl BplistParser<'_> {
                     .checked_add(byte_len)
                     .filter(|&e| e <= self.offset_table_offset)
                     .ok_or_else(|| "bplist00 utf16 string out of range".to_string())?;
+                // One UTF-16 code unit expands to at most three UTF-8 bytes.
+                self.charge(char_count * 3)?;
                 let units: Vec<u16> = self.bytes[start..end]
                     .as_chunks::<2>()
                     .0
@@ -181,6 +202,10 @@ impl BplistParser<'_> {
                     .checked_add(byte_len)
                     .filter(|&e| e <= self.offset_table_offset)
                     .ok_or_else(|| "bplist00 array out of range".to_string())?;
+                if count > self.remaining_ops.get() {
+                    return Err("bplist00 exceeds object expansion budget".into());
+                }
+                self.charge(count * std::mem::size_of::<PlistValue>())?;
                 let mut out = Vec::with_capacity(count);
                 for i in 0..count {
                     let rs = start + i * self.object_ref_size;
@@ -207,11 +232,11 @@ impl BplistParser<'_> {
                     let k_idx = read_be_usize(&self.bytes[ks..ks + self.object_ref_size])?;
                     let v_idx = read_be_usize(&self.bytes[vs..vs + self.object_ref_size])?;
                     let key_val = self.read_object(k_idx, depth + 1)?;
-                    let Some(key) = key_val.as_str() else {
+                    let PlistValue::String(key) = key_val else {
                         return Err("bplist00 dict key is not a string".to_string());
                     };
                     let val = self.read_object(v_idx, depth + 1)?;
-                    map.insert(key.to_string(), val);
+                    map.insert(key, val);
                 }
                 Ok(PlistValue::Dict(map))
             }

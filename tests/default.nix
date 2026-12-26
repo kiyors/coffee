@@ -150,7 +150,16 @@ import ./rust { inherit pkgs coffee; }
         ! $full > help-full 2>&1
         for cmd in update pin; do grep -qE "^  $cmd " help-full; done
         # Exercise the shipped clap tree and registry without scanning the builder.
+        mkdir usage
+        truncate -s 2M usage/example
         for cli in "$slim" "$full"; do
+          "$cli" space --quiet usage > quiet
+          if grep -q 'usage/example' quiet; then exit 1; fi
+          "$cli" space --top 0 usage > volumes
+          if grep -qE 'Nothing above|usage/example' volumes; then exit 1; fi
+          "$cli" space usage > rows
+          grep -q 'usage/example' rows
+          if "$cli" space usage/example; then exit 1; fi
           "$cli" clean --help > clean-help
           grep -q -- '--dry-run' clean-help
           "$cli" purge --list-targets > targets
@@ -205,6 +214,11 @@ import ./rust { inherit pkgs coffee; }
     grep -q 'is pnpm 10.4.1, which matches pnpm@>=10 <11' out
     grep -q 'another pnpm is on PATH: .*/second/pnpm' out
     grep -q 'runs on .*/other/bin/node, not the node on PATH' out
+    # An otherwise valid version is unusable when the probe overflows stderr.
+    printf '#!${pkgs.runtimeShell}\necho 10.4.1\nhead -c 262145 /dev/zero >&2\n' > "$root/first/pnpm"
+    PATH=$root/first:$root/second:$PATH ${lib.getExe coffee.cli} doctor toolchains > noisy || true
+    grep -q 'pnpm.*probe output exceeded' noisy
+    if grep -q 'which matches pnpm' noisy; then exit 1; fi
     touch $out
   '';
 }
