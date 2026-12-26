@@ -16,7 +16,11 @@ on:
       - "overlay.nix"
       - "scripts/**"
       - "templates/**"
+      - "templates.nix"
       - "tests/**"
+      - "_typos.toml"
+      - ".gitleaks.toml"
+      - "LICENSE"
       - "default.nix"
       - "flake.lock"
       - "flake.nix"
@@ -38,7 +42,11 @@ on:
       - "overlay.nix"
       - "scripts/**"
       - "templates/**"
+      - "templates.nix"
       - "tests/**"
+      - "_typos.toml"
+      - ".gitleaks.toml"
+      - "LICENSE"
       - "default.nix"
       - "flake.lock"
       - "flake.nix"
@@ -58,24 +66,63 @@ jobs:
     timeout-minutes: 10
     outputs:
       heavy: ${{ steps.determine.outputs.heavy }}
+      scope: ${{ steps.determine.outputs.scope }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
       - id: determine
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          set -euo pipefail
           heavy=false
-          if [ "${{ github.event_name }}" = "push" ]; then
+          scope=none
+          if [ "$EVENT_NAME" = "push" ]; then
             heavy=true
+            scope=full
           else
+            # Capture the diff explicitly so a git error fails this job instead
+            # of being hidden behind process substitution and skipping checks.
+            if [ -n "${BASE_SHA:-}" ] && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+              changed="$(git diff --name-only "$BASE_SHA" HEAD)"
+            elif git rev-parse --verify -q HEAD^2 >/dev/null; then
+              # GitHub's pull_request checkout is a merge commit whose first
+              # parent is the base branch tip.
+              changed="$(git diff --name-only HEAD^1 HEAD)"
+            elif [ -n "${BASE_SHA:-}" ]; then
+              git fetch --no-tags --depth=1 origin "$BASE_SHA"
+              changed="$(git diff --name-only "$BASE_SHA" HEAD)"
+            else
+              echo "error: unable to determine pull request base commit" >&2
+              exit 1
+            fi
+
             while IFS= read -r file; do
+              [ -n "$file" ] || continue
               case "$file" in
                 *.md|docs/*) ;;
-                *) heavy=true ;;
+                # Fixture changes are also consumed by tests/toolchain.nix.
+                crates/init/tests/fixtures/*)
+                  heavy=true
+                  scope=full
+                  ;;
+                Cargo.toml|Cargo.lock|crates/*)
+                  heavy=true
+                  if [ "$scope" != "full" ]; then
+                    scope=cli
+                  fi
+                  ;;
+                *)
+                  heavy=true
+                  scope=full
+                  ;;
               esac
-            done < <(git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD)
+            done <<< "$changed"
           fi
           echo "heavy=$heavy" >> "$GITHUB_OUTPUT"
+          echo "scope=$scope" >> "$GITHUB_OUTPUT"
 
   fmt-check:
     runs-on: ubuntu-latest
@@ -83,14 +130,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-nix
-      - name: Check Nix formatting
-        run: cd dev && nix fmt -- --fail-on-change
-      - name: Run git-hooks checks
+      - name: Run git-hooks and Home Manager checks
         run: cd dev && nix flake check -L
       - name: Check workflows and scripts
         run: nix develop ./dev -c sh -c 'actionlint && shellcheck scripts/linux-from-macos.sh'
       - name: Run source sync checks
         run: nix shell .#rust.stock -c cargo test -p init --test sync --locked
+      - name: Check flake evaluation on all systems
+        run: nix flake check --all-systems --no-build
 
   build-and-test:
     needs: determine
@@ -108,3 +155,4 @@ jobs:
       - uses: ./.github/actions/run-checks
         with:
           os: ${{ matrix.os }}
+          scope: ${{ needs.determine.outputs.scope }}
