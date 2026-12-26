@@ -4,6 +4,10 @@ inputs:
   os:
     description: Runner OS name for cache keying
     required: true
+  scope:
+    description: Check scope ('full' for all flake checks, 'cli' for CLI-only PR checks)
+    required: false
+    default: full
 runs:
   using: composite
   steps:
@@ -17,9 +21,11 @@ runs:
         restore-keys: |
           nix-${{ inputs.os }}-
     - name: Build cargo
+      if: inputs.scope != 'cli'
       shell: bash
       run: nix build -L .#cargo
     - name: Check version
+      if: inputs.scope != 'cli'
       shell: bash
       run: |
         version=$(jq -r .version data/rust/cargo.json)
@@ -29,6 +35,21 @@ runs:
           echo "Error: expected huacnlee/cargo $version"
           exit 1
         fi
+    - name: Build CLI checks
+      if: inputs.scope == 'cli'
+      shell: bash
+      run: |
+        set -euo pipefail
+        system="$(nix eval --impure --raw --expr builtins.currentSystem)"
+        nix build -L --keep-going --no-link \
+          ".#checks.${system}.coffee" \
+          ".#checks.${system}.coffee-full" \
+          ".#checks.${system}.coffee-clippy" \
+          ".#checks.${system}.coffee-commands" \
+          ".#checks.${system}.coffee-doctor-package-manager" \
+          ".#checks.${system}.coffee-init" \
+          ".#checks.${system}.init-flakes"
     - name: Build toolchains and run checks
+      if: inputs.scope != 'cli'
       shell: bash
       run: nix flake check -L --keep-going

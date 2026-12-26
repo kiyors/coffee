@@ -82,19 +82,35 @@ jobs:
             git diff --quiet "$tag" HEAD -- Cargo.toml Cargo.lock crates data/node/release-keys.asc
           }
 
+          release_has_assets() {
+            local tag="$1"
+            local asset="$2"
+            gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets 2>/dev/null \
+              | jq -e --arg asset "$asset" '
+                (.assets | map(.name)) as $names
+                | ($names | index($asset) != null) and ($names | index("SHA256SUMS") != null)
+              ' >/dev/null 2>&1
+          }
+
           release_tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)"
           ci_tag="$(gh release view ci-latest --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)"
 
           chosen_tag=""
           asset=""
-          if [ -n "${release_tag:-}" ] && [ "$release_tag" != "null" ] && matches_head "$release_tag"; then
+          release_asset=""
+          if [ -n "${release_tag:-}" ] && [ "$release_tag" != "null" ]; then
+            release_asset="coffee-${release_tag#v}-x86_64-unknown-linux-musl.tar.gz"
+          fi
+          ci_asset="coffee-ci-x86_64-unknown-linux-musl.tar.gz"
+
+          if [ -n "$release_asset" ] && matches_head "$release_tag" && release_has_assets "$release_tag" "$release_asset"; then
             chosen_tag="$release_tag"
-            asset="coffee-${release_tag#v}-x86_64-unknown-linux-musl.tar.gz"
-          elif [ -n "${ci_tag:-}" ] && [ "$ci_tag" != "null" ] && matches_head "$ci_tag"; then
+            asset="$release_asset"
+          elif [ -n "${ci_tag:-}" ] && [ "$ci_tag" != "null" ] && matches_head "$ci_tag" && release_has_assets "$ci_tag" "$ci_asset"; then
             chosen_tag="$ci_tag"
-            asset="coffee-ci-x86_64-unknown-linux-musl.tar.gz"
+            asset="$ci_asset"
           else
-            echo "no matching release or ci-latest binary for HEAD; using nix run .#coffee-full -- update instead"
+            echo "no matching release or ci-latest binary with assets for HEAD; using nix run .#coffee-full -- update instead"
             echo "mode=nix" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -111,7 +127,7 @@ jobs:
             exit 1
           }
           # Verify the tarball against the sums the release publishes.
-          expected="$(grep -F "$asset" "$work/SHA256SUMS" | awk '{print $1}' || true)"
+          expected="$(awk -v f="$asset" '$2 == f || $2 == ("*" f) { print $1; exit }' "$work/SHA256SUMS")"
           if [ -z "${expected:-}" ]; then
             echo "error: SHA256SUMS has no entry for $asset" >&2
             exit 1
@@ -232,7 +248,7 @@ jobs:
           work="$RUNNER_TEMP/cli"
           bin_dir="$RUNNER_TEMP/cli-bin"
           mkdir -p "$bin_dir"
-          expected="$(grep -F "$CLI_ASSET" "$work/SHA256SUMS" | awk '{print $1}' || true)"
+          expected="$(awk -v f="$CLI_ASSET" '$2 == f || $2 == ("*" f) { print $1; exit }' "$work/SHA256SUMS")"
           actual="$(sha256sum "$work/$CLI_ASSET" | awk '{print $1}')"
           if [ -z "${expected:-}" ] || [ "$expected" != "$actual" ]; then
             echo "error: sha256 mismatch for $CLI_ASSET" >&2

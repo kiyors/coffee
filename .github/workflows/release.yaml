@@ -22,30 +22,33 @@ jobs:
     # the job needs the token.
     permissions:
       contents: read
+    env:
+      CARGO_INCREMENTAL: "0"
     strategy:
       fail-fast: false
       matrix:
         include:
-          - target: x86_64-unknown-linux-musl
+          - name: x86_64-unknown-linux-musl
+            targets: x86_64-unknown-linux-musl
             runs-on: ubuntu-latest
             setup: |
               sudo apt-get update
               sudo apt-get install -y musl-tools
               rustup target add x86_64-unknown-linux-musl
-          - target: aarch64-unknown-linux-musl
+          - name: aarch64-unknown-linux-musl
+            targets: aarch64-unknown-linux-musl
             runs-on: ubuntu-24.04-arm
             setup: |
               sudo apt-get update
               sudo apt-get install -y musl-tools
               rustup target add aarch64-unknown-linux-musl
-          - target: aarch64-apple-darwin
+          # Build both Darwin targets in one job so a release only needs one
+          # macOS runner slot and shares the Cargo registry and host artifacts.
+          - name: apple-darwin
+            targets: aarch64-apple-darwin x86_64-apple-darwin
             runs-on: macos-latest
             setup: |
-              rustup target add aarch64-apple-darwin
-          - target: x86_64-apple-darwin
-            runs-on: macos-latest
-            setup: |
-              rustup target add x86_64-apple-darwin
+              rustup target add aarch64-apple-darwin x86_64-apple-darwin
     runs-on: ${{ matrix.runs-on }}
     timeout-minutes: 30
     steps:
@@ -54,24 +57,36 @@ jobs:
       - name: Install the target toolchain
         run: ${{ matrix.setup }}
 
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: release-${{ matrix.name }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            release-${{ matrix.name }}-
+
       # Written with cargo from the repo root: `cargo build --release
       # -p coffee --locked`, plus `--target` for every cross build. These
       # tarballs are what the update workflow runs, so `net` (`update` and
       # `pin`) is named here rather than left to Cargo's default features.
-      - name: Build
-        run: cargo build --release -p coffee --locked --features net --target ${{ matrix.target }}
-
-      - id: package
+      - name: Build and package
+        env:
+          TARGETS: ${{ matrix.targets }}
         run: |
+          set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
-          tarball="coffee-${version}-${{ matrix.target }}.tar.gz"
-          tar -czf "$tarball" -C "target/${{ matrix.target }}/release" coffee
-          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+          mkdir -p dist
+          for target in $TARGETS; do
+            cargo build --release -p coffee --locked --features net --target "$target"
+            tar -czf "dist/coffee-${version}-${target}.tar.gz" -C "target/${target}/release" coffee
+          done
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coffee-${{ matrix.target }}
-          path: ${{ steps.package.outputs.tarball }}
+          name: coffee-${{ matrix.name }}
+          path: dist/*.tar.gz
 
   release:
     needs: build
