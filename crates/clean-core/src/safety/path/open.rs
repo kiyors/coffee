@@ -102,7 +102,11 @@ fn try_openat2_dir_beneath(
         break err;
     };
     match err.raw_os_error() {
-        Some(libc::ENOSYS) | Some(libc::EPERM) => Ok(None),
+        Some(libc::ENOSYS) | Some(libc::EPERM) | Some(libc::EOPNOTSUPP) | Some(libc::ENOTDIR) => {
+            // Fall back to the component-by-component walker so ENOTDIR on a
+            // symlink (and unsupported/blocked openat2) is classified via fstatat.
+            Ok(None)
+        }
         Some(libc::ELOOP) => Err(PathSafetyError::new(
             PathErrorKind::SymlinkEncountered,
             display_path,

@@ -96,7 +96,7 @@ fn live_probe_detects_child_cwd_and_open_fd() {
     std::fs::write(&held_file, b"hello").unwrap();
 
     let file = std::fs::File::open(&held_file).unwrap();
-    let mut child = Command::new("/bin/sleep")
+    let mut child = Command::new("sleep")
         .arg("5")
         .current_dir(&held_cwd)
         .stdin(Stdio::from(file))

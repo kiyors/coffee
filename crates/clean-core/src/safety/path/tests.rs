@@ -133,7 +133,11 @@ fn symlink_in_parent_component_is_refused() {
     )
     .expect_err("symlink parent must fail");
 
-    assert_eq!(err.kind, PathErrorKind::SymlinkEncountered);
+    assert_eq!(
+        err.kind,
+        PathErrorKind::SymlinkEncountered,
+        "unexpected error: {err:?}"
+    );
     assert!(!err.partial);
     assert!(leaf.exists());
 }
