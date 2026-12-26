@@ -139,9 +139,12 @@ struct VolumeIdentityEvidence {
 }
 
 mod discover;
+#[cfg(target_os = "macos")]
 mod macos;
+#[cfg(any(target_os = "macos", test))]
 mod temporary;
 mod volume;
+#[cfg(any(target_os = "macos", test))]
 mod walk;
 
 pub use discover::{discover, revalidate};
@@ -149,10 +152,14 @@ pub use volume::{
     is_pruned_dir_name, is_refused_bus_protocol, is_refused_fs_type,
     is_removable_metadata_file_name, is_removable_metadata_name, parse_and_validate_volume_json,
 };
+#[cfg(any(target_os = "macos", test))]
 pub(crate) use volume::{normalize_mount_path, validate_volume_path_syntax};
 
+#[cfg(any(target_os = "macos", test))]
 use temporary::*;
+#[cfg(any(target_os = "macos", test))]
 use volume::*;
+#[cfg(any(target_os = "macos", test))]
 use walk::*;
 
 #[cfg(test)]
