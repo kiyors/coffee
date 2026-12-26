@@ -30,18 +30,24 @@ impl FileIdentity {
 
     /// Whether this entry is a symlink according to its POSIX mode bits.
     #[cfg(unix)]
+    // `mode_t` is `u16` on Darwin and `u32` on Linux.
+    #[allow(clippy::unnecessary_cast)]
     pub const fn is_symlink(&self) -> bool {
         (self.mode & libc::S_IFMT as u32) == libc::S_IFLNK as u32
     }
 
     /// Whether this entry is a directory according to its POSIX mode bits.
     #[cfg(unix)]
+    // `mode_t` is `u16` on Darwin and `u32` on Linux.
+    #[allow(clippy::unnecessary_cast)]
     pub const fn is_dir(&self) -> bool {
         (self.mode & libc::S_IFMT as u32) == libc::S_IFDIR as u32
     }
 
     /// Whether this entry is a regular file according to its POSIX mode bits.
     #[cfg(unix)]
+    // `mode_t` is `u16` on Darwin and `u32` on Linux.
+    #[allow(clippy::unnecessary_cast)]
     pub const fn is_file(&self) -> bool {
         (self.mode & libc::S_IFMT as u32) == libc::S_IFREG as u32
     }

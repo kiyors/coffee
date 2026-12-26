@@ -1,3 +1,4 @@
+#[cfg(target_os = "macos")]
 use super::macos;
 use super::*;
 

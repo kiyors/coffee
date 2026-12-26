@@ -83,6 +83,8 @@ pub fn is_junk(name: &str) -> bool {
 
 /// Whether `stat` represents a POSIX Unix socket (`S_IFSOCK`).
 #[cfg(unix)]
+// `mode_t` is `u16` on Darwin and `u32` on Linux.
+#[allow(clippy::unnecessary_cast)]
 pub const fn is_socket(stat: &EntryStat) -> bool {
     (stat.identity.mode & libc::S_IFMT as u32) == libc::S_IFSOCK as u32
 }
