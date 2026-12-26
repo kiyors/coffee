@@ -9,13 +9,14 @@ let
   pins = lib.importJSON ../../data/zig/zig.json;
   stable = pins.releases.${pins.stable};
 
-  # build.zig.zon files written from the pins, so these checks follow the
-  # update instead of breaking when it moves a pin. builtins.toFile needs no
-  # build, so reading them back is not import-from-derivation.
-  zon =
-    name: minimum:
-    builtins.toFile "build.zig.zon" ".{ .name = .${name}, .minimum_zig_version = \"${minimum}\" }\n";
-  fromZon = name: minimum: zig.fromBuildZigZon { file = zon name minimum; };
+  # --no-build can evaluate with a read-only store. Feed generated
+  # fixtures directly to the parser without a toFile/readFile round trip.
+  fixtures = import ../../lib/zig/toolchain.nix {
+    inherit pkgs lib;
+    readFile = lib.id;
+  };
+  zon = name: minimum: ".{ .name = .${name}, .minimum_zig_version = \"${minimum}\" }\n";
+  fromZon = name: minimum: fixtures.fromBuildZigZon { file = zon name minimum; };
 
   # A toolchain is rejected at evaluation time when building it throws.
   rejected = toolchain: !(builtins.tryEval toolchain.drvPath).success;

@@ -1,30 +1,12 @@
 use super::format::format_warning;
-use super::human::build_report_model;
 use super::tags::{action_kind_tag, exclusion_reason_tag, proof_tag};
 use super::*;
 
-pub fn render_both(
+pub(super) fn build_json_document(
     plan: &Plan,
     outcomes: &BTreeMap<crate::plan::ActionId, Outcome>,
     accounting: &AccountingSummary,
-    status: RunStatusKind,
-    dry_run: bool,
-    verbose: bool,
-) -> (String, CleanJsonDocument) {
-    let model = build_report_model(plan, outcomes, accounting, status, dry_run, verbose);
-    let opts = RenderOptions::default();
-    let filtered = model.apply_filter(&opts);
-    let human = model.render_human(&opts);
-    let json = build_json_document(plan, outcomes, accounting, &filtered, dry_run);
-    (human, json)
-}
-
-fn build_json_document(
-    plan: &Plan,
-    outcomes: &BTreeMap<crate::plan::ActionId, Outcome>,
-    accounting: &AccountingSummary,
-    filtered: &ReportModel,
-    dry_run: bool,
+    summary: Summary,
 ) -> CleanJsonDocument {
     let actions = plan
         .actions
@@ -162,10 +144,10 @@ fn build_json_document(
     CleanJsonDocument {
         schema_version: CLEAN_JSON_SCHEMA_VERSION,
         command: plan.command.as_str().to_string(),
-        status: filtered.summary.status.clone(),
+        status: summary.status,
         plan: JsonPlan {
             id: plan.id.as_str().to_string(),
-            dry_run,
+            dry_run: plan.policy.dry_run,
             scopes: plan.scopes.iter().map(|s| s.as_str().to_string()).collect(),
             actions,
             exclusions,
@@ -175,13 +157,13 @@ fn build_json_document(
             planned_logical: accounting.planned.logical,
             planned_allocated: accounting.planned.allocated,
             planned_files: accounting.planned.files,
-            removed_allocated: filtered.summary.removed_allocated,
+            removed_allocated: summary.removed_allocated,
             removed_logical: accounting.removed_logical,
-            trashed_allocated: filtered.summary.trashed_allocated,
-            owner_reported: filtered.summary.owner_reported,
-            observed_free_delta: filtered.summary.observed_free_delta,
+            trashed_allocated: summary.trashed_allocated,
+            owner_reported: summary.owner_reported,
+            observed_free_delta: summary.observed_free_delta,
             observed_deltas: accounting.observed_deltas.clone(),
-            hidden_count: filtered.summary.hidden_count,
+            hidden_count: summary.hidden_count,
         },
         warnings,
     }

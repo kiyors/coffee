@@ -8,6 +8,7 @@
 {
   lib,
   pkgs,
+  readFile ? builtins.readFile,
 }:
 let
   inherit (builtins)
@@ -17,7 +18,6 @@ let
     filter
     head
     match
-    readFile
     ;
 
   goFor = pkgs.callPackage ./go.nix { };

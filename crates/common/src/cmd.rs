@@ -8,11 +8,11 @@
 //! program could not be started" and "the program ran and exited non-zero".
 //! `nh` missing is a broken installation; `nh` exiting 1 is a cleanup problem.
 
+use crate::proc_exec::probe;
 use std::collections::VecDeque;
-use std::io::{BufRead, BufReader, ErrorKind};
+use std::io::{BufRead, BufReader};
 use std::path::Path;
-use std::process::{Command, ExitStatus, Output, Stdio};
-use std::time::Duration;
+use std::process::{Command, ExitStatus, Stdio};
 
 /// Build a [`std::process::Command`] for `program` with `args` appended.
 fn command(program: &str, args: &[impl AsRef<str>]) -> std::process::Command {
@@ -79,54 +79,24 @@ pub fn output(program: &str, args: &[impl AsRef<str>]) -> Result<CommandOutput, 
     })
 }
 
-/// Run `exe args` with `envs`, retrying a transient `ETXTBSY` on Linux where a
-/// just-written/chmodded script can briefly fail to exec.
-pub fn run_output(exe: &Path, args: &[&str], envs: &[(&str, &str)]) -> std::io::Result<Output> {
-    const RETRIES: u32 = 3;
-    let mut attempt = 0;
-    loop {
-        match Command::new(exe)
-            .args(args)
-            .envs(envs.iter().copied())
-            .output()
-        {
-            Err(err) if err.kind() == ErrorKind::ExecutableFileBusy && attempt < RETRIES => {
-                attempt += 1;
-                std::thread::sleep(Duration::from_millis(5 * u64::from(attempt)));
-            }
-            result => return result,
-        }
-    }
-}
-
-/// Run `program`, capture stdout, and return it as lossy UTF-8.
+/// Capture a short probe, rejecting incomplete output.
 pub fn capture(program: &str, args: &[impl AsRef<str>]) -> Option<String> {
-    let output = command(program, args).output().ok()?;
+    let output = probe(&mut command(program, args)).ok()?;
     output
-        .status
-        .success()
+        .success
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 /// First line of `program`'s stdout, trimmed.
 pub fn first_line(program: &str, args: &[impl AsRef<str>]) -> Option<String> {
-    let line = capture(program, args)?
-        .lines()
-        .next()
-        .unwrap_or_default()
-        .trim()
-        .to_owned();
-    (!line.is_empty()).then_some(line)
+    first_line_path(Path::new(program), args).ok().flatten()
 }
 
 /// First line of an already-resolved executable's stdout, trimmed.
-pub fn first_line_path(exe: &Path, args: &[impl AsRef<str>]) -> Option<String> {
-    let output = Command::new(exe)
-        .args(args.iter().map(AsRef::as_ref))
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
+pub fn first_line_path(exe: &Path, args: &[impl AsRef<str>]) -> std::io::Result<Option<String>> {
+    let output = probe(Command::new(exe).args(args.iter().map(AsRef::as_ref)))?;
+    if !output.success {
+        return Ok(None);
     }
     let line = String::from_utf8_lossy(&output.stdout)
         .lines()
@@ -134,7 +104,7 @@ pub fn first_line_path(exe: &Path, args: &[impl AsRef<str>]) -> Option<String> {
         .unwrap_or_default()
         .trim()
         .to_owned();
-    (!line.is_empty()).then_some(line)
+    Ok((!line.is_empty()).then_some(line))
 }
 
 /// Stream `program`'s stdout and keep only the last `limit` trimmed lines that

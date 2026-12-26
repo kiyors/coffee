@@ -15,13 +15,12 @@
 
 use super::inventory::InstalledApp;
 use clean::plan::{DryRunMode, OutputParser, OwnerCommand};
+use clean::safety::proc_exec::{run_optional, BoundedRunOptions};
 use std::collections::BTreeMap;
-use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::process::Command;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 /// Default timeout for read-only Homebrew probes.
 pub const DEFAULT_BREW_PROBE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -31,9 +30,6 @@ pub const DEFAULT_BREW_UNINSTALL_TIMEOUT: Duration = Duration::from_secs(10 * 60
 pub const DEFAULT_BREW_MAX_OUTPUT: usize = 1024 * 1024;
 /// Fixed fallback `PATH` for spawning Homebrew safely.
 pub const BREW_FIXED_PATH: &str = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
-
-const KILL_GRACE: Duration = Duration::from_millis(200);
-const POLL_INTERVAL: Duration = Duration::from_millis(20);
 
 /// Result of running one fixed Homebrew command.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,19 +106,6 @@ impl CaskRunner for SystemCaskRunner {
     ) -> Result<BrewCommandOutput, String> {
         validate_brew_args(args)?;
 
-        if clean::engine::SignalGuard::received().is_some()
-            || cancel.is_some_and(|flag| flag.load(Ordering::Relaxed))
-        {
-            return Ok(BrewCommandOutput {
-                exit_code: None,
-                stdout: Vec::new(),
-                stderr: Vec::new(),
-                timed_out: false,
-                cancelled: true,
-                not_found: false,
-            });
-        }
-
         let mut cmd = Command::new(&self.program);
         cmd.args(args)
             .env_clear()
@@ -132,71 +115,31 @@ impl CaskRunner for SystemCaskRunner {
             .env("LANG", "C")
             .env("HOMEBREW_NO_AUTO_UPDATE", "1")
             .env("HOMEBREW_NO_ENV_HINTS", "1")
-            .env("HOMEBREW_NO_INSTALL_CLEANUP", "1")
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+            .env("HOMEBREW_NO_INSTALL_CLEANUP", "1");
 
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            cmd.process_group(0);
-        }
-
-        let mut child = match cmd.spawn() {
-            Ok(c) => c,
-            Err(err) if err.kind() == io::ErrorKind::NotFound => {
-                return Ok(BrewCommandOutput {
-                    exit_code: None,
-                    stdout: Vec::new(),
-                    stderr: Vec::new(),
-                    timed_out: false,
-                    cancelled: false,
-                    not_found: true,
-                });
-            }
-            Err(err) => {
-                return Err(format!(
-                    "coffee: failed to spawn `{}`: {err}",
-                    self.program.display()
-                ));
-            }
+        let mut opts = BoundedRunOptions::new(timeout, DEFAULT_BREW_MAX_OUTPUT, "Homebrew");
+        opts.cancel = cancel;
+        let Some(out) = run_optional(cmd, opts)? else {
+            return Ok(BrewCommandOutput {
+                exit_code: None,
+                stdout: Vec::new(),
+                stderr: Vec::new(),
+                timed_out: false,
+                cancelled: false,
+                not_found: true,
+            });
         };
-
-        let stdout_pipe = child.stdout.take();
-        let stderr_pipe = child.stderr.take();
-        let stdout_t =
-            stdout_pipe.map(|p| thread::spawn(move || read_bounded(p, DEFAULT_BREW_MAX_OUTPUT)));
-        let stderr_t =
-            stderr_pipe.map(|p| thread::spawn(move || read_bounded(p, DEFAULT_BREW_MAX_OUTPUT)));
-
-        let (status, timed_out, cancelled) = match wait_with_budget(&mut child, timeout, cancel) {
-            Ok(res) => res,
-            Err(err) => {
-                let _ = kill_group_and_reap(&mut child);
-                let _ = stdout_t.map(|h| h.join());
-                let _ = stderr_t.map(|h| h.join());
-                return Err(err);
-            }
-        };
-        let (stdout, out_trunc) = stdout_t
-            .and_then(|h| h.join().ok())
-            .ok_or("coffee: failed to read brew output")?;
-        let (stderr, err_trunc) = stderr_t
-            .and_then(|h| h.join().ok())
-            .ok_or("coffee: failed to read brew diagnostics")?;
-        if out_trunc || err_trunc {
+        if out.stdout_truncated || out.stderr_truncated {
             return Err(
                 "coffee: incomplete Homebrew output; check installed casks manually".into(),
             );
         }
-
         Ok(BrewCommandOutput {
-            exit_code: status.code(),
-            stdout,
-            stderr,
-            timed_out,
-            cancelled,
+            exit_code: out.exit_code,
+            stdout: out.stdout,
+            stderr: out.stderr,
+            timed_out: out.timed_out,
+            cancelled: out.cancelled,
             not_found: false,
         })
     }
@@ -282,38 +225,3 @@ mod probe;
 
 pub use execute::{build_cask_uninstall_owner_command, execute_cask_uninstall};
 pub use probe::{parse_brew_cask_info_json, parse_brew_list_cask_versions, probe_installed_casks};
-
-fn read_bounded<R: Read>(reader: R, limit: usize) -> (Vec<u8>, bool) {
-    clean::safety::proc_exec::read_bounded(reader, limit)
-}
-
-fn wait_with_budget(
-    child: &mut Child,
-    timeout: Duration,
-    cancel: Option<&AtomicBool>,
-) -> Result<(std::process::ExitStatus, bool, bool), String> {
-    let start = Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => return Ok((status, false, false)),
-            Ok(None) => {}
-            Err(err) => return Err(format!("coffee: error waiting on brew process: {err}")),
-        }
-        if clean::engine::SignalGuard::received().is_some()
-            || cancel.is_some_and(|flag| flag.load(Ordering::Relaxed))
-        {
-            let status = kill_group_and_reap(child)?;
-            return Ok((status, false, true));
-        }
-        if start.elapsed() >= timeout {
-            let status = kill_group_and_reap(child)?;
-            return Ok((status, true, false));
-        }
-        thread::sleep(POLL_INTERVAL);
-    }
-}
-
-fn kill_group_and_reap(child: &mut Child) -> Result<std::process::ExitStatus, String> {
-    clean::safety::proc_exec::terminate_and_reap(child, KILL_GRACE, true)
-        .map_err(|err| format!("coffee: failed reaping brew process: {err}"))
-}

@@ -54,12 +54,16 @@ impl ReportModel {
 
     /// Render the filtered model as sanitized plain text for human reading.
     pub fn render_human(&self, opts: &RenderOptions) -> String {
-        let filtered = self.apply_filter(opts);
+        self.apply_filter(opts).render_human_raw()
+    }
+
+    /// Render all rows as sanitized text without cloning or filtering the model.
+    pub fn render_human_raw(&self) -> String {
         let mut out = String::new();
 
-        let _ = writeln!(out, "{}", sanitize_terminal(&filtered.title));
+        let _ = writeln!(out, "{}", sanitize_terminal(&self.title));
 
-        for group in &filtered.groups {
+        for group in &self.groups {
             if group.rows.is_empty() && group.hidden_count == 0 {
                 continue;
             }
@@ -84,33 +88,29 @@ impl ReportModel {
         }
 
         out.push_str("\nSummary:\n");
-        let _ = writeln!(
-            out,
-            "  status: {}",
-            sanitize_terminal(&filtered.summary.status)
-        );
+        let _ = writeln!(out, "  status: {}", sanitize_terminal(&self.summary.status));
         let _ = writeln!(
             out,
             "  removed_allocated: {}",
-            human_bytes(filtered.summary.removed_allocated)
+            human_bytes(self.summary.removed_allocated)
         );
         let _ = writeln!(
             out,
             "  trashed_allocated: {} (not freed)",
-            human_bytes(filtered.summary.trashed_allocated)
+            human_bytes(self.summary.trashed_allocated)
         );
-        if let Some(owner) = filtered.summary.owner_reported {
+        if let Some(owner) = self.summary.owner_reported {
             let _ = writeln!(out, "  owner_reported: {}", human_bytes(owner));
         }
-        if let Some(delta) = filtered.summary.observed_free_delta {
+        if let Some(delta) = self.summary.observed_free_delta {
             let formatted = SizeDelta { bytes: delta }.format_human();
             let _ = writeln!(out, "  observed_free_delta: {formatted}");
         }
-        if let Some(delta) = filtered.summary.total_delta {
+        if let Some(delta) = self.summary.total_delta {
             let _ = writeln!(out, "  total_delta: {}", delta.format_human());
         }
 
-        for note in &filtered.notes {
+        for note in &self.notes {
             let _ = writeln!(out, "Note: {}", sanitize_terminal(note));
         }
 

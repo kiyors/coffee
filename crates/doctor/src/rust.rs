@@ -5,7 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::{find_nearest_file, Checks, Env};
+use super::{find_nearest_file, probe, Checks, Env};
 
 const FORK: &str = "huacnlee/cargo";
 
@@ -14,7 +14,9 @@ pub(super) fn check(checks: &mut Checks, cwd: &Path, env: &Env) {
     let rustc = check_rustc(checks, env);
     check_rustup(checks, env);
     check_env(checks, env, cargo.as_deref());
-    check_rust_src(checks, env);
+    if rustc.is_some() {
+        check_rust_src(checks, env);
+    }
     check_hm_session(checks, env);
     check_cc(checks, env);
     check_toolchain_file(checks, cwd, rustc.as_deref());
@@ -31,8 +33,8 @@ fn check_cargo(checks: &mut Checks, env: &Env) -> Option<PathBuf> {
         return None;
     };
 
-    match env.command("cargo").arg("-V").output() {
-        Ok(output) if output.status.success() => {
+    match probe(env.command("cargo").arg("-V")) {
+        Ok(output) if output.success => {
             let version = format!(
                 "{}{}",
                 String::from_utf8_lossy(&output.stdout).trim(),
@@ -71,8 +73,8 @@ fn check_cargo(checks: &mut Checks, env: &Env) -> Option<PathBuf> {
 /// the toolchain-file check below all need `rustc`, and a missing one makes
 /// every pin look fine while nothing compiles. Returns rustc's `-V` line.
 fn check_rustc(checks: &mut Checks, env: &Env) -> Option<String> {
-    match env.command("rustc").arg("-V").output() {
-        Ok(output) if output.status.success() => {
+    match probe(env.command("rustc").arg("-V")) {
+        Ok(output) if output.success => {
             let version = String::from_utf8_lossy(&output.stdout).trim().to_string();
             checks.ok(format!("rustc is {version}"));
             Some(version)
@@ -154,8 +156,13 @@ fn check_env(checks: &mut Checks, env: &Env, cargo: Option<&Path>) {
 /// be the active rustc's own; another release's sources give wrong types and
 /// missing items rather than an error.
 fn check_rust_src(checks: &mut Checks, env: &Env) {
-    let sysroot_src =
-        rustc_sysroot(env).map(|sysroot| sysroot.join("lib/rustlib/src/rust/library"));
+    let sysroot_src = match rustc_sysroot(env) {
+        Ok(root) => root.map(|root| root.join("lib/rustlib/src/rust/library")),
+        Err(err) => {
+            checks.warn(format!("cannot run rustc --print sysroot: {err}"));
+            return;
+        }
+    };
     match env.var("RUST_SRC_PATH") {
         None => match sysroot_src.filter(|src| has_std_sources(src)) {
             Some(src) => checks.ok(format!(
@@ -286,7 +293,7 @@ fn check_cc(checks: &mut Checks, env: &Env) {
         checks.info("no cc on PATH; rustc links and build scripts compile with it".to_string());
         return;
     };
-    let version = match std::process::Command::new(&cc).arg("--version").output() {
+    let version = match probe(std::process::Command::new(&cc).arg("--version")) {
         Ok(output) => String::from_utf8_lossy(&output.stdout).into_owned(),
         Err(err) => {
             checks.warn(format!("cannot run {}: {err}", cc.display()));
@@ -320,16 +327,10 @@ fn has_std_sources(path: &Path) -> bool {
     path.join("core/src/lib.rs").is_file()
 }
 
-fn rustc_sysroot(env: &Env) -> Option<PathBuf> {
-    let output = env
-        .command("rustc")
-        .args(["--print", "sysroot"])
-        .output()
-        .ok()
-        .filter(|output| output.status.success())?;
-    Some(PathBuf::from(
-        String::from_utf8_lossy(&output.stdout).trim(),
-    ))
+fn rustc_sysroot(env: &Env) -> std::io::Result<Option<PathBuf>> {
+    let output = probe(env.command("rustc").args(["--print", "sysroot"]))?;
+    let root = String::from_utf8_lossy(&output.stdout);
+    Ok((output.success && !root.trim().is_empty()).then(|| PathBuf::from(root.trim())))
 }
 
 /// Whether two source trees are the same sources. Toolchains are symlink trees,

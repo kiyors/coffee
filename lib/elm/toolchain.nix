@@ -8,12 +8,10 @@
 {
   lib,
   pkgs,
+  readFile ? builtins.readFile,
 }:
 let
-  inherit (builtins)
-    match
-    readFile
-    ;
+  inherit (builtins) match;
 
   elmFor = pkgs.callPackage ./elm.nix { };
   assertNative = import ../common/cross.nix { inherit lib pkgs; };

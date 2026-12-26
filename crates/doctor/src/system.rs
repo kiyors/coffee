@@ -203,8 +203,10 @@ fn check_disks(report: &mut Report) {
 }
 
 fn tool_status(name: &str, required: bool) -> (Status, String) {
-    if let Some(version) = tool::version_of(name) {
-        return (Status::Ok, version);
+    match tool::version_of(name) {
+        Ok(Some(version)) => return (Status::Ok, version),
+        Err(err) => return (Status::Warn, format!("cannot check {name} version: {err}")),
+        Ok(None) => {}
     }
 
     if tool::which(name).is_some() {
@@ -512,10 +514,10 @@ pub fn run(args: &DoctorArgs) -> bool {
     );
 
     check_disks(&mut report);
-    check_tools(&mut report);
+    common::proc_exec::SignalGuard::during_probes(|| check_tools(&mut report));
     check_mole(&mut report);
     check_tmp(&mut report);
-    check_agents(&mut report);
+    common::proc_exec::SignalGuard::during_probes(|| check_agents(&mut report));
 
     if args.reap_candidates {
         check_reap_candidates(&mut report, &out);

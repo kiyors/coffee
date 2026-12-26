@@ -82,14 +82,18 @@ fn sample_volume_with_devs(
 pub fn probe_apfs_containers() -> BTreeMap<PathBuf, String> {
     #[cfg(target_os = "macos")]
     {
-        let output = std::process::Command::new("/usr/sbin/diskutil")
-            .args(["apfs", "list", "-plist"])
-            .output();
-        match output {
-            Ok(out) if out.status.success() => {
-                let text = String::from_utf8_lossy(&out.stdout);
-                parse_apfs_container_plist(&text)
-            }
+        use crate::safety::proc_exec::{run_bounded, BoundedRunOptions};
+        let mut cmd = std::process::Command::new("/usr/sbin/diskutil");
+        cmd.args(["apfs", "list", "-plist"]);
+        let opts = BoundedRunOptions::new(
+            std::time::Duration::from_secs(5),
+            8 << 20,
+            "diskutil apfs list",
+        );
+        match run_bounded(cmd, opts) {
+            Ok(out) if out.success && !out.stdout_truncated => std::str::from_utf8(&out.stdout)
+                .map(parse_apfs_container_plist)
+                .unwrap_or_default(),
             _ => BTreeMap::new(),
         }
     }
@@ -156,6 +160,9 @@ pub fn parse_apfs_container_plist(xml: &str) -> BTreeMap<PathBuf, String> {
 
 /// Sample each device once so actions on the same filesystem share a delta.
 pub fn sample_plan_volumes(plan: &crate::plan::Plan) -> Vec<VolumeSample> {
+    if plan.actions.is_empty() {
+        return Vec::new();
+    }
     let apfs_map = probe_apfs_containers();
     let apfs_by_dev = resolve_apfs_devs(&apfs_map);
     let mut seen_devs = std::collections::BTreeSet::new();

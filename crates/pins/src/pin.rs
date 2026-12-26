@@ -59,9 +59,9 @@ pub fn run(channel: &str) -> Result<()> {
     let http = Http::new();
     let body = http.get(&url)?;
 
-    let text = String::from_utf8(body.clone()).with_context(|| format!("{url} is not UTF-8"))?;
+    let text = std::str::from_utf8(&body).with_context(|| format!("{url} is not UTF-8"))?;
     let manifest: Manifest =
-        toml::from_str(&text).with_context(|| format!("failed to parse {url}"))?;
+        toml::from_str(text).with_context(|| format!("failed to parse {url}"))?;
     let rustc = manifest
         .pkg
         .get("rustc")

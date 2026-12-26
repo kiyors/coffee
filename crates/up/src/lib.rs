@@ -3,6 +3,12 @@
 //! Uses `serde_json` and `common::sri` from the workspace; with the optional
 //! `http` feature it fetches GitHub metadata via `upstream::http`.
 
+mod lexer;
+mod version;
+
+use lexer::{tokenize_nix, Token};
+use version::compare_versions;
+
 use clap::Args;
 use common::{cmd, sri, tool};
 use serde_json::Value;
@@ -567,206 +573,8 @@ fn strip_line_comment(line: &str) -> &str {
 }
 
 // ---------------------------------------------------------------------------
-// Nix source lexer & extractor
+// Nix source extractor
 // ---------------------------------------------------------------------------
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum TokenKind {
-    Ident(String),
-    Str { value: String, span: Span },
-    Equals,
-    Semi,
-    Dot,
-    LBrace,
-    RBrace,
-    Other,
-}
-
-#[derive(Debug, Clone)]
-struct Token {
-    kind: TokenKind,
-}
-
-fn tokenize_nix(input: &str) -> Vec<Token> {
-    let bytes = input.as_bytes();
-    let mut tokens = Vec::new();
-    let mut i = 0;
-
-    while i < bytes.len() {
-        let b = bytes[i];
-        if b.is_ascii_whitespace() {
-            i += 1;
-            continue;
-        }
-
-        if b == b'#' {
-            while i < bytes.len() && bytes[i] != b'\n' {
-                i += 1;
-            }
-            continue;
-        }
-
-        if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
-            i += 2;
-            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
-                i += 1;
-            }
-            i = (i + 2).min(bytes.len());
-            continue;
-        }
-
-        if b == b'"' {
-            let content_start = i + 1;
-            i += 1;
-            let mut value = String::new();
-            while i < bytes.len() {
-                if bytes[i] == b'\\' {
-                    if i + 1 < bytes.len() {
-                        match bytes[i + 1] {
-                            b'n' => value.push('\n'),
-                            b'r' => value.push('\r'),
-                            b't' => value.push('\t'),
-                            other => value.push(other as char),
-                        }
-                        i += 2;
-                    } else {
-                        i += 1;
-                    }
-                    continue;
-                }
-                if bytes[i] == b'$' && bytes.get(i + 1) == Some(&b'{') {
-                    let interp_start = i;
-                    i += 2;
-                    let mut depth = 1usize;
-                    while i < bytes.len() && depth > 0 {
-                        match bytes[i] {
-                            b'{' => depth += 1,
-                            b'}' => depth -= 1,
-                            b'"' => {
-                                i += 1;
-                                while i < bytes.len() && bytes[i] != b'"' {
-                                    if bytes[i] == b'\\' {
-                                        i += 1;
-                                    }
-                                    i += 1;
-                                }
-                            }
-                            _ => {}
-                        }
-                        i += 1;
-                    }
-                    if let Ok(slice) = std::str::from_utf8(&bytes[interp_start..i]) {
-                        value.push_str(slice);
-                    }
-                    continue;
-                }
-                if bytes[i] == b'"' {
-                    let content_end = i;
-                    i += 1;
-                    tokens.push(Token {
-                        kind: TokenKind::Str {
-                            value,
-                            span: Span {
-                                start: content_start,
-                                end: content_end,
-                            },
-                        },
-                    });
-                    break;
-                }
-                let ch_start = i;
-                while i < bytes.len() && !matches!(bytes[i], b'\\' | b'$' | b'"') {
-                    i += 1;
-                }
-                if let Ok(chunk) = std::str::from_utf8(&bytes[ch_start..i]) {
-                    value.push_str(chunk);
-                }
-            }
-            continue;
-        }
-
-        if b == b'\'' && bytes.get(i + 1) == Some(&b'\'') {
-            i += 2;
-            while i < bytes.len() {
-                if bytes[i] == b'\'' && bytes.get(i + 1) == Some(&b'\'') {
-                    if matches!(bytes.get(i + 2), Some(b'\'' | b'$' | b'\\')) {
-                        i += 3;
-                        continue;
-                    }
-                    i += 2;
-                    break;
-                }
-                i += 1;
-            }
-            tokens.push(Token {
-                kind: TokenKind::Other,
-            });
-            continue;
-        }
-
-        match b {
-            b'=' => {
-                tokens.push(Token {
-                    kind: TokenKind::Equals,
-                });
-                i += 1;
-            }
-            b';' => {
-                tokens.push(Token {
-                    kind: TokenKind::Semi,
-                });
-                i += 1;
-            }
-            b'.' => {
-                tokens.push(Token {
-                    kind: TokenKind::Dot,
-                });
-                i += 1;
-            }
-            b'{' => {
-                tokens.push(Token {
-                    kind: TokenKind::LBrace,
-                });
-                i += 1;
-            }
-            b'}' => {
-                tokens.push(Token {
-                    kind: TokenKind::RBrace,
-                });
-                i += 1;
-            }
-            _ if is_ident_start(b) => {
-                let start = i;
-                i += 1;
-                while i < bytes.len() && is_ident_continue(bytes[i]) {
-                    i += 1;
-                }
-                let ident = std::str::from_utf8(&bytes[start..i])
-                    .unwrap_or_default()
-                    .to_string();
-                tokens.push(Token {
-                    kind: TokenKind::Ident(ident),
-                });
-            }
-            _ => {
-                tokens.push(Token {
-                    kind: TokenKind::Other,
-                });
-                i += 1;
-            }
-        }
-    }
-
-    tokens
-}
-
-fn is_ident_start(b: u8) -> bool {
-    b.is_ascii_alphabetic() || b == b'_'
-}
-
-fn is_ident_continue(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'\'')
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BlockKind {
@@ -799,8 +607,8 @@ fn classify_lbrace(tokens: &[Token], lbrace_idx: usize) -> BlockKind {
     if lbrace_idx == 0 {
         return BlockKind::Other;
     }
-    if let TokenKind::Ident(name) = &tokens[lbrace_idx - 1].kind {
-        return match name.as_str() {
+    if let Token::Ident(name) = &tokens[lbrace_idx - 1] {
+        return match *name {
             "fetchFromGitHub" => BlockKind::FetchFromGitHub,
             "fetchurl" => BlockKind::FetchUrl,
             "fetchCargoVendor" => BlockKind::Fod(FodAttr::CargoDeps),
@@ -834,23 +642,21 @@ fn parse_nix_package(path: &Path, content: &str, section: Section, active: bool)
 
     let mut i = 0;
     while i < tokens.len() {
-        match &tokens[i].kind {
-            TokenKind::LBrace => {
+        match &tokens[i] {
+            Token::LBrace => {
                 let kind = classify_lbrace(&tokens, i);
                 stack.push(BlockState::new(kind));
                 i += 1;
             }
-            TokenKind::RBrace => {
+            Token::RBrace => {
                 if stack.len() > 1 {
                     let popped = stack.pop().expect("stack non-empty");
                     finalize_block(popped, &mut github, &mut extra_fods, &mut url_entries);
                 }
                 i += 1;
             }
-            TokenKind::Ident(key)
-                if matches!(tokens.get(i + 1).map(|t| &t.kind), Some(TokenKind::Equals)) =>
-            {
-                if let Some(TokenKind::Str { value, span }) = tokens.get(i + 2).map(|t| &t.kind) {
+            Token::Ident(key) if matches!(tokens.get(i + 1), Some(Token::Equals)) => {
+                if let Some(Token::Str { value, span }) = tokens.get(i + 2) {
                     let val = value.clone();
                     let span = *span;
                     let current_kind = stack.last().and_then(|b| b.kind);
@@ -858,7 +664,7 @@ fn parse_nix_package(path: &Path, content: &str, section: Section, active: bool)
                     match current_kind {
                         Some(BlockKind::FetchFromGitHub) => {
                             let block = stack.last_mut().expect("stack non-empty");
-                            match key.as_str() {
+                            match *key {
                                 "owner" => block.owner = Some(val),
                                 "repo" => block.repo = Some(val),
                                 "tag" | "rev" => block.tag_template = Some(val),
@@ -867,13 +673,13 @@ fn parse_nix_package(path: &Path, content: &str, section: Section, active: bool)
                             }
                         }
                         Some(BlockKind::Fod(_)) => {
-                            if matches!(key.as_str(), "hash" | "sha256") {
+                            if matches!(*key, "hash" | "sha256") {
                                 stack.last_mut().expect("stack non-empty").hash = Some((span, val));
                             }
                         }
                         Some(BlockKind::FetchUrl | BlockKind::Other) | None => {
                             let block = stack.last_mut().expect("stack non-empty");
-                            match key.as_str() {
+                            match *key {
                                 "pname" if pname.is_none() => pname = Some(val),
                                 "version" if version.is_none() => {
                                     version = Some(val);
@@ -1201,109 +1007,6 @@ fn normalize_tag(tag: &str, current_version: &str, pname: &str, tag_prefix: &str
         }
     }
     tag.to_string()
-}
-
-fn split_version(version: &str) -> (&str, Option<&str>) {
-    let without_build = version.split_once('+').map_or(version, |(head, _)| head);
-    match without_build.split_once('-') {
-        Some((core, pre)) if !pre.is_empty() => (core, Some(pre)),
-        _ => (without_build, None),
-    }
-}
-
-fn compare_alnum_segment(a: &str, b: &str) -> Ordering {
-    match (a.parse::<u64>(), b.parse::<u64>()) {
-        (Ok(na), Ok(nb)) => na.cmp(&nb),
-        _ => {
-            let mut ia = split_alpha_digit(a);
-            let mut ib = split_alpha_digit(b);
-            loop {
-                match (ia.next(), ib.next()) {
-                    (Some((pa, is_num_a)), Some((pb, is_num_b))) => {
-                        let ord = if is_num_a && is_num_b {
-                            pa.parse::<u64>()
-                                .unwrap_or(0)
-                                .cmp(&pb.parse::<u64>().unwrap_or(0))
-                        } else {
-                            pa.cmp(pb)
-                        };
-                        if ord != Ordering::Equal {
-                            return ord;
-                        }
-                    }
-                    (Some(_), None) => return Ordering::Greater,
-                    (None, Some(_)) => return Ordering::Less,
-                    (None, None) => return Ordering::Equal,
-                }
-            }
-        }
-    }
-}
-
-fn split_alpha_digit(s: &str) -> impl Iterator<Item = (&str, bool)> {
-    let mut rest = s;
-    std::iter::from_fn(move || {
-        let first = rest.chars().next()?;
-        let is_digit = first.is_ascii_digit();
-        let end = rest
-            .char_indices()
-            .find(|&(_, ch)| ch.is_ascii_digit() != is_digit)
-            .map_or(rest.len(), |(idx, _)| idx);
-        let (head, tail) = rest.split_at(end);
-        rest = tail;
-        Some((head, is_digit))
-    })
-}
-
-fn compare_versions(a: &str, b: &str) -> Ordering {
-    let (core_a, pre_a) = split_version(a);
-    let (core_b, pre_b) = split_version(b);
-
-    let sa: Vec<&str> = core_a.split('.').collect();
-    let sb: Vec<&str> = core_b.split('.').collect();
-    let len = sa.len().max(sb.len());
-
-    for i in 0..len {
-        match (sa.get(i), sb.get(i)) {
-            (Some(pa), Some(pb)) => {
-                let ord = compare_alnum_segment(pa, pb);
-                if ord != Ordering::Equal {
-                    return ord;
-                }
-            }
-            (Some(pa), None) if pa.parse::<u64>().ok() == Some(0) => {}
-            (None, Some(pb)) if pb.parse::<u64>().ok() == Some(0) => {}
-            (Some(_), None) => return Ordering::Greater,
-            (None, Some(_)) => return Ordering::Less,
-            (None, None) => break,
-        }
-    }
-
-    // Per SemVer, a prerelease always precedes the corresponding stable release.
-    match (pre_a, pre_b) {
-        (None, None) => Ordering::Equal,
-        (None, Some(_)) => Ordering::Greater,
-        (Some(_), None) => Ordering::Less,
-        (Some(pa), Some(pb)) => {
-            let pa_parts: Vec<&str> = pa.split(['.', '-']).collect();
-            let pb_parts: Vec<&str> = pb.split(['.', '-']).collect();
-            let pre_len = pa_parts.len().max(pb_parts.len());
-            for i in 0..pre_len {
-                match (pa_parts.get(i), pb_parts.get(i)) {
-                    (Some(x), Some(y)) => {
-                        let ord = compare_alnum_segment(x, y);
-                        if ord != Ordering::Equal {
-                            return ord;
-                        }
-                    }
-                    (Some(_), None) => return Ordering::Greater,
-                    (None, Some(_)) => return Ordering::Less,
-                    (None, None) => break,
-                }
-            }
-            Ordering::Equal
-        }
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1958,9 +1661,9 @@ fn print_summary(results: &[PackageResult], out: &Printer) {
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_edits, compare_versions, extract_nix_got_hash, is_entry_active, nix_string_literal,
-        normalize_tag, parse_nix_package, parse_release_json, parse_selection, render_url, FodAttr,
-        Section, SourceKind, Span,
+        apply_edits, extract_nix_got_hash, is_entry_active, nix_string_literal, normalize_tag,
+        parse_nix_package, parse_release_json, parse_selection, render_url, FodAttr, Section,
+        SourceKind, Span,
     };
     use common::sri;
     use serde_json::Value;
@@ -2127,26 +1830,6 @@ rustPlatform.buildRustPackage {
 ";
         assert!(is_entry_active(default_nix, "zuse"));
         assert!(!is_entry_active(default_nix, "tinycast"));
-    }
-
-    #[test]
-    fn compares_versions_numerically() {
-        use std::cmp::Ordering;
-        assert_eq!(compare_versions("0.26.1", "0.27.10"), Ordering::Less);
-        assert_eq!(compare_versions("0.27.10", "0.27.10"), Ordering::Equal);
-        assert_eq!(compare_versions("4.1.3", "4.0.1"), Ordering::Greater);
-        assert_eq!(compare_versions("0.10.20", "0.17.0"), Ordering::Less);
-        assert_eq!(compare_versions("1.2.3-rc1", "1.2.3"), Ordering::Less);
-        assert_eq!(
-            compare_versions("1.2.3-alpha", "1.2.3-beta"),
-            Ordering::Less
-        );
-        assert_eq!(compare_versions("1.2.3-rc2", "1.2.3-rc10"), Ordering::Less);
-        assert_eq!(compare_versions("1.2", "1.2.0"), Ordering::Equal);
-        assert_eq!(
-            compare_versions("1.2.3+build1", "1.2.3+build2"),
-            Ordering::Equal
-        );
     }
 
     #[test]

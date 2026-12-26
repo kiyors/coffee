@@ -173,3 +173,27 @@ fn parses_multibyte_utf8_at_start_and_inside_text_nodes() {
     assert_eq!(val.get_str("EmojiStart"), Some("☕ Coffee & 🚀 Launch"));
     assert_eq!(val.get_str("😀Key"), Some("©©©a&b©😀"));
 }
+
+#[test]
+fn binary_payload_aliases_consume_the_expanded_byte_budget() {
+    // A modest array of references can dwarf its file even when its object
+    // count is far below the expansion limit.
+    let mut data = b"bplist00".to_vec();
+    data.extend([0xaf, 0x11, 0x04, 0x00]);
+    data.extend([1; 1024]);
+    let payload = data.len() as u16;
+    data.extend([0x4f, 0x11, 0x80, 0x00]);
+    data.resize(data.len() + 32768, 0);
+    let table = data.len() as u64;
+    data.extend(8u16.to_be_bytes());
+    data.extend(payload.to_be_bytes());
+    let mut trailer = [0u8; 32];
+    trailer[6] = 2;
+    trailer[7] = 1;
+    trailer[15] = 2;
+    trailer[24..].copy_from_slice(&table.to_be_bytes());
+    data.extend(trailer);
+    assert!(parse_plist_bytes(&data)
+        .unwrap_err()
+        .contains("byte budget"));
+}

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::{
-    find_nearest_file, first_version_line, shadowed, stdout_of, version_matches, Checks, Env,
+    find_nearest_file, first_version_line, probe, shadowed, stdout_of, version_matches, Checks, Env,
 };
 
 pub(super) fn check(checks: &mut Checks, cwd: &Path, env: &Env) {
@@ -170,8 +170,8 @@ fn check_package_json(checks: &mut Checks, cwd: &Path, env: &Env) {
         checks.warn(message);
     }
 
-    match Command::new(first).arg("--version").output() {
-        Ok(output) if output.status.success() => {
+    match probe(Command::new(first).arg("--version")) {
+        Ok(output) if output.success => {
             let stdout = String::from_utf8_lossy(&output.stdout);
             let actual = stdout.trim();
             match version_matches(&wanted, actual) {

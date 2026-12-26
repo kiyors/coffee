@@ -202,6 +202,7 @@ fn run_uninstall_inner(args: &UninstallArgs) -> CleanExitCode {
         }
     };
 
+    let mode = report::ReportMode::from_flags(args.json, args.quiet, args.verbose);
     if args.dry_run {
         let empty = BTreeMap::new();
         let acc = accounting::summarize_run(&built.plan.actions, &empty, &[], &[]);
@@ -210,9 +211,7 @@ fn run_uninstall_inner(args: &UninstallArgs) -> CleanExitCode {
         } else {
             (RunStatusKind::Complete, CleanExitCode::Complete)
         };
-        let (human, json) =
-            report::render_both(&built.plan, &empty, &acc, status, true, args.verbose);
-        report::emit_report(&human, &json, args.json, args.quiet);
+        mode.emit(&built.plan, &empty, &acc, status);
         return exit_code;
     }
 
@@ -279,9 +278,7 @@ fn run_uninstall_inner(args: &UninstallArgs) -> CleanExitCode {
         RunStatusKind::Complete
     };
 
-    let (human, json) =
-        report::render_both(&built.plan, &outcomes, &acc, status, false, args.verbose);
-    report::emit_report(&human, &json, args.json, args.quiet);
+    mode.emit(&built.plan, &outcomes, &acc, status);
 
     if let Some(code) = interrupted {
         return code;

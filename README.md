@@ -33,6 +33,8 @@ nix run github:kiyors/coffee -- init
 nix run github:kiyors/coffee -- doctor
 ```
 
+`coffee doctor` gives each external check five seconds and accepts up to 256 KiB each on stdout and stderr. If a tool exceeds either limit, Coffee skips its output and continues with the other checks.
+
 Or initialize from a starter template (see [docs/templates.md](docs/templates.md)):
 
 ```sh
@@ -68,7 +70,7 @@ from coffee's `data/` pins (with optional `maven`, `lombok`, `ktlint`, and
 ```nix
 coffee.lib.${system}.toolchain {
   java = {
-    version = 17; # pkgs.jdk17; also supports gradle, maven, lombok, jdk
+    version = 17; # pinned Temurin, also supports gradle, maven, lombok, jdk
     gradle = true;
   };
   kotlin = {
@@ -110,6 +112,10 @@ coffee.lib.${system}.toolchain {
   };
 }
 ```
+
+## Inspect disk usage
+
+Run `coffee space ~/dev --top 20` to see the largest immediate children by apparent size. Each row counts hard links once. Rows can overlap when you scan a directory and its parent together. Use `coffee space --top 0` for volume totals or `coffee space --quiet` for low-space warnings. Both skip the directory walk.
 
 ## Preview cleanup
 
@@ -194,7 +200,7 @@ settings.nixd.options.coffee.expr =
 | [docs/laravel.md](docs/laravel.md)                 | Laravel CLI (`laravel/cli`) and PHP / Go / Rust templates          |
 | [docs/llvm.md](docs/llvm.md)                       | LLVM toolchains, clang wrapping, release window                    |
 | [docs/lean.md](docs/lean.md)                       | Lean 4 toolchains, Lake and the bundled toolchain                  |
-| [docs/android.md](docs/android.md)                 | Nixpkgs-backed `java`, `kotlin`, and `android` dev-shell options   |
+| [docs/android.md](docs/android.md)                 | Pinned Java, Kotlin, and Android SDK dev-shell options             |
 | [docs/templates.md](docs/templates.md)             | All templates, `coffee init` / `add`, overlay                      |
 | [docs/versions.md](docs/versions.md)               | Pinned releases, the update window, staying on one release         |
 | [docs/template-policy.md](docs/template-policy.md) | Pinned vs. nixpkgs-only template policy                            |

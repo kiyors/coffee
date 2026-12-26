@@ -1,11 +1,11 @@
-//! Cleanup report construction using `ui::report::ReportModel` as the single
-//! source of truth for both human and versioned JSON output (plan section 10.5).
+//! Human and versioned JSON reports share accounting and status. Each builds only its own rows.
 
 use crate::accounting::{AccountingSummary, SizeEstimate, VolumeDelta};
 use crate::plan::{Action, CommandKind, Exclusion, Outcome, Plan, Proof, Scope, Warning};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use ui::report::{CleanupOutcome, RenderOptions, ReportModel, Row, RowPayload, RowStatus};
+use std::io::{self, Write};
+use ui::report::{CleanupOutcome, ReportModel, Row, RowPayload, RowStatus, Summary};
 use ui::text::sanitize_terminal;
 
 /// Current version for cleanup JSON output documents.
@@ -86,7 +86,7 @@ pub struct JsonActionResult {
     pub detail: Option<String>,
 }
 
-/// Summary figures derived directly from the filtered [`ReportModel`].
+/// Summary figures shared with the human report.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JsonSummary {
     pub planned_logical: u64,
@@ -113,32 +113,113 @@ pub struct CleanJsonDocument {
     pub warnings: Vec<String>,
 }
 
-/// Build the shared [`ReportModel`] from a sealed plan, execution outcomes, and accounting.
 mod format;
 mod human;
 mod json;
 mod tags;
 
-pub use human::build_report_model;
-pub use json::render_both;
 pub use tags::{
     action_kind_tag, exclusion_reason_tag, format_confirmation_summary, proof_tag, status_json,
     status_json_for,
 };
 
-/// All three commands give JSON precedence over quiet human output.
-pub fn emit_report(human: &str, json: &CleanJsonDocument, as_json: bool, quiet: bool) {
-    use std::io::{self, Write};
-    if as_json {
-        if let Ok(text) = serde_json::to_string_pretty(json) {
-            let mut out = io::stdout().lock();
-            let _ = out
-                .write_all(text.as_bytes())
-                .and_then(|()| out.write_all(b"\n"));
-        }
-    } else if !quiet {
-        let _ = io::stdout().write_all(human.as_bytes());
+fn build_summary(accounting: &AccountingSummary, status: RunStatusKind) -> Summary {
+    let owner_reported_sum = accounting
+        .owner_reported
+        .iter()
+        .filter_map(|entry| entry.reported_bytes)
+        .reduce(u64::saturating_add);
+
+    // Never sum across distinct volumes/APFS containers; expose the scalar field
+    // only when exactly one pool was sampled.
+    let single_delta = if accounting.observed_deltas.len() == 1 {
+        let d = accounting.observed_deltas[0].delta_bytes;
+        Some(d.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64)
+    } else {
+        None
+    };
+
+    Summary {
+        status: status.as_str().to_string(),
+        removed_allocated: accounting.removed_allocated,
+        trashed_allocated: accounting.trashed_allocated,
+        owner_reported: owner_reported_sum,
+        observed_free_delta: single_delta,
+        total_before: None,
+        total_after: None,
+        total_delta: None,
+        hidden_count: 0,
     }
+}
+
+/// Choose the format before constructing any per-action rows. JSON takes
+/// precedence over quiet mode for every cleanup command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportMode {
+    Quiet,
+    Human { verbose: bool },
+    Json,
+}
+
+impl ReportMode {
+    pub fn from_flags(json: bool, quiet: bool, verbose: bool) -> Self {
+        if json {
+            Self::Json
+        } else if quiet {
+            Self::Quiet
+        } else {
+            Self::Human { verbose }
+        }
+    }
+
+    pub fn emit(
+        self,
+        plan: &Plan,
+        outcomes: &BTreeMap<crate::plan::ActionId, Outcome>,
+        accounting: &AccountingSummary,
+        status: RunStatusKind,
+    ) {
+        let _ = self.write_to(io::stdout().lock(), plan, outcomes, accounting, status);
+    }
+
+    pub fn write_to(
+        self,
+        mut writer: impl Write,
+        plan: &Plan,
+        outcomes: &BTreeMap<crate::plan::ActionId, Outcome>,
+        accounting: &AccountingSummary,
+        status: RunStatusKind,
+    ) -> io::Result<()> {
+        match self {
+            Self::Quiet => Ok(()),
+            Self::Human { verbose } => {
+                let model = human::build_report_model(
+                    plan,
+                    outcomes,
+                    accounting,
+                    build_summary(accounting, status),
+                    verbose,
+                );
+                writer.write_all(model.render_human_raw().as_bytes())
+            }
+            Self::Json => {
+                let doc = json::build_json_document(
+                    plan,
+                    outcomes,
+                    accounting,
+                    build_summary(accounting, status),
+                );
+                write_json(writer, &doc)
+            }
+        }
+    }
+}
+
+fn write_json(writer: impl Write, doc: &CleanJsonDocument) -> io::Result<()> {
+    let mut out = io::BufWriter::new(writer);
+    serde_json::to_writer_pretty(&mut out, doc)?;
+    writeln!(out)?;
+    out.flush()
 }
 
 pub fn emit_status(
@@ -151,6 +232,6 @@ pub fn emit_status(
     eprintln!("{msg}");
     if as_json {
         let doc = status_json_for(command, scopes, status, msg);
-        emit_report("", &doc, true, false);
+        let _ = write_json(io::stdout().lock(), &doc);
     }
 }

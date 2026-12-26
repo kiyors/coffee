@@ -18,17 +18,6 @@ impl Plan {
         scopes.sort_by_key(|scope| scope.order_rank());
         scopes.dedup();
 
-        // Check for duplicate caller-assigned action IDs before remapping.
-        let mut seen_original = BTreeSet::new();
-        for action in &actions {
-            if !seen_original.insert(action.id.clone()) {
-                return Err(PlanError::new(format!(
-                    "coffee: duplicate action id `{}` in plan; ensure every discovered action has a unique id before sealing",
-                    action.id
-                )));
-            }
-        }
-
         actions.sort_by(|a, b| {
             action_sort_key(a)
                 .cmp(&action_sort_key(b))
@@ -37,13 +26,21 @@ impl Plan {
 
         let mut id_map: BTreeMap<ActionId, ActionId> = BTreeMap::new();
         for (idx, action) in actions.iter().enumerate() {
-            id_map.insert(action.id.clone(), ActionId(format!("a{}", idx + 1)));
+            if id_map
+                .insert(action.id.clone(), ActionId(format!("a{}", idx + 1)))
+                .is_some()
+            {
+                return Err(PlanError::new(format!(
+                    "coffee: duplicate action id `{}` in plan; ensure every discovered action has a unique id before sealing",
+                    action.id
+                )));
+            }
         }
 
         for action in &mut actions {
-            let orig_id = action.id.clone();
+            let orig_id = &action.id;
             let mapped_self = id_map
-                .get(&orig_id)
+                .get(orig_id)
                 .cloned()
                 .expect("action id inserted into id_map");
             let mut remapped_deps = Vec::with_capacity(action.dependencies.len());
@@ -65,6 +62,8 @@ impl Plan {
             action.id = mapped_self;
             action.dependencies = remapped_deps;
         }
+
+        drop(id_map);
 
         exclusions.sort_by(|a, b| {
             a.scope
@@ -113,12 +112,15 @@ impl Plan {
             exclusions: &self.exclusions,
             warnings: &self.warnings,
         };
-        let encoded = serde_json::to_vec(&canonical).map_err(|err| {
+        // Large plans are fingerprinted again before execution. Stream the
+        // exact canonical JSON instead of allocating a second plan-sized buffer.
+        let mut hasher = Sha256::new();
+        serde_json::to_writer(&mut hasher, &canonical).map_err(|err| {
             PlanError::new(format!(
                 "coffee: failed to serialize plan for fingerprinting: {err}; inspect non-serializable fields and retry"
             ))
         })?;
-        let digest = Sha256::digest(&encoded);
+        let digest = hasher.finalize();
         let mut hex = String::with_capacity(16);
         for byte in &digest[..8] {
             use fmt::Write;
@@ -238,7 +240,7 @@ impl Plan {
         }
 
         // Verify all dependencies exist and graph is acyclic.
-        self.execution_order()
+        self.order_with_index(&id_to_index)
     }
 
     /// Return action indices ordered so every dependency precedes its dependents,
@@ -249,7 +251,17 @@ impl Plan {
             id_to_idx.insert(&action.id, idx);
         }
 
+        self.order_with_index(&id_to_idx)
+    }
+
+    fn order_with_index(
+        &self,
+        id_to_idx: &BTreeMap<&ActionId, usize>,
+    ) -> Result<Vec<usize>, PlanError> {
         let n = self.actions.len();
+        if self.actions.iter().all(|a| a.dependencies.is_empty()) {
+            return Ok((0..n).collect());
+        }
         let mut indegree = vec![0usize; n];
         let mut dependents: Vec<Vec<usize>> = vec![Vec::new(); n];
 

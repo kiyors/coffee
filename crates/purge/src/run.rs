@@ -198,6 +198,7 @@ fn run_purge_inner(args: &PurgeArgs) -> CleanExitCode {
         }
     };
 
+    let mode = report::ReportMode::from_flags(args.json, args.quiet, args.verbose);
     if args.dry_run {
         let outcomes = BTreeMap::new();
         let accounting = summarize_run(&plan.actions, &outcomes, &[], &[]);
@@ -206,9 +207,7 @@ fn run_purge_inner(args: &PurgeArgs) -> CleanExitCode {
         } else {
             (RunStatusKind::Complete, CleanExitCode::Complete)
         };
-        let (human, json) =
-            report::render_both(&plan, &outcomes, &accounting, status, true, args.verbose);
-        report::emit_report(&human, &json, args.json, args.quiet);
+        mode.emit(&plan, &outcomes, &accounting, status);
         return exit_code;
     }
 
@@ -299,9 +298,7 @@ fn run_purge_inner(args: &PurgeArgs) -> CleanExitCode {
     } else {
         RunStatusKind::Complete
     };
-    let (human, json) =
-        report::render_both(&plan, &outcomes, &accounting, status, false, args.verbose);
-    report::emit_report(&human, &json, args.json, args.quiet);
+    mode.emit(&plan, &outcomes, &accounting, status);
 
     if let Some(code) = interrupted {
         return code;

@@ -153,8 +153,6 @@ mod clean_run;
 
 use clean_run::run_validated;
 
-use report::emit_report;
-
 fn emit_error(msg: &str, as_json: bool, scopes: &[Scope]) {
     emit_status_error(msg, as_json, scopes, RunStatusKind::Error);
 }

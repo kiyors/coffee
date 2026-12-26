@@ -11,6 +11,9 @@ use std::time::Duration;
 
 use anyhow::Result;
 
+// This client reads metadata, manifests and checksums, never toolchain
+// archives. Apply the limit after decoding, even without Content-Length.
+const MAX_BODY_BYTES: u64 = 64 * 1024 * 1024;
 const ATTEMPTS: u32 = 3;
 const TIMEOUT: Duration = Duration::from_secs(60);
 /// An upstream that asks us to wait longer than this is better retried by the
@@ -22,9 +25,18 @@ const MAX_RETRY_AFTER: u64 = 60;
 pub enum HttpError {
     /// The upstream says the resource does not exist: an archive gap, not a
     /// transient failure.
-    NotFound { url: String },
+    NotFound {
+        url: String,
+    },
     /// Any other HTTP status, retryable or not according to `should_retry`.
-    Status { url: String, code: u16 },
+    Status {
+        url: String,
+        code: u16,
+    },
+    TooLarge {
+        url: String,
+        limit: u64,
+    },
     /// DNS, TLS, connection and body-read failures.
     Transport {
         url: String,
@@ -37,6 +49,10 @@ impl std::fmt::Display for HttpError {
         match self {
             Self::NotFound { url } => write!(f, "GET {url} returned 404"),
             Self::Status { url, code } => write!(f, "GET {url} returned HTTP {code}"),
+            Self::TooLarge { url, limit } => write!(
+                f,
+                "coffee: metadata from {url} exceeds {limit} bytes; check the upstream response"
+            ),
             Self::Transport { url, source } => write!(f, "GET {url} failed: {source}"),
         }
     }
@@ -46,7 +62,7 @@ impl Error for HttpError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Transport { source, .. } => Some(source.as_ref()),
-            Self::NotFound { .. } | Self::Status { .. } => None,
+            Self::NotFound { .. } | Self::Status { .. } | Self::TooLarge { .. } => None,
         }
     }
 }
@@ -135,19 +151,29 @@ impl Http {
             }
         };
 
-        let mut body = Vec::new();
-        response
-            .into_reader()
-            .read_to_end(&mut body)
-            .map_err(|err| Failure {
-                error: HttpError::Transport {
-                    url: url.to_string(),
-                    source: Box::new(err),
-                },
-                retry_after: None,
-            })?;
-        Ok(body)
+        read_body(response.into_reader(), url, MAX_BODY_BYTES).map_err(|error| Failure {
+            error,
+            retry_after: None,
+        })
     }
+}
+
+fn read_body(reader: impl Read, url: &str, limit: u64) -> Result<Vec<u8>, HttpError> {
+    let mut body = Vec::new();
+    reader
+        .take(limit + 1)
+        .read_to_end(&mut body)
+        .map_err(|err| HttpError::Transport {
+            url: url.to_string(),
+            source: Box::new(err),
+        })?;
+    if body.len() as u64 > limit {
+        return Err(HttpError::TooLarge {
+            url: url.to_string(),
+            limit,
+        });
+    }
+    Ok(body)
 }
 
 impl Default for Http {
@@ -165,7 +191,7 @@ struct Failure {
 /// Permanent answers (404 and the rest of 4xx) are never retried.
 fn should_retry(error: &HttpError) -> bool {
     match error {
-        HttpError::NotFound { .. } => false,
+        HttpError::NotFound { .. } | HttpError::TooLarge { .. } => false,
         HttpError::Status { code, .. } => *code == 429 || (500..=599).contains(code),
         HttpError::Transport { .. } => true,
     }
@@ -182,6 +208,16 @@ fn retry_after_seconds(value: Option<&str>) -> Option<u64> {
 mod tests {
     use super::*;
     use std::io;
+
+    #[test]
+    fn metadata_limit_accepts_exact_size_and_stops_after_one_extra_byte() {
+        assert_eq!(read_body(&b"data"[..], "url", 4).unwrap(), b"data");
+        let mut reader = io::Cursor::new(b"oversize");
+        let error = read_body(&mut reader, "url", 4).unwrap_err();
+        assert_eq!(reader.position(), 5);
+        assert!(matches!(error, HttpError::TooLarge { limit: 4, .. }));
+        assert!(!should_retry(&error));
+    }
 
     fn transport() -> HttpError {
         HttpError::Transport {

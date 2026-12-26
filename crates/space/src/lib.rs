@@ -4,7 +4,8 @@ mod cmd;
 
 pub use cmd::{run, SpaceArgs};
 
-use std::collections::{HashMap, HashSet};
+use std::cmp::Reverse;
+use std::collections::{BTreeSet, BinaryHeap, HashMap};
 use std::fmt::{self, Display};
 use std::path::{Path, PathBuf};
 use sysinfo::Disks;
@@ -101,109 +102,122 @@ pub fn total_free() -> u64 {
     free_space().into_iter().map(|(_, free)| free).sum()
 }
 
-/// Recursive size of a path. Symlinks are measured, never followed.
-pub fn dir_size(path: &Path) -> u64 {
-    let mut seen_inodes = HashSet::new();
-    dir_size_inner(path, 0, &mut seen_inodes, None)
+/// Hard links count once within each reported subtree. Keep their identities
+/// when combining nested rows so a link in a sibling is not charged twice.
+#[derive(Default)]
+struct Size {
+    bytes: u64,
+    links: HashMap<(u64, u64), u64>,
 }
 
-fn dir_size_inner(
-    path: &Path,
-    depth: usize,
-    seen_inodes: &mut HashSet<(u64, u64)>,
-    memo: Option<&HashMap<PathBuf, u64>>,
-) -> u64 {
-    if depth >= MAX_DIR_DEPTH {
-        return 0;
-    }
-
-    if let Some(cache) = memo {
-        if let Some(&cached) = cache.get(path) {
-            return cached;
-        }
-    }
-
-    let Ok(meta) = std::fs::symlink_metadata(path) else {
-        return 0;
-    };
-
-    if !meta.is_dir() || meta.file_type().is_symlink() {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-            if meta.nlink() > 1 && !seen_inodes.insert((meta.dev(), meta.ino())) {
-                return 0;
+impl Size {
+    fn merge(&mut self, mut child: Self) {
+        for (inode, bytes) in child.links {
+            if self.links.insert(inode, bytes).is_some() {
+                child.bytes = child.bytes.saturating_sub(bytes);
             }
         }
-        #[cfg(not(unix))]
-        let _ = seen_inodes;
-        return meta.len();
+        self.bytes = self.bytes.saturating_add(child.bytes);
+    }
+}
+
+#[derive(Default)]
+struct Scan<'a> {
+    pending: BTreeSet<&'a Path>,
+    // The smallest row (lexically last on ties) is the first to be evicted.
+    rows: BinaryHeap<(Reverse<u64>, PathBuf)>,
+    limit: usize,
+}
+
+impl Scan<'_> {
+    fn measure(&mut self, path: &Path, depth: usize, size: &mut Size) {
+        if depth >= MAX_DIR_DEPTH {
+            return;
+        }
+        let Ok(meta) = std::fs::symlink_metadata(path) else {
+            return;
+        };
+        if !meta.is_dir() {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                if meta.nlink() > 1
+                    && size
+                        .links
+                        .insert((meta.dev(), meta.ino()), meta.len())
+                        .is_some()
+                {
+                    return;
+                }
+            }
+            size.bytes = size.bytes.saturating_add(meta.len());
+            return;
+        }
+        if self.pending.remove(path) {
+            self.root(path, depth + 1, Some(size));
+        } else if let Ok(entries) = std::fs::read_dir(path) {
+            for entry in entries.flatten() {
+                self.measure(&entry.path(), depth + 1, size);
+            }
+        }
     }
 
-    std::fs::read_dir(path).map_or(0, |entries| {
-        entries
-            .flatten()
-            .map(|entry| dir_size_inner(&entry.path(), depth + 1, seen_inodes, memo))
-            .sum::<u64>()
-    })
+    fn root(&mut self, root: &Path, depth: usize, mut parent: Option<&mut Size>) {
+        let Ok(entries) = std::fs::read_dir(root) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let mut size = Size::default();
+            self.measure(&path, depth, &mut size);
+            if size.bytes >= MIN_REPORTABLE {
+                let row = (Reverse(size.bytes), path);
+                if self.rows.len() < self.limit {
+                    self.rows.push(row);
+                } else if let Some(mut worst) = self.rows.peek_mut() {
+                    if row < *worst {
+                        *worst = row;
+                    }
+                }
+            }
+            if let Some(total) = parent.as_deref_mut() {
+                total.merge(size);
+            }
+        }
+    }
+}
+
+/// Recursive size of a path. Symlinks are measured, never followed.
+pub fn dir_size(path: &Path) -> u64 {
+    let mut size = Size::default();
+    Scan::default().measure(path, 0, &mut size);
+    size.bytes
 }
 
 /// Immediate children of `root`, largest first.
 pub fn largest_children(root: &Path, limit: usize) -> Vec<Usage> {
-    let Ok(entries) = std::fs::read_dir(root) else {
-        return Vec::new();
-    };
-
-    let mut children: Vec<Usage> = entries
-        .flatten()
-        .map(|entry| Usage::new(entry.path(), dir_size(&entry.path())))
-        .filter(|usage| usage.bytes >= MIN_REPORTABLE)
-        .collect();
-
-    children.sort_by(|a, b| b.bytes.cmp(&a.bytes).then(a.path.cmp(&b.path)));
-    children.truncate(limit);
-    children
+    usage_rows(&[root.to_path_buf()], limit)
 }
 
-/// Biggest immediate children across `roots`, with `limit` applied once after merging.
-///
-/// Roots are processed deepest-first and their totals memoized so overlapping
-/// defaults like `$HOME` and `$HOME/.cache` are not walked twice.
+/// Biggest immediate children across all roots. Visit ancestors first so a
+/// nested root can contribute rows and its parent's size during the same walk.
 pub fn usage_rows(roots: &[PathBuf], limit: usize) -> Vec<Usage> {
-    let mut ordered: Vec<&PathBuf> = roots.iter().collect();
-    ordered.sort_by(|a, b| {
-        b.components()
-            .count()
-            .cmp(&a.components().count())
-            .then_with(|| a.cmp(b))
-    });
-    ordered.dedup();
-
-    let mut memo: HashMap<PathBuf, u64> = HashMap::new();
-    let mut rows: Vec<Usage> = Vec::new();
-
-    for root in ordered {
-        let mut root_total = 0u64;
-        let Ok(entries) = std::fs::read_dir(root) else {
-            continue;
-        };
-
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let mut seen_inodes = HashSet::new();
-            let bytes = dir_size_inner(&path, 0, &mut seen_inodes, Some(&memo));
-            root_total = root_total.saturating_add(bytes);
-            if bytes >= MIN_REPORTABLE {
-                rows.push(Usage::new(path, bytes));
-            }
-        }
-
-        memo.insert(root.clone(), root_total);
+    if limit == 0 {
+        return Vec::new();
     }
-
-    rows.sort_by(|a, b| b.bytes.cmp(&a.bytes).then(a.path.cmp(&b.path)));
-    rows.truncate(limit);
-    rows
+    let mut scan = Scan {
+        pending: roots.iter().map(PathBuf::as_path).collect(),
+        limit,
+        ..Scan::default()
+    };
+    while let Some(root) = scan.pending.pop_first() {
+        scan.root(root, 0, None);
+    }
+    scan.rows
+        .into_sorted_vec()
+        .into_iter()
+        .map(|(Reverse(bytes), path)| Usage::new(path, bytes))
+        .collect()
 }
 
 /// Render a table of `path | size`, right-aligned, descending.
@@ -322,6 +336,34 @@ mod tests {
         assert_eq!(rows[1].bytes, 2 * 1024 * 1024);
 
         std::fs::remove_dir_all(&root).expect("clean up");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn nested_rows_count_links_independently_and_parent_counts_them_once() {
+        let root = scratch("overlap-links");
+        let parent = root.join("parent");
+        let nested = parent.join("nested");
+        std::fs::create_dir_all(&nested).unwrap();
+        let file = nested.join("a");
+        std::fs::File::create(&file)
+            .unwrap()
+            .set_len(2 << 20)
+            .unwrap();
+        std::fs::hard_link(&file, nested.join("b")).unwrap();
+        std::fs::hard_link(&file, parent.join("outside")).unwrap();
+        let roots = [nested.clone(), root.clone(), parent.clone()];
+        let rows = usage_rows(&roots, usize::MAX);
+        assert_eq!(rows.len(), 5);
+        for row in &rows {
+            assert_eq!(row.bytes, dir_size(&row.path));
+        }
+        assert_eq!(
+            usage_rows(&roots, 2),
+            [Usage::new(&parent, 2 << 20), Usage::new(&nested, 2 << 20)]
+        );
+        assert!(usage_rows(&roots, 0).is_empty());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

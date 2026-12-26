@@ -10,8 +10,6 @@ pub struct ExecutionResult {
     pub status: RunStatusKind,
     pub outcomes: BTreeMap<ActionId, Outcome>,
     pub accounting: AccountingSummary,
-    pub human_report: String,
-    pub json_report: CleanJsonDocument,
 }
 
 /// Options governing execution of an already-sealed [`BuiltPlan`].
@@ -20,7 +18,6 @@ pub struct ExecuteOptions<'a> {
     pub expected_uid: u32,
     pub config: &'a ConfigSnapshot,
     pub denylist: &'a Denylist,
-    pub verbose: bool,
     pub sample_volumes: bool,
     pub helper_client: Option<&'a dyn NixHelperClient>,
 }
@@ -267,21 +264,10 @@ pub fn execute_plan(
         (CleanExitCode::Complete, RunStatusKind::Complete)
     };
 
-    let (human_report, json_report) = report::render_both(
-        &built.plan,
-        &outcomes,
-        &accounting,
-        status,
-        false,
-        opts.verbose,
-    );
-
     Ok(ExecutionResult {
         exit_code,
         status,
         outcomes,
         accounting,
-        human_report,
-        json_report,
     })
 }

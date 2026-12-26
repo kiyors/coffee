@@ -36,7 +36,9 @@ pub fn load_optional(path: &Path, home: &Path) -> Result<ConfigSnapshot, ConfigE
                 loaded_from_disk: true,
             })
         }
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+        // A dangling config symlink must never silently disable the whitelist.
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound
+            && std::fs::symlink_metadata(path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) => {
             let config = Config::default();
             let whitelist = config.validate(home)?;
             let fingerprint = config.fingerprint();

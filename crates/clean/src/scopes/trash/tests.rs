@@ -78,7 +78,6 @@ fn trash_scope_never_deletes_the_root_or_a_new_holder() {
             expected_uid: input.expected_uid,
             config: input.config,
             denylist: input.denylist,
-            verbose: false,
             sample_volumes: false,
             helper_client: None,
         };
