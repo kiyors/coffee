@@ -108,7 +108,7 @@ jobs:
           merge-multiple: true
           path: dist
       - name: Write SHA256SUMS
-        run: (cd dist && sha256sum ./*.tar.gz > SHA256SUMS)
+        run: (cd dist && sha256sum coffee-*.tar.gz > SHA256SUMS)
       - name: Create the release
         env:
           GITHUB_TOKEN: ${{ github.token }}
