@@ -48,13 +48,15 @@ jobs:
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
+          # Cache crates only: caching `target/` consumes ~1 GiB per Cargo.lock
+          # and pushes the repo over GitHub's 10 GiB cache quota, evicting
+          # Hestia's Nix packs.
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            target
-          key: cli-binary-${{ hashFiles('Cargo.lock') }}
+          key: cli-binary-cargo-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
-            cli-binary-
+            cli-binary-cargo-
 
       - name: Test CLI workspace
         run: |
