@@ -39,8 +39,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 #[cfg(any(target_os = "macos", test))]
 use std::ffi::{CStr, OsStr};
+#[cfg(target_os = "macos")]
+use std::os::fd::AsRawFd;
 #[cfg(any(target_os = "macos", test))]
-use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
