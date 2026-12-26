@@ -172,7 +172,7 @@ pub fn run_optional(
     mut cmd: Command,
     opts: BoundedRunOptions<'_>,
 ) -> Result<Option<BoundedOutput>, String> {
-    match run_inner(&mut cmd, &opts) {
+    match run_with_busy_retry(&mut cmd, &opts) {
         Ok(output) => Ok(Some(output)),
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(format!("coffee: failed to run {}: {err}", opts.label)),
@@ -193,17 +193,7 @@ fn probe_with_limits(
     let mut opts = BoundedRunOptions::new(timeout, cap, "probe");
     opts.fail_on_overflow = true;
     opts.check_signal = SIGNAL_GUARD_DEPTH.load(Ordering::Relaxed) != 0;
-    // Linux can briefly return ETXTBSY for a just-written executable.
-    let mut attempts = 0;
-    let out = loop {
-        match run_inner(cmd, &opts) {
-            Err(err) if err.kind() == io::ErrorKind::ExecutableFileBusy && attempts < 3 => {
-                attempts += 1;
-                std::thread::sleep(Duration::from_millis(5 * attempts));
-            }
-            result => break result?,
-        }
-    };
+    let out = run_with_busy_retry(cmd, &opts)?;
     if out.cancelled {
         return Err(io::ErrorKind::Interrupted.into());
     }
@@ -214,6 +204,24 @@ fn probe_with_limits(
         ));
     }
     Ok(out)
+}
+
+fn run_with_busy_retry(
+    cmd: &mut Command,
+    opts: &BoundedRunOptions<'_>,
+) -> io::Result<BoundedOutput> {
+    // Linux can briefly return ETXTBSY for a just-written executable when
+    // another thread forks concurrently before O_CLOEXEC closes the writer fd.
+    let mut attempts = 0;
+    loop {
+        match run_inner(cmd, opts) {
+            Err(err) if err.kind() == io::ErrorKind::ExecutableFileBusy && attempts < 3 => {
+                attempts += 1;
+                std::thread::sleep(Duration::from_millis(5 * attempts));
+            }
+            result => return result,
+        }
+    }
 }
 
 fn run_inner(cmd: &mut Command, opts: &BoundedRunOptions<'_>) -> io::Result<BoundedOutput> {
