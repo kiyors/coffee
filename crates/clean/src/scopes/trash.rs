@@ -152,6 +152,10 @@ fn preflight_at(path: &Path, uid: u32) -> Result<Option<PreparedTrash>, String> 
         return Ok(None);
     }
     let files = Root::open(path.to_path_buf(), uid)?;
+    let names = read_dir_names_fd(files.fd.as_fd())?;
+    if names.is_empty() {
+        return Ok(None);
+    }
     let info_path = freedesktop_info_dir(path);
     let info = info_path.map(|p| Root::open(p, uid)).transpose()?;
     if info
@@ -159,10 +163,6 @@ fn preflight_at(path: &Path, uid: u32) -> Result<Option<PreparedTrash>, String> 
         .is_some_and(|i| i.identity.dev != files.identity.dev)
     {
         return Err("coffee: Trash contents and restore records are on different volumes; inspect Trash manually".into());
-    }
-    let names = read_dir_names_fd(files.fd.as_fd())?;
-    if names.is_empty() {
-        return Ok(None);
     }
     Ok(Some(PreparedTrash { files, info, names }))
 }
