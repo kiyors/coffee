@@ -55,19 +55,13 @@ rustPlatform.buildRustPackage {
     "--package"
     manifest.package.name
   ];
-  # The full build tests every crate. The user build tests everything except
-  # pins and upstream, so it still never compiles the net crates.
-  cargoTestFlags =
-    if net then
-      [ "--workspace" ]
-    else
-      [
-        "--workspace"
-        "--exclude"
-        "pins"
-        "--exclude"
-        "upstream"
-      ];
+  # Only the full build runs the release-mode workspace tests: `coffee-full`
+  # covers every crate, so running them again on the slim build would pay for
+  # a second LTO test compile and run without adding crate coverage. The slim
+  # binary is still built here and exercised by coffee-commands, coffee-init,
+  # and coffee-doctor-package-manager.
+  doCheck = net;
+  cargoTestFlags = [ "--workspace" ];
 
   postInstall = ''
     ln -s $out/bin/coffee $out/bin/co

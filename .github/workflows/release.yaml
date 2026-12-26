@@ -59,13 +59,14 @@ jobs:
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
+          # Cache crates only; caching `target/` across targets would eat GiB
+          # from the shared 10 GiB cache quota used by Hestia.
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            target
-          key: release-${{ matrix.name }}-${{ hashFiles('Cargo.lock') }}
+          key: release-cargo-${{ matrix.name }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
-            release-${{ matrix.name }}-
+            release-cargo-${{ matrix.name }}-
 
       # Written with cargo from the repo root: `cargo build --release
       # -p coffee --locked`, plus `--target` for every cross build. These
