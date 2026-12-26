@@ -47,13 +47,20 @@ fn runner_enforces_timeout_and_kills_process_group() {
     let spec = CommandSpec {
         program: script,
         args: Vec::new(),
-        env: reduced_nix_env(Some("/usr/bin:/bin")),
+        env: reduced_nix_env(std::env::var("PATH").ok().as_deref()),
         timeout: Duration::from_millis(120),
         max_output_bytes: DEFAULT_MAX_OUTPUT_BYTES,
     };
 
     let out = SystemCommandRunner.run(&spec, None).expect("run");
-    assert!(out.timed_out);
+    assert!(
+        out.timed_out,
+        "expected timeout, got exit_code={:?} signal={:?} elapsed={:?} stderr={}",
+        out.exit_code,
+        out.signal,
+        out.elapsed,
+        out.stderr_lossy()
+    );
     assert!(!out.cancelled);
     assert!(!out.succeeded());
     assert!(out.elapsed < Duration::from_secs(5));
@@ -67,7 +74,7 @@ fn runner_honors_cancellation_flag() {
     let spec = CommandSpec {
         program: script,
         args: Vec::new(),
-        env: reduced_nix_env(Some("/usr/bin:/bin")),
+        env: reduced_nix_env(std::env::var("PATH").ok().as_deref()),
         timeout: Duration::from_secs(5),
         max_output_bytes: DEFAULT_MAX_OUTPUT_BYTES,
     };
