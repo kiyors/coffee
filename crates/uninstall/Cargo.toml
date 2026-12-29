@@ -10,11 +10,16 @@ publish.workspace = true
 [features]
 default = []
 # Enable live stderr progress rendering via `clean/live` (crossterm).
-live = ["clean/live"]
+live = ["clean/live", "dep:crossterm"]
 
 [dependencies]
+base64.workspace = true
 clap.workspace = true
 clean.workspace = true
+crossterm = { workspace = true, optional = true, features = [
+  "events",
+  "bracketed-paste",
+] }
 libc.workspace = true
 serde.workspace = true
 serde_json.workspace = true

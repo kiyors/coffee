@@ -2574,8 +2574,10 @@ checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
 name = "uninstall"
 version = "0.6.0"
 dependencies = [
+ "base64",
  "clap",
  "clean",
+ "crossterm",
  "libc",
  "serde",
  "serde_json",

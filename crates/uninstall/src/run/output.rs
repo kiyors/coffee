@@ -116,7 +116,7 @@ pub(super) fn render_app_list(
 
     let pal = ui::Palette::new(use_color);
     for app in apps {
-        let name = sanitize_terminal(&app.display_name);
+        let name = super::display_app_name(&app.display_name);
         let id = app
             .bundle_id
             .as_deref()

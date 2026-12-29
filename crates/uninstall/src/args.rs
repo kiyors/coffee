@@ -93,10 +93,25 @@ impl UninstallArgs {
     }
 }
 
+/// Whether an app can be shown in the interactive uninstall picker.
+pub fn is_removable_app(app: &InstalledApp) -> bool {
+    !app.protected
+        && !app.read_only
+        && !app.physical_path.starts_with("/nix/store")
+        && !app.path.starts_with("/Applications/Nix Apps")
+}
+
+/// Format an app display name for terminal output, trimming benign
+/// leading/trailing Unicode directional marks (e.g. WhatsApp's `U+200E`) while
+/// still escaping all other bidi/control/ANSI characters via `sanitize_terminal`.
+pub(super) fn display_app_name(raw: &str) -> String {
+    sanitize_terminal(raw.trim_matches(['\u{200E}', '\u{200F}']))
+}
+
 /// Interactive numbered selector shown on a TTY when no app argument and no `--list` were given.
 ///
-/// Defaults to cancel on empty input, `q`, EOF, or invalid input. Protected apps
-/// are displayed with a `[protected]` marker and cannot be chosen.
+/// Defaults to cancel on empty input, `q`, EOF, or invalid input. Non-removable
+/// system and Nix-managed apps are excluded from the list.
 pub fn prompt_app_selection<R: BufRead, W: Write>(
     apps: &[InstalledApp],
     reader: &mut R,
@@ -105,8 +120,8 @@ pub fn prompt_app_selection<R: BufRead, W: Write>(
     prompt_app_selection_styled(apps, false, reader, writer)
 }
 
-/// Like [`prompt_app_selection`], optionally applying ANSI colors to numbers,
-/// metadata, and protected tags.
+/// Like [`prompt_app_selection`], optionally applying ANSI colors to numbers
+/// and metadata. Returns the index into `apps`.
 pub fn prompt_app_selection_styled<R: BufRead, W: Write>(
     apps: &[InstalledApp],
     use_color: bool,
@@ -114,14 +129,19 @@ pub fn prompt_app_selection_styled<R: BufRead, W: Write>(
     writer: &mut W,
 ) -> Option<usize> {
     let pal = ui::Palette::new(use_color);
-    if apps.is_empty() {
-        let _ = writeln!(writer, "No installed applications found.");
+    let removable: Vec<(usize, &InstalledApp)> = apps
+        .iter()
+        .enumerate()
+        .filter(|(_, app)| is_removable_app(app))
+        .collect();
+    if removable.is_empty() {
+        let _ = writeln!(writer, "No removable applications found.");
         return None;
     }
 
     let _ = writeln!(writer, "{}", pal.bold("Installed applications:"));
-    for (idx, app) in apps.iter().enumerate() {
-        let name = sanitize_terminal(&app.display_name);
+    for (display_idx, (_, app)) in removable.iter().enumerate() {
+        let name = display_app_name(&app.display_name);
         let id = app
             .bundle_id
             .as_deref()
@@ -132,23 +152,13 @@ pub fn prompt_app_selection_styled<R: BufRead, W: Write>(
         } else {
             ui::human_bytes(app.estimate.allocated)
         };
-        let is_protected = app.protected || app.read_only;
-        let num = pal.cyan(&format!("{:>3})", idx + 1));
-        let tag = if is_protected {
-            format!(" {}", pal.yellow("[protected]"))
-        } else {
-            String::new()
-        };
-        let name_styled = if is_protected {
-            pal.dim(&name)
-        } else {
-            pal.bold(&name)
-        };
+        let num = pal.cyan(&format!("{:>3})", display_idx + 1));
+        let name_styled = pal.bold(&name);
         let meta = pal.dim(&format!(
             "({id}) — {size} — {}",
             sanitize_terminal(&app.path.to_string_lossy())
         ));
-        let _ = writeln!(writer, "  {num} {name_styled} {meta}{tag}");
+        let _ = writeln!(writer, "  {num} {name_styled} {meta}");
     }
     let _ = write!(
         writer,
@@ -166,19 +176,10 @@ pub fn prompt_app_selection_styled<R: BufRead, W: Write>(
                 return None;
             }
             let choice: usize = trimmed.parse().ok()?;
-            if choice == 0 || choice > apps.len() {
+            if choice == 0 || choice > removable.len() {
                 return None;
             }
-            let selected = choice - 1;
-            if apps[selected].protected || apps[selected].read_only {
-                let _ = writeln!(
-                    writer,
-                    "coffee: `{}` is a protected system app and cannot be uninstalled",
-                    sanitize_terminal(&apps[selected].display_name)
-                );
-                return None;
-            }
-            Some(selected)
+            Some(removable[choice - 1].0)
         }
     }
 }
@@ -229,4 +230,16 @@ fn holdbacks_require_full_explicit_selection() {
         );
         assert!(!out.contains(&0x1b));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn display_app_name_trims_outer_direction_marks_but_keeps_other_escapes() {
+    assert_eq!(display_app_name("\u{200E}WhatsApp"), "WhatsApp");
+    assert_eq!(display_app_name("\u{200F}WhatsApp\u{200E}"), "WhatsApp");
+    assert_eq!(display_app_name("App\u{200E}Name"), "App\\u{200e}Name");
+    assert_eq!(
+        display_app_name("\u{202E}evil\x1b[31m"),
+        "\\u{202e}evil\\x1b[31m"
+    );
 }

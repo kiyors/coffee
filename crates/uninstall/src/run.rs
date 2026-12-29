@@ -1,6 +1,8 @@
 //! CLI runtime for `coffee uninstall`.
 
-use super::args::{prompt_app_selection_styled, UninstallArgs};
+#[cfg(not(feature = "live"))]
+use super::args::prompt_app_selection_styled;
+use super::args::{display_app_name, is_removable_app, UninstallArgs};
 use super::cask::SystemCaskRunner;
 use super::engine::{build_uninstall_plan, has_failure, UninstallExecuteInput, UninstallPlanInput};
 use super::inventory::{AppInventoryProvider, InstalledApp, SystemAppInventory};
@@ -28,7 +30,11 @@ pub fn run_uninstall(args: &UninstallArgs) -> ExitCode {
     ExitCode::from(run_uninstall_inner(args).as_u8())
 }
 
+#[cfg(feature = "live")]
+mod icon;
 mod output;
+#[cfg(feature = "live")]
+mod selector;
 
 use output::{emit_status, render_app_list, resolve_queries};
 
@@ -112,18 +118,72 @@ fn run_uninstall_inner(args: &UninstallArgs) -> CleanExitCode {
     let initial_inventory = inv_provider.scan();
 
     let prompt_color = report::resolve_color_stderr(args.no_color, config_snap.config.ui.color);
+    let _sig_guard = engine::SignalGuard::install();
+    let progress_for_run = || {
+        engine::ProgressSink::maybe_enable(
+            args.no_progress || config_snap.config.ui.progress == config::DisplayMode::Never,
+            args.quiet,
+            args.json,
+            args.no_color || config_snap.config.ui.color == config::DisplayMode::Never,
+            "coffee uninstall",
+        )
+    };
     let mut selected_apps = if args.apps.is_empty() {
-        // Interactive TTY selector (default cancel).
-        let stdin = io::stdin();
-        let mut reader = stdin.lock();
-        let mut stderr = io::stderr();
-        match prompt_app_selection_styled(
-            &initial_inventory.apps,
-            prompt_color,
-            &mut reader,
-            &mut stderr,
-        ) {
-            Some(idx) => vec![initial_inventory.apps[idx].clone()],
+        let mut removable: Vec<InstalledApp> = initial_inventory
+            .apps
+            .iter()
+            .filter(|app| is_removable_app(app))
+            .cloned()
+            .collect();
+        if removable.is_empty() {
+            emit_status(
+                "No removable applications found.",
+                args.json,
+                RunStatusKind::Complete,
+            );
+            return CleanExitCode::Complete;
+        }
+        let mut measure_progress = progress_for_run();
+        let total = removable.len() as u64;
+        measure_progress.task_started(1, "Measuring installed apps", 0, total);
+        for (idx, app) in removable.iter_mut().enumerate() {
+            if SignalGuard::received().is_some() {
+                measure_progress.finish();
+                emit_status(
+                    "coffee: cancelled by user; nothing was removed",
+                    args.json,
+                    RunStatusKind::Cancelled,
+                );
+                return CleanExitCode::Cancelled;
+            }
+            app.estimate = super::inventory::measure_dir_fda_safe(&app.path);
+            measure_progress.task_progress(1, idx as u64 + 1, total);
+        }
+        measure_progress.task_done(1, false);
+        measure_progress.finish();
+
+        #[cfg(feature = "live")]
+        let chosen = match selector::choose(removable, SystemTime::now(), prompt_color) {
+            Ok(apps) => apps,
+            Err(err) => {
+                emit_status(
+                    &format!("coffee: interactive selector failed: {err}"),
+                    args.json,
+                    RunStatusKind::Error,
+                );
+                return CleanExitCode::UsageOrConfig;
+            }
+        };
+        #[cfg(not(feature = "live"))]
+        let chosen = {
+            let stdin = io::stdin();
+            let mut reader = stdin.lock();
+            let mut stderr = io::stderr();
+            prompt_app_selection_styled(&removable, prompt_color, &mut reader, &mut stderr)
+                .map(|idx| vec![removable[idx].clone()])
+        };
+        match chosen {
+            Some(apps) => apps,
             None => {
                 emit_status(
                     "coffee: cancelled by user; nothing was removed",
@@ -144,7 +204,9 @@ fn run_uninstall_inner(args: &UninstallArgs) -> CleanExitCode {
     };
 
     for app in &mut selected_apps {
-        app.estimate = super::inventory::measure_dir_fda_safe(&app.path);
+        if app.estimate.unknown {
+            app.estimate = super::inventory::measure_dir_fda_safe(&app.path);
+        }
     }
     let denylist = Denylist::for_home(&home);
     let cask_runner = SystemCaskRunner::discover(&home);
@@ -172,17 +234,6 @@ fn run_uninstall_inner(args: &UninstallArgs) -> CleanExitCode {
         now,
     };
 
-    let progress_for_run = || {
-        engine::ProgressSink::maybe_enable(
-            args.no_progress || config_snap.config.ui.progress == config::DisplayMode::Never,
-            args.quiet,
-            args.json,
-            args.no_color || config_snap.config.ui.color == config::DisplayMode::Never,
-            "coffee uninstall",
-        )
-    };
-
-    let _sig_guard = engine::SignalGuard::install();
     let mut progress = progress_for_run();
     progress.task_started(1, "Discovering app data", 0, 0);
     let discovery = if is_tty && !args.yes && !args.dry_run && !args.json && !args.keep_data {

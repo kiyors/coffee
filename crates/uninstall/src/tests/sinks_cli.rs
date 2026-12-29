@@ -204,6 +204,71 @@ fn cli_args_and_interactive_selector_and_engine_guards() {
     let mut out = Vec::new();
     let mut empty_in = Cursor::new("\n");
     assert_eq!(prompt_app_selection(&[], &mut empty_in, &mut out), None);
+
+    // Interactive picker excludes protected, read-only, and Nix-managed apps.
+    let dir = TestDir::new("picker-filter");
+    let apps_dir = dir.path().join("Applications");
+    let sys_dir = dir.path().join("SystemApps");
+    fs::create_dir_all(&apps_dir).unwrap();
+    fs::create_dir_all(&sys_dir).unwrap();
+    create_fake_app(
+        &sys_dir,
+        "SystemApp.app",
+        "com.apple.sys",
+        Some("SystemApp"),
+        None,
+        None,
+    );
+    create_fake_app(
+        &apps_dir,
+        "NixApp.app",
+        "org.nix.app",
+        Some("NixApp"),
+        None,
+        None,
+    );
+    create_fake_app(
+        &apps_dir,
+        "UserApp.app",
+        "com.example.user",
+        Some("UserApp"),
+        None,
+        None,
+    );
+    let mut inv = scan_roots(
+        &[
+            AppScanRoot {
+                path: sys_dir,
+                protected: true,
+                read_only: true,
+            },
+            AppScanRoot {
+                path: apps_dir,
+                protected: false,
+                read_only: false,
+            },
+        ],
+        &[],
+        false,
+    );
+    for app in &mut inv.apps {
+        if app.display_name == "NixApp" {
+            app.physical_path = PathBuf::from("/nix/store/abc-nix-app/Applications/NixApp.app");
+        }
+    }
+    let user_idx = inv
+        .apps
+        .iter()
+        .position(|a| a.display_name == "UserApp")
+        .unwrap();
+    let mut pick_out = Vec::new();
+    let mut pick_in = Cursor::new("1\n");
+    let picked = prompt_app_selection(&inv.apps, &mut pick_in, &mut pick_out);
+    let rendered = String::from_utf8(pick_out).unwrap();
+    assert_eq!(picked, Some(user_idx));
+    assert!(rendered.contains("UserApp"));
+    assert!(!rendered.contains("SystemApp"));
+    assert!(!rendered.contains("NixApp"));
 }
 
 #[test]
@@ -222,7 +287,9 @@ fn uninstall_sources_contain_no_forbidden_commands() {
         include_str!("../matching.rs"),
         include_str!("../lib.rs"),
         include_str!("../run.rs"),
+        include_str!("../run/icon.rs"),
         include_str!("../run/output.rs"),
+        include_str!("../run/selector.rs"),
         include_str!("../../../clean-core/src/apps/family.rs"),
         include_str!("../../../clean-core/src/apps/inventory.rs"),
         include_str!("../../../clean-core/src/apps/plist.rs"),
