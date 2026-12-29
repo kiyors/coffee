@@ -209,7 +209,7 @@ fn is_live_state(state: Option<&str>) -> bool {
 }
 
 fn check_disks(report: &mut Report) {
-    for volume in space::volumes() {
+    for volume in analyze::volumes() {
         let status = if volume.is_low() {
             Status::Warn
         } else {
@@ -705,7 +705,7 @@ mod tests {
 
     #[test]
     fn the_disk_thresholds_are_documented_where_they_are_enforced() {
-        assert_eq!(human_bytes(space::LOW_FREE_BYTES), "20.0 GiB");
-        assert!((space::LOW_FREE_FRACTION - 0.10).abs() < f64::EPSILON);
+        assert_eq!(human_bytes(analyze::LOW_FREE_BYTES), "20.0 GiB");
+        assert!((analyze::LOW_FREE_FRACTION - 0.10).abs() < f64::EPSILON);
     }
 }

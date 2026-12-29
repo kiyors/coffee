@@ -21,7 +21,7 @@ pins = { path = "crates/pins" }
 upstream = { path = "crates/upstream" }
 common = { path = "crates/common", default-features = false }
 ui = { path = "crates/ui" }
-space = { path = "crates/space" }
+analyze = { path = "crates/analyze" }
 reap = { path = "crates/reap" }
 clean-core = { path = "crates/clean-core" }
 clean-nix = { path = "crates/clean-nix" }

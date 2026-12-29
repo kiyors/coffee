@@ -1,22 +1,36 @@
-//! `coffee space` CLI handler.
+//! `coffee analyze` CLI handler.
 
-use crate::{render_table_styled, usage_rows, volumes, Volume};
+use crate::progress::ScanProgress;
+use crate::{render_table_styled, usage_rows_with_progress, volumes, Volume};
 use clap::Args;
+use std::io::IsTerminal;
 use std::path::PathBuf;
 use ui::{self, glyph, Palette, Printer};
 
 const VOLUME_BAR_WIDTH: usize = 12;
 
-/// Arguments for `coffee space`.
+/// Arguments for `coffee analyze` (alias: `analyse`).
 #[derive(Debug, Args)]
-pub struct SpaceArgs {
-    /// Directories to inspect (default: home, caches and the nix store)
+pub struct AnalyzeArgs {
+    /// Directories to inspect (default: machine-wide overview skipping external drives)
     #[arg(value_name = "PATH")]
     pub paths: Vec<PathBuf>,
 
-    /// Maximum rows to show
-    #[arg(long, default_value_t = 20)]
-    pub top: usize,
+    /// Maximum rows to show (static table mode)
+    #[arg(long)]
+    pub top: Option<usize>,
+
+    /// Output analysis as JSON (JSONL for multiple paths)
+    #[arg(long, default_value_t = false)]
+    pub json: bool,
+
+    /// Open the interactive terminal disk explorer (default on a TTY)
+    #[arg(short = 'i', long, default_value_t = false)]
+    pub interactive: bool,
+
+    /// Disable live stderr progress animation
+    #[arg(long, default_value_t = false)]
+    pub no_progress: bool,
 
     /// Only print warnings
     #[arg(short, long, default_value_t = false)]
@@ -83,8 +97,8 @@ fn volume_line_styled(volume: &Volume, pal: Palette) -> String {
     format!("  {status} {mount}  {bar}  {info_styled}")
 }
 
-/// Run `coffee space`.
-pub fn run(args: &SpaceArgs) -> bool {
+/// Run `coffee analyze` (alias: `analyse`).
+pub fn run(args: &AnalyzeArgs) -> bool {
     let out = Printer::quiet(args.quiet);
     let roots = if args.paths.is_empty() {
         default_roots()
@@ -105,7 +119,58 @@ pub fn run(args: &SpaceArgs) -> bool {
         }
     }
 
-    out.heading("coffee space");
+    if args.json {
+        let home = std::env::var_os("HOME")
+            .filter(|h| !h.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/"));
+        let reports = if args.paths.is_empty() {
+            vec![crate::scan::scan_overview(&home)]
+        } else {
+            args.paths
+                .iter()
+                .map(|p| crate::scan::scan_dir(p))
+                .collect()
+        };
+        for report in reports {
+            match serde_json::to_string(&report) {
+                Ok(line) => println!("{line}"),
+                Err(err) => {
+                    eprintln!("coffee: failed to serialize analysis: {err}");
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    if args.interactive && args.top.is_some() {
+        out.failure("coffee: `--interactive` cannot be combined with `--top`; remove one of them");
+        return false;
+    }
+
+    let is_interactive_tty = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
+    let wants_tui = !args.quiet && args.top.is_none() && is_interactive_tty;
+    if args.interactive && !wants_tui {
+        eprintln!("coffee: note: interactive explorer requires a TTY (and not `--quiet`); showing table output");
+    }
+    if wants_tui {
+        #[cfg(feature = "live")]
+        {
+            let target = args.paths.first().map(PathBuf::as_path);
+            let notice = (args.paths.len() > 1)
+                .then_some("Showing first path (use --top or --json for multiple paths)");
+            let color = ui::color_enabled(ui::ColorStream::Stderr, false);
+            return crate::tui::run_explorer(target, color, args.no_progress, notice);
+        }
+        #[cfg(not(feature = "live"))]
+        {
+            eprintln!("coffee: interactive explorer was not compiled into this build; falling back to table output");
+        }
+    }
+
+    let top = args.top.unwrap_or(20);
+    out.heading("coffee analyze");
     let pal = out.stdout_palette();
 
     for volume in volumes() {
@@ -115,12 +180,31 @@ pub fn run(args: &SpaceArgs) -> bool {
     }
 
     // Neither volume-only mode needs to walk the home directory or Nix store.
-    if args.quiet || args.top == 0 {
+    if args.quiet || top == 0 {
         return true;
     }
     out.rule();
 
-    let rows = usage_rows(&roots, args.top);
+    let home = std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map(PathBuf::from);
+    let mut progress = ScanProgress::maybe_enable(
+        args.no_progress,
+        args.quiet,
+        args.json,
+        false,
+        "coffee analyze",
+        "Scanning directories",
+    );
+    let rows = usage_rows_with_progress(&roots, top, &mut |count, dir| {
+        let label = match home.as_deref().and_then(|h| dir.strip_prefix(h).ok()) {
+            Some(rel) if rel.as_os_str().is_empty() => "~".into(),
+            Some(rel) => format!("~/{}", rel.display()),
+            None => dir.display().to_string(),
+        };
+        progress.update(count, label);
+    });
+    progress.finish();
     if rows.is_empty() {
         out.success("Nothing above 1 MiB in the scanned directories");
         return true;

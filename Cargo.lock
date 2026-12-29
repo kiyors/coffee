@@ -54,6 +54,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "analyze"
+version = "0.7.0"
+dependencies = [
+ "clap",
+ "clean-core",
+ "crossterm",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "ui",
+]
+
+[[package]]
 name = "anstream"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -460,6 +473,7 @@ dependencies = [
 name = "coffee"
 version = "0.7.0"
 dependencies = [
+ "analyze",
  "anyhow",
  "clap",
  "clap_complete",
@@ -469,7 +483,6 @@ dependencies = [
  "pins",
  "purge",
  "reap",
- "space",
  "uninstall",
  "up",
 ]
@@ -799,13 +812,13 @@ dependencies = [
 name = "doctor"
 version = "0.7.0"
 dependencies = [
+ "analyze",
  "anyhow",
  "clap",
  "clean",
  "common",
  "reap",
  "serde_json",
- "space",
  "sysinfo",
  "toml",
  "ui",
@@ -2299,15 +2312,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "space"
-version = "0.7.0"
-dependencies = [
- "clap",
- "sysinfo",
- "ui",
 ]
 
 [[package]]

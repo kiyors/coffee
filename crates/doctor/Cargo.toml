@@ -15,7 +15,7 @@ system = [
   "dep:clap",
   "dep:clean",
   "dep:reap",
-  "dep:space",
+  "dep:analyze",
   "dep:sysinfo",
   "dep:ui",
 ]
@@ -27,7 +27,7 @@ clean = { workspace = true, optional = true }
 common.workspace = true
 reap = { workspace = true, optional = true }
 serde_json.workspace = true
-space = { workspace = true, optional = true }
+analyze = { workspace = true, optional = true }
 sysinfo = { workspace = true, optional = true }
 toml.workspace = true
 ui = { workspace = true, optional = true }

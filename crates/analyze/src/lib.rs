@@ -1,8 +1,14 @@
-//! `coffee space` — disk usage accounting and largest-directory reporting.
+//! `coffee analyze` — interactive disk usage explorer, JSON reports, and largest-directory accounting.
 
 mod cmd;
+mod progress;
+pub mod scan;
+pub mod trash_action;
+#[cfg(feature = "live")]
+mod tui;
 
-pub use cmd::{run, SpaceArgs};
+pub use cmd::{run, AnalyzeArgs};
+pub use scan::{scan_dir, scan_overview, AnalysisEntry, AnalysisReport, ScanStatus};
 
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap, HashMap};
@@ -127,10 +133,17 @@ struct Scan<'a> {
     // The smallest row (lexically last on ties) is the first to be evicted.
     rows: BinaryHeap<(Reverse<u64>, PathBuf)>,
     limit: usize,
+    scanned: u64,
 }
 
 impl Scan<'_> {
-    fn measure(&mut self, path: &Path, depth: usize, size: &mut Size) {
+    fn measure(
+        &mut self,
+        path: &Path,
+        depth: usize,
+        size: &mut Size,
+        on_item: &mut dyn FnMut(u64, &Path),
+    ) {
         if depth >= MAX_DIR_DEPTH {
             return;
         }
@@ -138,6 +151,10 @@ impl Scan<'_> {
             return;
         };
         if !meta.is_dir() {
+            self.scanned = self.scanned.saturating_add(1);
+            if self.scanned.is_multiple_of(256) {
+                on_item(self.scanned, path.parent().unwrap_or(path));
+            }
             #[cfg(unix)]
             {
                 use std::os::unix::fs::MetadataExt;
@@ -154,22 +171,29 @@ impl Scan<'_> {
             return;
         }
         if self.pending.remove(path) {
-            self.root(path, depth + 1, Some(size));
+            self.root(path, depth + 1, Some(size), on_item);
         } else if let Ok(entries) = std::fs::read_dir(path) {
             for entry in entries.flatten() {
-                self.measure(&entry.path(), depth + 1, size);
+                self.measure(&entry.path(), depth + 1, size, on_item);
             }
         }
     }
 
-    fn root(&mut self, root: &Path, depth: usize, mut parent: Option<&mut Size>) {
+    fn root(
+        &mut self,
+        root: &Path,
+        depth: usize,
+        mut parent: Option<&mut Size>,
+        on_item: &mut dyn FnMut(u64, &Path),
+    ) {
         let Ok(entries) = std::fs::read_dir(root) else {
             return;
         };
         for entry in entries.flatten() {
             let path = entry.path();
+            on_item(self.scanned, root);
             let mut size = Size::default();
-            self.measure(&path, depth, &mut size);
+            self.measure(&path, depth, &mut size, on_item);
             if size.bytes >= MIN_REPORTABLE {
                 let row = (Reverse(size.bytes), path);
                 if self.rows.len() < self.limit {
@@ -190,7 +214,8 @@ impl Scan<'_> {
 /// Recursive size of a path. Symlinks are measured, never followed.
 pub fn dir_size(path: &Path) -> u64 {
     let mut size = Size::default();
-    Scan::default().measure(path, 0, &mut size);
+    let mut noop = |_: u64, _: &Path| {};
+    Scan::default().measure(path, 0, &mut size, &mut noop);
     size.bytes
 }
 
@@ -202,6 +227,16 @@ pub fn largest_children(root: &Path, limit: usize) -> Vec<Usage> {
 /// Biggest immediate children across all roots. Visit ancestors first so a
 /// nested root can contribute rows and its parent's size during the same walk.
 pub fn usage_rows(roots: &[PathBuf], limit: usize) -> Vec<Usage> {
+    let mut noop = |_: u64, _: &Path| {};
+    usage_rows_with_progress(roots, limit, &mut noop)
+}
+
+/// Like [`usage_rows`], invoking `on_progress(scanned_files, active_path)` during traversal.
+pub fn usage_rows_with_progress(
+    roots: &[PathBuf],
+    limit: usize,
+    on_progress: &mut dyn FnMut(u64, &Path),
+) -> Vec<Usage> {
     if limit == 0 {
         return Vec::new();
     }
@@ -211,7 +246,7 @@ pub fn usage_rows(roots: &[PathBuf], limit: usize) -> Vec<Usage> {
         ..Scan::default()
     };
     while let Some(root) = scan.pending.pop_first() {
-        scan.root(root, 0, None);
+        scan.root(root, 0, None, on_progress);
     }
     scan.rows
         .into_sorted_vec()
