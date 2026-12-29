@@ -64,9 +64,9 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: release-cargo-${{ matrix.name }}-${{ hashFiles('Cargo.lock') }}
+          key: cargo-${{ matrix.name }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
-            release-cargo-${{ matrix.name }}-
+            cargo-${{ matrix.name }}-
 
       # Written with cargo from the repo root. These tarballs match
       # `packages.coffee-full` (with `net` enabled explicitly) because the

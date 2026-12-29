@@ -5,7 +5,7 @@ inputs:
     description: Runner OS name for cache keying
     required: true
   scope:
-    description: Check scope ('full' for all flake checks, 'cli' for CLI-only PR checks)
+    description: Check scope ('full' for all flake checks, 'cli' for CLI-only PR checks, 'data' for pin-only checks)
     required: false
     default: full
 runs:
@@ -49,7 +49,30 @@ runs:
           ".#checks.${system}.coffee-doctor-package-manager" \
           ".#checks.${system}.coffee-init" \
           ".#checks.${system}.init-flakes"
+    - name: Build data checks
+      if: inputs.scope == 'data'
+      shell: bash
+      run: |
+        set -euo pipefail
+        system="$(nix eval --impure --raw --expr builtins.currentSystem)"
+        # Exclude checks that build the coffee Rust CLI: data/*.json refreshes
+        # do not affect CLI compilation (only data/node/release-keys.asc is
+        # included in package.nix's src fileset), and rust-platform still
+        # verifies rust.stable.rustPlatform.buildRustPackage.
+        attrs=()
+        while IFS= read -r attr; do
+          attrs+=("$attr")
+        done < <(
+          nix eval --json ".#checks.${system}" --apply \
+            'cs: map (n: ".#checks.'"${system}"'." + n) (builtins.filter (n: !(builtins.elem n [ "coffee" "coffee-full" "coffee-clippy" "coffee-commands" "coffee-doctor-package-manager" "coffee-init" ])) (builtins.attrNames cs))' \
+          | jq -r '.[]'
+        )
+        [ "${#attrs[@]}" -gt 0 ] || {
+          echo "error: no data checks resolved for ${system}" >&2
+          exit 1
+        }
+        nix build -L --keep-going --no-link "${attrs[@]}"
     - name: Build toolchains and run checks
-      if: inputs.scope != 'cli'
+      if: inputs.scope == 'full'
       shell: bash
       run: nix flake check -L --keep-going

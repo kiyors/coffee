@@ -103,6 +103,20 @@ jobs:
               [ -n "$file" ] || continue
               case "$file" in
                 *.md|docs/*) ;;
+                # release-keys.asc is compiled into the CLI; other data/ files
+                # are toolchain pins only.
+                data/node/release-keys.asc)
+                  heavy=true
+                  scope=full
+                  ;;
+                data/*)
+                  heavy=true
+                  if [ "$scope" = "none" ]; then
+                    scope=data
+                  elif [ "$scope" = "cli" ]; then
+                    scope=full
+                  fi
+                  ;;
                 # Fixture changes are also consumed by tests/toolchain.nix.
                 crates/init/tests/fixtures/*)
                   heavy=true
@@ -110,8 +124,10 @@ jobs:
                   ;;
                 Cargo.toml|Cargo.lock|crates/*)
                   heavy=true
-                  if [ "$scope" != "full" ]; then
+                  if [ "$scope" = "none" ]; then
                     scope=cli
+                  elif [ "$scope" = "data" ]; then
+                    scope=full
                   fi
                   ;;
                 *)

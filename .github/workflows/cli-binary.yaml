@@ -39,12 +39,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install musl target and clippy
+      - name: Install musl target
         run: |
           sudo apt-get update
           sudo apt-get install -y musl-tools
           rustup target add x86_64-unknown-linux-musl
-          rustup component add clippy
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -54,14 +53,9 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: cli-binary-cargo-${{ hashFiles('Cargo.lock') }}
+          key: cargo-x86_64-unknown-linux-musl-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
-            cli-binary-cargo-
-
-      - name: Test CLI workspace
-        run: |
-          cargo clippy --workspace --all-targets --locked -- -D warnings
-          cargo test --workspace --locked
+            cargo-x86_64-unknown-linux-musl-
 
       - name: Build and package
         run: |
