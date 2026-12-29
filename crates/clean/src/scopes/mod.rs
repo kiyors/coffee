@@ -121,6 +121,7 @@ pub fn exclude(
 }
 
 pub mod external;
+pub mod media;
 pub use clean_nix::scope as nix;
 pub mod orphans;
 pub mod trash;

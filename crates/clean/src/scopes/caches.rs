@@ -75,6 +75,24 @@ pub fn discover_with(ctx: &CacheDiscoveryContext<'_>) -> DiscoveryOutput {
         let root_meta = match std::fs::symlink_metadata(&raw_root) {
             Ok(meta) => meta,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(err) if err.kind() == std::io::ErrorKind::PermissionDenied => {
+                out.warnings.push(Warning {
+                    scope: Some(Scope::Caches),
+                    code: "cache-protected".into(),
+                    message: format!(
+                        "Skipped {} (macOS denied access; grant Full Disk Access to inspect).",
+                        spec.label
+                    ),
+                });
+                exclude(
+                    &mut out,
+                    Scope::Caches,
+                    raw_root,
+                    ExclusionReason::ProtectedPath,
+                    "macOS denied access (grant Full Disk Access to inspect)",
+                );
+                continue;
+            }
             Err(err) => {
                 out.incomplete = true;
                 exclude(
@@ -138,6 +156,22 @@ pub fn discover_with(ctx: &CacheDiscoveryContext<'_>) -> DiscoveryOutput {
                         ExclusionReason::ProtectedPath,
                         err.message,
                     );
+                } else if err.is_permission_denied() {
+                    out.warnings.push(Warning {
+                        scope: Some(Scope::Caches),
+                        code: "cache-protected".into(),
+                        message: format!(
+                            "Skipped {} (macOS denied access; grant Full Disk Access to inspect).",
+                            spec.label
+                        ),
+                    });
+                    exclude(
+                        &mut out,
+                        Scope::Caches,
+                        raw_root,
+                        ExclusionReason::ProtectedPath,
+                        "macOS denied access (grant Full Disk Access to inspect)",
+                    );
                 } else {
                     out.incomplete = true;
                     exclude(
@@ -195,6 +229,18 @@ pub fn discover_with(ctx: &CacheDiscoveryContext<'_>) -> DiscoveryOutput {
                     None => continue,
                 }
             }
+            CacheMatchKind::PartitionCacheSubtrees { prefix, leaves } => {
+                match discover_partition_subtrees(
+                    root_fd.as_fd(),
+                    &canonical_root,
+                    prefix,
+                    leaves,
+                    &mut out,
+                ) {
+                    Some(rels) => rels,
+                    None => continue,
+                }
+            }
         };
 
         for rel in relatives {
@@ -219,4 +265,4 @@ pub fn discover_with(ctx: &CacheDiscoveryContext<'_>) -> DiscoveryOutput {
 
 mod inspect;
 
-use inspect::{discover_browser_subtrees, inspect_candidate};
+use inspect::{discover_browser_subtrees, discover_partition_subtrees, inspect_candidate};

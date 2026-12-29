@@ -88,6 +88,91 @@ pub(super) fn discover_browser_subtrees(
     Some(found)
 }
 
+pub(super) fn discover_partition_subtrees(
+    root_fd: std::os::fd::BorrowedFd<'_>,
+    root_path: &Path,
+    prefix: &str,
+    leaves: &[&str],
+    out: &mut DiscoveryOutput,
+) -> Option<Vec<PathBuf>> {
+    let entries = match read_dir_names_fd(root_fd) {
+        Ok(names) => names,
+        Err(msg) => {
+            out.incomplete = true;
+            exclude(
+                out,
+                Scope::Caches,
+                root_path.to_path_buf(),
+                ExclusionReason::UnknownProbe,
+                msg,
+            );
+            return None;
+        }
+    };
+
+    let mut found = Vec::new();
+    for entry in entries {
+        let name_os = OsStr::from_bytes(entry.as_bytes());
+        let Some(name_str) = name_os.to_str() else {
+            continue;
+        };
+        if !name_str.starts_with(prefix) || name_str.len() <= prefix.len() {
+            continue;
+        }
+        let partition_rel = PathBuf::from(name_str);
+        let partition_fd = match open_dir_beneath_no_follow(root_fd, root_path, &partition_rel) {
+            Ok(fd) => fd,
+            Err(err) if err.kind == PathErrorKind::SymlinkEncountered => {
+                exclude(
+                    out,
+                    Scope::Caches,
+                    root_path.join(&partition_rel),
+                    ExclusionReason::ProtectedPath,
+                    "partition directory is a symlink",
+                );
+                continue;
+            }
+            Err(err) if err.kind == PathErrorKind::NotFound => continue,
+            Err(err) => {
+                out.incomplete = true;
+                exclude(
+                    out,
+                    Scope::Caches,
+                    root_path.join(&partition_rel),
+                    ExclusionReason::UnknownProbe,
+                    err.message,
+                );
+                continue;
+            }
+        };
+        match read_dir_names_fd(partition_fd.as_fd()) {
+            Ok(sub_entries) => {
+                for sub in sub_entries {
+                    let sub_os = OsStr::from_bytes(sub.as_bytes());
+                    if let Some(sub_str) = sub_os.to_str() {
+                        if leaves.contains(&sub_str) {
+                            found.push(partition_rel.join(sub_str));
+                        }
+                    }
+                }
+            }
+            Err(msg) => {
+                out.incomplete = true;
+                exclude(
+                    out,
+                    Scope::Caches,
+                    root_path.join(&partition_rel),
+                    ExclusionReason::UnknownProbe,
+                    msg,
+                );
+            }
+        }
+    }
+    found.sort();
+    found.dedup();
+    Some(found)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn inspect_candidate(
     ctx: &CacheDiscoveryContext<'_>,

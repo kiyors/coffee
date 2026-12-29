@@ -44,6 +44,23 @@ fn cache_registry_has_exact_targets_and_excludes_forbidden_roots() {
         .any(|s| s.id == "cargo-registry-cache"));
     assert!(CACHE_REGISTRY.iter().any(|s| s.id == "t3-logs"));
     assert!(CACHE_REGISTRY.iter().any(|s| s.id == "opencode-logs"));
+    assert!(CACHE_REGISTRY
+        .iter()
+        .any(|s| s.id == "t3-preview-cache-macos"
+            && matches!(s.match_kind, CacheMatchKind::PartitionCacheSubtrees { .. })));
+    assert!(CACHE_REGISTRY
+        .iter()
+        .any(|s| s.id == "brave-app-support-cache-macos"
+            && s.match_kind == CacheMatchKind::BrowserCacheSubtrees));
+    assert!(
+        CACHE_REGISTRY
+            .iter()
+            .any(|s| s.id == "brave-crx-cache-macos"
+                && s.match_kind == CacheMatchKind::DirectChildren)
+    );
+    assert!(CACHE_REGISTRY
+        .iter()
+        .any(|s| s.id == "mac-geod-tmp" && s.match_kind == CacheMatchKind::DirectChildren));
 }
 
 #[test]
@@ -390,4 +407,187 @@ fn cache_tree_with_regular_whitelisted_descendant_is_not_planned() {
     }));
     assert!(keep.exists());
     assert!(cache.join("keep.txt").exists());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn t3_preview_brave_support_and_geod_tmp_respect_leaves_and_owners() {
+    let sb = TempSandbox::new("caches-new-macos-targets");
+    let home = sb.mkdir("home");
+
+    // T3 Code preview partitions: only Cache & Code Cache inside t3code-preview-*.
+    sb.write(
+        "home/Library/Application Support/t3code-v2/Partitions/t3code-preview-abc123/Cache/entry",
+        b"cache",
+    );
+    sb.write(
+        "home/Library/Application Support/t3code-v2/Partitions/t3code-preview-abc123/Code Cache/js",
+        b"code",
+    );
+    sb.write(
+        "home/Library/Application Support/t3code-v2/Partitions/t3code-preview-abc123/Cookies",
+        b"keep",
+    );
+    sb.write(
+        "home/Library/Application Support/t3code-v2/Partitions/t3code-preview-abc123/Service Worker/CacheStorage/x",
+        b"keep",
+    );
+    sb.write(
+        "home/Library/Application Support/t3code-v2/Partitions/other-partition/Cache/entry",
+        b"keep",
+    );
+
+    // Brave Application Support: browser cache subtrees + component_crx_cache children.
+    sb.write(
+        "home/Library/Application Support/BraveSoftware/Brave-Browser/Default/GPUCache/data",
+        b"gpu",
+    );
+    sb.write(
+        "home/Library/Application Support/BraveSoftware/Brave-Browser/GraphiteDawnCache/data",
+        b"dawn",
+    );
+    sb.write(
+        "home/Library/Application Support/BraveSoftware/Brave-Browser/Default/Cookies",
+        b"keep",
+    );
+    sb.write(
+        "home/Library/Application Support/BraveSoftware/Brave-Browser/Default/Service Worker/CacheStorage/x",
+        b"keep",
+    );
+    sb.write(
+        "home/Library/Application Support/BraveSoftware/Brave-Browser/component_crx_cache/item",
+        b"crx",
+    );
+
+    // Geod temp files: direct children only, keep tmp directory itself.
+    sb.write(
+        "home/Library/Containers/com.apple.geod/Data/tmp/temp.dat",
+        b"tmp",
+    );
+
+    let cfg_snap = default_config_snap(&home);
+    let deny = Denylist::for_home(&home);
+    let input = PlanBuildInput {
+        home: &home,
+        scopes: &[Scope::Caches],
+        dry_run: false,
+        permanent: false,
+        tmp_min_age: Duration::from_secs(86_400),
+        expected_uid: current_uid(),
+        config: &cfg_snap,
+        denylist: &deny,
+        cache_registry: None,
+        tmp_roots: None,
+        project_roots: None,
+        now: SystemTime::now(),
+        nix: None,
+        external_path: None,
+    };
+
+    // Running owners must block their respective caches.
+    let mut busy_probe = StaticProcessProbe::with_snapshot(ProcessSnapshot::from_records(vec![
+        ProcessRecord {
+            pid: 2001,
+            exe: Some(PathBuf::from(
+                "/Applications/T3 Code (Nightly).app/Contents/MacOS/T3 Code (Nightly)",
+            )),
+            ..Default::default()
+        },
+        ProcessRecord {
+            pid: 2002,
+            exe: Some(PathBuf::from(
+                "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+            )),
+            ..Default::default()
+        },
+        ProcessRecord {
+            pid: 2003,
+            exe: Some(PathBuf::from(
+                "/System/Library/PrivateFrameworks/GeoServices.framework/Versions/A/XPCServices/com.apple.geod.xpc/Contents/MacOS/com.apple.geod",
+            )),
+            ..Default::default()
+        },
+    ]));
+    let blocked = engine::discover_and_seal_plan(&input, &mut busy_probe).expect("plan built");
+    assert!(blocked.plan.actions.is_empty());
+    assert!(blocked
+        .plan
+        .exclusions
+        .iter()
+        .any(|e| e.reason == ExclusionReason::ActiveProcess
+            && e.path.to_string_lossy().contains("t3code-preview-abc123")));
+    assert!(blocked
+        .plan
+        .exclusions
+        .iter()
+        .any(|e| e.reason == ExclusionReason::ActiveProcess
+            && e.path.to_string_lossy().contains("component_crx_cache")));
+    assert!(blocked
+        .plan
+        .exclusions
+        .iter()
+        .any(|e| e.reason == ExclusionReason::ActiveProcess
+            && e.path.to_string_lossy().contains("com.apple.geod/Data/tmp")));
+
+    // When owners are idle, only exact safe leaves/children are deleted.
+    let mut idle_probe =
+        StaticProcessProbe::with_snapshot(ProcessSnapshot::from_records(Vec::new()));
+    let built = engine::discover_and_seal_plan(&input, &mut idle_probe).expect("plan built");
+    let res = engine::execute_plan(
+        &built,
+        &ExecuteOptions {
+            home: &home,
+            expected_uid: current_uid(),
+            config: &cfg_snap,
+            denylist: &deny,
+            sample_volumes: false,
+            helper_client: None,
+        },
+        &mut idle_probe,
+        &mut ProgressSink::disabled(),
+    )
+    .expect("execute");
+    assert_eq!(res.exit_code, CleanExitCode::Complete);
+
+    assert!(!home
+        .join("Library/Application Support/t3code-v2/Partitions/t3code-preview-abc123/Cache")
+        .exists());
+    assert!(!home
+        .join("Library/Application Support/t3code-v2/Partitions/t3code-preview-abc123/Code Cache")
+        .exists());
+    assert!(home
+        .join("Library/Application Support/t3code-v2/Partitions/t3code-preview-abc123/Cookies")
+        .exists());
+    assert!(home
+        .join("Library/Application Support/t3code-v2/Partitions/t3code-preview-abc123/Service Worker/CacheStorage/x")
+        .exists());
+    assert!(home
+        .join("Library/Application Support/t3code-v2/Partitions/other-partition/Cache/entry")
+        .exists());
+
+    assert!(!home
+        .join("Library/Application Support/BraveSoftware/Brave-Browser/Default/GPUCache")
+        .exists());
+    assert!(!home
+        .join("Library/Application Support/BraveSoftware/Brave-Browser/GraphiteDawnCache")
+        .exists());
+    assert!(home
+        .join("Library/Application Support/BraveSoftware/Brave-Browser/Default/Cookies")
+        .exists());
+    assert!(home
+        .join("Library/Application Support/BraveSoftware/Brave-Browser/Default/Service Worker/CacheStorage/x")
+        .exists());
+    assert!(home
+        .join("Library/Application Support/BraveSoftware/Brave-Browser/component_crx_cache")
+        .is_dir());
+    assert!(!home
+        .join("Library/Application Support/BraveSoftware/Brave-Browser/component_crx_cache/item")
+        .exists());
+
+    assert!(home
+        .join("Library/Containers/com.apple.geod/Data/tmp")
+        .is_dir());
+    assert!(!home
+        .join("Library/Containers/com.apple.geod/Data/tmp/temp.dat")
+        .exists());
 }

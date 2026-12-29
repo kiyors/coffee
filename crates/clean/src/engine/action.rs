@@ -60,6 +60,7 @@ pub(super) fn execute_single_action(
     // Run cheap in-memory and single-fd checks before capturing a full OS process snapshot.
     let deny_ctx = DenyContext {
         allow_trash_contents: action.scope == Scope::Trash,
+        allow_media_contents: action.scope == Scope::Media,
         ..DenyContext::default()
     };
     let denied = if action.target.identity.is_symlink() {
@@ -109,7 +110,7 @@ pub(super) fn execute_single_action(
 
     if matches!(
         action.scope,
-        Scope::Tmp | Scope::Clutter | Scope::Caches | Scope::Orphans | Scope::Trash
+        Scope::Tmp | Scope::Clutter | Scope::Caches | Scope::Orphans | Scope::Trash | Scope::Media
     ) {
         if let Some((_, reason)) = scopes::git_protection(&full) {
             return Outcome::Skipped { reason };

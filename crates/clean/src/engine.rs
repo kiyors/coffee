@@ -362,7 +362,7 @@ fn sink_label(sink: &Sink) -> &'static str {
 
 /// Whether `scopes` / `permanent` require typing `yes` on a TTY confirmation prompt.
 pub fn requires_typed_yes(scopes: &[Scope], permanent: bool) -> bool {
-    permanent || scopes.contains(&Scope::Trash)
+    permanent || scopes.contains(&Scope::Trash) || scopes.contains(&Scope::Media)
 }
 
 /// RAII guard installing SIGINT and SIGTERM handlers and restoring previous dispositions on drop.

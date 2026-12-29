@@ -364,6 +364,23 @@ pub(super) fn discover_batches(
                         }
                     }
                 }
+                Scope::Media => {
+                    let snap = process_snapshot.as_ref().expect("checked above");
+                    match scopes::media::discover(input, snap) {
+                        Ok(out) => out,
+                        Err(msg) => {
+                            progress.scope_scan_done(
+                                scope,
+                                true,
+                                false,
+                                "refused",
+                                &scope_count_detail(0),
+                                0,
+                            );
+                            return Err(PlanBuildError::Refused(msg));
+                        }
+                    }
+                }
                 Scope::Orphans => {
                     let snap = process_snapshot.as_ref().expect("checked above");
                     match scopes::orphans::discover(input, snap) {

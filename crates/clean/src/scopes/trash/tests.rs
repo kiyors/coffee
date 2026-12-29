@@ -111,3 +111,16 @@ fn trash_only_discovery_skips_process_probe_when_missing_or_empty() {
         assert!(built.plan.actions.is_empty());
     });
 }
+
+#[test]
+fn trash_runs_before_orphans_and_has_entries_reflects_state() {
+    assert!(Scope::Trash.order_rank() < Scope::Orphans.order_rank());
+    super::super::scope_tests::with_home(Scope::Trash, |input| {
+        assert!(!has_entries(input.home, input.expected_uid));
+        let trash = resolve_user_trash_dir(input.home);
+        fs::create_dir_all(&trash).unwrap();
+        assert!(!has_entries(input.home, input.expected_uid));
+        fs::write(trash.join("item"), b"old").unwrap();
+        assert!(has_entries(input.home, input.expected_uid));
+    });
+}

@@ -22,6 +22,12 @@ pub enum CacheMatchKind {
     /// Exact cache subtrees under a browser cache root
     /// (directly or beneath `Default`, `Profile *`, `System Profile`, `Guest Profile`).
     BrowserCacheSubtrees,
+    /// Specific cache leaves inside child directories matching `prefix`
+    /// (for example Electron `Partitions/t3code-preview-*/{Cache,Code Cache}`).
+    PartitionCacheSubtrees {
+        prefix: &'static str,
+        leaves: &'static [&'static str],
+    },
 }
 
 /// Platform filter for a compiled cache registry entry.
@@ -113,6 +119,17 @@ const CHROMIUM_EXES: &[&str] = &["Chromium", "chromium", "chromium-browser"];
 const BRAVE_EXES: &[&str] = &["Brave Browser", "brave", "brave-browser"];
 const EDGE_EXES: &[&str] = &["Microsoft Edge", "msedge", "microsoft-edge"];
 const ARC_EXES: &[&str] = &["Arc"];
+const T3_CODE_EXES: &[&str] = &[
+    "T3 Code",
+    "T3 Code Helper",
+    "T3 Code (Alpha)",
+    "T3 Code (Alpha) Helper",
+    "T3 Code (Nightly)",
+    "T3 Code (Nightly) Helper",
+    "t3code",
+    "t3-resource-monitor",
+];
+const T3_PREVIEW_LEAVES: &[&str] = &["Cache", "Code Cache"];
 
 const fn cache(
     id: &'static str,
@@ -476,8 +493,17 @@ pub const CACHE_REGISTRY: &[CacheTargetSpec] = &[
             "Library/Caches/GeoServices",
             "",
             Platform::Macos,
-            &["Maps", "geod"],
+            &["Maps", "geod", "com.apple.geod"],
         )
+    },
+    CacheTargetSpec {
+        id: "mac-geod-tmp",
+        label: "Geod temp files",
+        allowed_root_rel: "Library/Containers/com.apple.geod/Data/tmp",
+        target_rel: "",
+        match_kind: CacheMatchKind::DirectChildren,
+        platform: Platform::Macos,
+        blocking_exe_names: &["Maps", "geod", "com.apple.geod"],
     },
     cache(
         "mac-crash",
@@ -752,6 +778,31 @@ pub const CACHE_REGISTRY: &[CacheTargetSpec] = &[
         platform: Platform::Any,
         blocking_exe_names: &[],
     },
+    // T3 Code embedded preview browser partitions (never Cookies, Local Storage, IndexedDB, or Service Worker).
+    CacheTargetSpec {
+        id: "t3-preview-cache-macos",
+        label: "T3 Code preview cache",
+        allowed_root_rel: "Library/Application Support/t3code-v2/Partitions",
+        target_rel: "",
+        match_kind: CacheMatchKind::PartitionCacheSubtrees {
+            prefix: "t3code-preview-",
+            leaves: T3_PREVIEW_LEAVES,
+        },
+        platform: Platform::Macos,
+        blocking_exe_names: T3_CODE_EXES,
+    },
+    CacheTargetSpec {
+        id: "t3-alpha-preview-cache-macos",
+        label: "T3 Code (Alpha) preview cache",
+        allowed_root_rel: "Library/Application Support/T3 Code (Alpha)/Partitions",
+        target_rel: "",
+        match_kind: CacheMatchKind::PartitionCacheSubtrees {
+            prefix: "t3code-preview-",
+            leaves: T3_PREVIEW_LEAVES,
+        },
+        platform: Platform::Macos,
+        blocking_exe_names: T3_CODE_EXES,
+    },
     // App cache: Spotify.
     CacheTargetSpec {
         id: "spotify-cache",
@@ -815,6 +866,26 @@ pub const CACHE_REGISTRY: &[CacheTargetSpec] = &[
         target_rel: "",
         match_kind: CacheMatchKind::BrowserCacheSubtrees,
         platform: Platform::Linux,
+        blocking_exe_names: BRAVE_EXES,
+    },
+    // Brave keeps GPU/Dawn/shader caches and downloaded CRX components under Application Support.
+    CacheTargetSpec {
+        id: "brave-app-support-cache-macos",
+        label: "Brave browser caches",
+        allowed_root_rel: "Library/Application Support/BraveSoftware/Brave-Browser",
+        target_rel: "",
+        match_kind: CacheMatchKind::BrowserCacheSubtrees,
+        platform: Platform::Macos,
+        blocking_exe_names: BRAVE_EXES,
+    },
+    CacheTargetSpec {
+        id: "brave-crx-cache-macos",
+        label: "Brave component CRX cache",
+        allowed_root_rel:
+            "Library/Application Support/BraveSoftware/Brave-Browser/component_crx_cache",
+        target_rel: "",
+        match_kind: CacheMatchKind::DirectChildren,
+        platform: Platform::Macos,
         blocking_exe_names: BRAVE_EXES,
     },
     CacheTargetSpec {
