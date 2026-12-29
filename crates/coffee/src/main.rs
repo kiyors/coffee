@@ -36,11 +36,7 @@ struct Cli {
 }
 
 #[derive(Debug, Args)]
-#[command(args_conflicts_with_subcommands = true)]
 struct DoctorCliArgs {
-    #[command(subcommand)]
-    subcommand: Option<DoctorSubcommand>,
-
     /// Run only project toolchain checks
     #[arg(long, default_value_t = false, conflicts_with = "system")]
     toolchains: bool,
@@ -62,14 +58,6 @@ struct DoctorCliArgs {
     quiet: bool,
 }
 
-#[derive(Debug, Subcommand)]
-enum DoctorSubcommand {
-    /// Run only project toolchain checks
-    Toolchains,
-    /// Run only machine maintenance checks
-    System(doctor::system::DoctorArgs),
-}
-
 #[derive(Debug, Args)]
 struct CompletionArgs {
     #[arg(value_enum)]
@@ -78,35 +66,6 @@ struct CompletionArgs {
     /// Command name to generate completions for (default: "coffee")
     #[arg(long, default_value = "coffee")]
     bin_name: String,
-}
-
-/// Arguments for `coffee up`. With `net`, also accepts `--pins [SCOPE]` to
-/// refresh `coffee`'s own `data/` pins via `pins::update`.
-#[derive(Debug, Args)]
-struct UpCliArgs {
-    #[command(flatten)]
-    local: up::UpArgs,
-
-    /// Refresh coffee's own data/ pins instead of local pkgs/ and overlays/ (default scope: all)
-    #[cfg(feature = "net")]
-    #[arg(
-        long,
-        value_name = "SCOPE",
-        num_args = 0..=1,
-        default_missing_value = "all",
-        value_parser = clap::builder::PossibleValuesParser::new(pins::update::SCOPES)
-    )]
-    pins: Option<String>,
-
-    /// Re-verify pinned data provenance when using --pins
-    #[cfg(feature = "net")]
-    #[arg(long, requires = "pins")]
-    check: bool,
-
-    /// Repository root holding data/ when using --pins
-    #[cfg(feature = "net")]
-    #[arg(long, default_value = ".", requires = "pins")]
-    root: PathBuf,
 }
 
 #[derive(Subcommand)]
@@ -160,38 +119,26 @@ enum Command {
     Pin(Pin),
     /// Reap stale, CPU-heavy orphaned developer processes
     ReapZombies(reap::ReapArgs),
-    /// Clean without a review prompt, including old Nix generations. Preview with --dry-run
+    /// Clean without a review prompt for safe scopes, including old Nix generations. Preview with --dry-run
     ///
-    /// A full interactive run ends with a project purge picker if artifacts qualify.
-    /// Nothing starts selected. Use --no-purge to skip it. The --yes flag never purges projects.
+    /// Trash and Media prompt separately when non-empty. A full interactive run ends with a
+    /// project purge picker if artifacts qualify (skip with `--skip purge`). `--yes` never purges projects.
     Clean(Box<clean::CleanArgs>),
     /// Select project artifacts interactively and permanently delete only the confirmed selection
     Purge(purge::PurgeArgs),
     /// Uninstall macOS apps and their owned data, using Trash by default
     Uninstall(uninstall::UninstallArgs),
-    /// Removed legacy command (kept hidden to emit migration guidance)
-    #[command(name = "system-cleanup", hide = true)]
-    SystemCleanup {
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true, hide = true)]
-        _args: Vec<String>,
-    },
-    /// Deprecated alias for `coffee clean tmp`
-    #[command(hide = true)]
-    CleanTmp(clean::LegacyTmpArgs),
-    /// Deprecated alias for `coffee clean clutter`
-    #[command(name = "clean-clutter", alias = "clean-files", hide = true)]
-    CleanClutter(clean::LegacyClutterArgs),
     /// Hidden privileged Nix helper (versioned JSON on stdin)
     #[command(name = "__nix-helper", hide = true)]
     NixHelper,
     #[cfg(target_os = "macos")]
     #[command(name = "__system-helper", hide = true)]
     SystemHelper,
-    /// Report which directories are using the most disk space
-    Space(space::SpaceArgs),
-    /// Update self-maintained Nix packages (`pkgs/`) and overlays (`overlays/`),
-    /// or `coffee`'s own `data/` pins with `--pins` (`net`)
-    Up(UpCliArgs),
+    /// Explore disk usage interactively or report sizes (alias: analyse)
+    #[command(visible_alias = "analyse")]
+    Analyze(analyze::AnalyzeArgs),
+    /// Update self-maintained Nix packages (`pkgs/`) and overlays (`overlays/`)
+    Up(up::UpArgs),
     /// Generate shell completions
     GenerateCompletion(CompletionArgs),
     // The user build (`packages.coffee`, what `nix run

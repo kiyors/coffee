@@ -351,11 +351,8 @@ fn the_mirror_still_matches_the_real_cli() {
     has("Clean(Box<clean::CleanArgs>),");
     has("Purge(purge::PurgeArgs),");
     has("Uninstall(uninstall::UninstallArgs),");
-    has("#[command(name = \"system-cleanup\", hide = true)]");
-    has("#[command(hide = true)]\n    CleanTmp(clean::LegacyTmpArgs),");
-    has("#[command(name = \"clean-clutter\", alias = \"clean-files\", hide = true)]\n    CleanClutter(clean::LegacyClutterArgs),");
-    has("Space(space::SpaceArgs),");
-    has("Up(UpCliArgs),");
+    has("Analyze(analyze::AnalyzeArgs),");
+    has("Up(up::UpArgs),");
     has("GenerateCompletion(CompletionArgs),");
     has("#[cfg(not(feature = \"net\"))]\n    #[command(external_subcommand)]\n    Missing(Vec<String>),");
     // The exact help lines the Nix check greps, and the pointer it greps in

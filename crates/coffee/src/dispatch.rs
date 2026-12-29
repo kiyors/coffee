@@ -2,44 +2,38 @@ use super::*;
 
 pub(super) fn run() -> Result<ExitCode> {
     match Cli::parse().command {
-        Command::Doctor(args) => match args.subcommand {
-            Some(DoctorSubcommand::Toolchains) => Ok(exit_from_bool(doctor::run_ok()?)),
-            Some(DoctorSubcommand::System(sys_args)) => {
-                Ok(exit_from_bool(doctor::system::run(&sys_args)))
-            }
-            None => {
-                let sys_only = args.system || args.reap_candidates || args.strict || args.quiet;
-                let run_toolchains = args.toolchains || !sys_only;
-                let run_system = args.system || !args.toolchains;
+        Command::Doctor(args) => {
+            let sys_only = args.system || args.reap_candidates || args.strict || args.quiet;
+            let run_toolchains = args.toolchains || !sys_only;
+            let run_system = args.system || !args.toolchains;
 
-                let mut ok = true;
-                if run_toolchains {
-                    if run_system && !args.quiet {
-                        let color = std::io::IsTerminal::is_terminal(&std::io::stdout())
-                            && !std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty())
-                            && !std::env::var_os("TERM").is_some_and(|v| v == "dumb");
-                        if color {
-                            println!("\x1b[1;36mcoffee toolchain doctor\x1b[0m");
-                        } else {
-                            println!("coffee toolchain doctor");
-                        }
+            let mut ok = true;
+            if run_toolchains {
+                if run_system && !args.quiet {
+                    let color = std::io::IsTerminal::is_terminal(&std::io::stdout())
+                        && !std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty())
+                        && !std::env::var_os("TERM").is_some_and(|v| v == "dumb");
+                    if color {
+                        println!("\x1b[1;36mcoffee toolchain doctor\x1b[0m");
+                    } else {
+                        println!("coffee toolchain doctor");
                     }
-                    ok &= doctor::run_ok()?;
                 }
-                if run_system {
-                    if run_toolchains && !args.quiet {
-                        println!();
-                    }
-                    let sys_args = doctor::system::DoctorArgs {
-                        reap_candidates: args.reap_candidates,
-                        strict: args.strict,
-                        quiet: args.quiet,
-                    };
-                    ok &= doctor::system::run(&sys_args);
-                }
-                Ok(exit_from_bool(ok))
+                ok &= doctor::run_ok()?;
             }
-        },
+            if run_system {
+                if run_toolchains && !args.quiet {
+                    println!();
+                }
+                let sys_args = doctor::system::DoctorArgs {
+                    reap_candidates: args.reap_candidates,
+                    strict: args.strict,
+                    quiet: args.quiet,
+                };
+                ok &= doctor::system::run(&sys_args);
+            }
+            Ok(exit_from_bool(ok))
+        }
         Command::Init {
             force,
             directory,
@@ -65,26 +59,11 @@ pub(super) fn run() -> Result<ExitCode> {
         Command::Clean(args) => Ok(purge::run::run_clean(*args)),
         Command::Purge(args) => Ok(purge::run_purge(&args)),
         Command::Uninstall(args) => Ok(uninstall::run_uninstall(&args)),
-        Command::SystemCleanup { .. } => Ok(clean::run_removed_system_cleanup()),
-        Command::CleanTmp(args) => Ok(clean::run_legacy_tmp(args)),
-        Command::CleanClutter(args) => Ok(clean::run_legacy_clutter(args)),
         Command::NixHelper => Ok(clean::run_nix_helper()),
         #[cfg(target_os = "macos")]
         Command::SystemHelper => Ok(clean::scopes::system::run_helper()),
-        Command::Space(args) => Ok(exit_from_bool(space::run(&args))),
-        Command::Up(args) => {
-            #[cfg(feature = "net")]
-            if let Some(what) = args.pins {
-                let scope = update::parse_scope(&what)?;
-                if args.check {
-                    update::check(scope, &args.root)?;
-                } else {
-                    update::run(scope, None, &args.root)?;
-                }
-                return Ok(ExitCode::SUCCESS);
-            }
-            Ok(exit_from_bool(up::run(&args.local)))
-        }
+        Command::Analyze(args) => Ok(exit_from_bool(analyze::run(&args))),
+        Command::Up(args) => Ok(exit_from_bool(up::run(&args))),
         Command::GenerateCompletion(args) => {
             let mut command = Cli::command();
             generate(

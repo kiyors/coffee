@@ -8,7 +8,7 @@
   makeBinaryWrapper,
   openssh,
   # false is the user build (the `net` feature off): `init`, `add`, `doctor`,
-  # and the maintenance commands, without `update`, `pin`, `up --pins`, and
+  # and the maintenance commands, without `update`, `pin`, and
   # the rustls/ring/upstream stack they compile.
   net ? true,
 }:

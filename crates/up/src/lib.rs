@@ -52,7 +52,7 @@ pub struct UpArgs {
     pub yes: bool,
 
     /// Check for updates without modifying any files
-    #[arg(long, default_value_t = false)]
+    #[arg(short = 'n', long, default_value_t = false)]
     pub dry_run: bool,
 
     /// Suppress routine progress output

@@ -400,14 +400,13 @@ The workspace contains fifteen crates split by capability:
   - `net` enables `pins` (`update`, `pin`), `up/http` (`upstream::http`), and the TLS/GPG/hashing
     stack (`upstream`). The user build (`cli`, `packages.coffee`, `apps.default`) builds with
     `--no-default-features`, leaving out `pins` and `upstream`.
-  - All machine maintenance commands (`reap-zombies`, `clean`, `purge`, `uninstall`, `space`, `up`,
+  - All machine maintenance commands (`reap-zombies`, `clean`, `purge`, `uninstall`, `analyze`, `up`,
     `generate-completion`, and the system checks in unified `doctor`) are always included in both
     variants.
-- `crates/doctor`: project toolchain checks (`doctor` / `doctor toolchains` / `doctor --toolchains`).
+- `crates/doctor`: project toolchain checks (`doctor` / `doctor --toolchains`).
   Its default build may not reach the network and depends only on `anyhow`, `common` (default
   features off, with `libc` for Unix process control), `serde_json`, and `toml`. With the optional `system` feature (always enabled
-  by `coffee`), it also exposes `doctor::system` (`doctor system` /
-  `doctor --system`) for machine maintenance checks.
+  by `coffee`), it also exposes `doctor::system` (`doctor --system`) for machine maintenance checks.
 - `crates/init`: `init [--force]`, `init <dir> [template]`, and `add [template]` (`templates.rs`),
   writing a `flake.nix` using `coffee.lib.forAllSystems`
   and `coffee.lib.${system}.toolchain { dir = ./.; }` (plus `rust.manifest = rust-manifest` for
@@ -428,14 +427,14 @@ The workspace contains fifteen crates split by capability:
 - Maintenance crates (always included in `coffee`):
   - `crates/common`: shared helpers (`cmd`, `log`, `tool`, `notify`), a Unix subprocess runner (`proc_exec`) plus optional pure-Rust `sri` for hex ↔ SRI.
   - `crates/ui`: terminal output helpers (`Printer`, box tables, `human_bytes`, `strip_ansi`) and re-exported `colored` styling. The pure progress and report models also work without the optional `live` terminal driver. The maintenance build uses the driver on stderr.
-  - `crates/space` measures apparent sizes for `coffee space`. A single walk contributes to nested scan roots. A heap holds at most the requested number of rows. Hard-link identities are tracked separately for each subtree and merged into its parent. Cleanup has its own allocated-byte accounting in `clean-core`.
+  - `crates/analyze` powers `coffee analyze` (alias: `analyse`): an interactive disk explorer with a 10–12 line live scanning view, JSON/JSONL reports with `scan_status` and allocated bytes, and safety-checked Trash moves, plus apparent-size ranked tables. A single walk contributes to nested scan roots. A heap holds at most the requested number of rows. Hard-link identities are tracked separately for each subtree and merged into its parent. Cleanup has its own allocated-byte accounting in `clean-core`.
   - `crates/reap`: `coffee reap-zombies`, `ReapArgs` (including `background_agent_policy()`), and `any_process_matches`.
   - `crates/clean-core`: shared cleanup safety primitives (`safety`, including fd-relative traversal, denylist, whitelist, process probe, Trash sink, bounded subprocess execution, and Git protection), sealed `plan` model, `accounting`, `config`, `report`, `notify`, `fs_util`, and macOS app metadata (`apps`, including `plist` and `launchd`).
   - `crates/clean-nix`: Nix generation/GC-root cleanup scope (`scope`), safe owner command runner (`nix`), and the privileged `__nix-helper` protocol/client/handler (`privilege`).
   - `crates/clean` builds and executes sealed plans for `coffee clean` (`caches`, `clutter`, `tmp`, `tools`, `trash`, `orphans`, `external`, and re-exported `nix`), re-exporting `clean-core` and `clean-nix` modules so callers use a single facade. Normal runs use a scanner and a single executor. A bounded channel hands off validated batches so the scanner can inspect the next scope while the executor prunes Nix links and runs GC. Shared files stay together for hardlink accounting. Dry runs collect the entire plan without mutation. The `tools` scope delegates store pruning to pnpm, uv and Homebrew. Discovery records target identities, evidence and dependencies. Execution rechecks configured protections and uses descriptor-relative traversal for direct deletion. Human and JSON reports share the same outcomes and accounting. See [cleanup](docs/cleanup.md).
   - `crates/purge` implements `coffee purge` (and `coffee purge roots`) on top of `clean-core`'s sealed plan, safety/git guards, LaunchAgent snapshot, and fd-relative deletion (via `clean`). The CLI dispatches full interactive cleans through this crate so that the optional picker runs after regular cleanup and retains its own confirmation and age policy. Its terminal picker groups verified artifacts by project and maps selections back to original action indices before sealing. Discovery and execution use the same age policy and guards.
   - `crates/uninstall` implements `coffee uninstall` and `co uninstall` on top of `clean-core`'s sealed plan, safety guards, Trash/fd-relative deletion, and `apps` metadata (via `clean`).
-  - `crates/up` keeps Nix tokenization and byte spans in `lexer.rs` and release ordering in `version.rs`. `coffee up` updates `pkgs/` and `overlays/` using `serde_json` and `common::sri`. With the optional `http` feature (`net`), it uses `upstream::http` for the HTTP fallback. `coffee up --pins` delegates to `pins::update`.
+  - `crates/up` keeps Nix tokenization and byte spans in `lexer.rs` and release ordering in `version.rs`. `coffee up` updates `pkgs/` and `overlays/` using `serde_json` and `common::sri`. With the optional `http` feature (`net`), it uses `upstream::http` for the HTTP fallback. Pin updates live solely in `coffee update`.
 
 The cleanup crates and doctor share `crates/common/src/proc_exec.rs` through
 `common`, so a minimal doctor build stays independent of cleanup. Short probes

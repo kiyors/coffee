@@ -18,12 +18,7 @@ const CPU_SAMPLE_DELAY: Duration = Duration::from_millis(500);
 #[derive(Debug, Args)]
 pub struct ReapArgs {
     /// Command-line fragments to match (can be provided multiple times)
-    #[arg(
-        short,
-        long = "target",
-        visible_alias = "targets",
-        default_value = "jest-worker"
-    )]
+    #[arg(short, long = "target", default_value = "jest-worker")]
     pub targets: Vec<String>,
 
     /// Minimum process age in seconds
@@ -44,7 +39,7 @@ pub struct ReapArgs {
     pub grace_period: u64,
 
     /// Only print matching processes; do not send signals
-    #[arg(long, default_value_t = false)]
+    #[arg(short = 'n', long, default_value_t = false)]
     pub dry_run: bool,
 
     /// Suppress start, summary, and no-match output

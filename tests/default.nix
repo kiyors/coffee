@@ -154,22 +154,23 @@ import ./rust { inherit pkgs coffee; }
         mkdir usage
         truncate -s 2M usage/example
         for cli in "$slim" "$full"; do
-          "$cli" space --quiet usage > quiet
+          "$cli" analyze --quiet usage > quiet
           if grep -q 'usage/example' quiet; then exit 1; fi
-          "$cli" space --top 0 usage > volumes
+          "$cli" analyze --top 0 usage > volumes
           if grep -qE 'Nothing above|usage/example' volumes; then exit 1; fi
-          "$cli" space usage > rows
+          "$cli" analyze usage > rows
           grep -q 'usage/example' rows
-          if "$cli" space usage/example; then exit 1; fi
+          if "$cli" analyze usage/example; then exit 1; fi
           "$cli" clean --help > clean-help
           grep -q -- '--dry-run' clean-help
           grep -q 'without a review prompt' clean-help
           grep -q 'project purge picker' clean-help
-          for flag in --all --no-nix --no-system --no-tools --no-purge --user-only --no-direnv; do
+          for flag in --only --skip --user-only --no-direnv; do
             grep -q -- "$flag" clean-help
           done
           grep -q 'system' clean-help
-          "$cli" clean all --no-nix --no-system --no-tools --no-purge --help > /dev/null
+          "$cli" clean all --skip nix,system,tools,purge --help > /dev/null
+          "$cli" clean --only nix --help > /dev/null
           "$cli" clean tools --help > /dev/null
           "$cli" clean system --help > /dev/null
           "$cli" purge --help > purge-help
@@ -229,7 +230,7 @@ import ./rust { inherit pkgs coffee; }
     grep -q 'runs on .*/other/bin/node, not the node on PATH' out
     # An otherwise valid version is unusable when the probe overflows stderr.
     printf '#!${pkgs.runtimeShell}\necho 10.4.1\nhead -c 262145 /dev/zero >&2\n' > "$root/first/pnpm"
-    PATH=$root/first:$root/second:$PATH ${lib.getExe coffee.cli} doctor toolchains > noisy || true
+    PATH=$root/first:$root/second:$PATH ${lib.getExe coffee.cli} doctor --toolchains > noisy || true
     grep -q 'pnpm.*probe output exceeded' noisy
     if grep -q 'which matches pnpm' noisy; then exit 1; fi
     touch $out

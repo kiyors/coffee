@@ -43,48 +43,45 @@ coffee clean caches -n --json
 
 Both variants (`coffee` and `coffee-full`) include these commands (also aliased as `co`).
 
-| Command                                           | Purpose                                                                                          | Effect                                                                                | Platforms     |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- | ------------- |
-| `coffee clean [SCOPE]... [OPTIONS]`               | Run the default maintenance plan or select specific scopes.                                      | See scope table below                                                                 | macOS & Linux |
-| `coffee clean whitelist <list\|add\|remove>`      | Manage additive protection globs in `[clean].whitelist` inside `config.toml`.                    | Updates `config.toml` atomically                                                      | macOS & Linux |
-| `coffee purge [ROOT]... [OPTIONS]`                | Remove stale, proven project build and dependency directories.                                   | Direct deletion                                                                       | macOS & Linux |
-| `coffee purge roots <list\|add\|remove>`          | Manage configured scan roots in `[projects].roots` inside `config.toml` (shared with `clutter`). | Updates `config.toml` atomically                                                      | macOS & Linux |
-| `coffee uninstall [APP]... [OPTIONS]`             | Uninstall macOS applications and owned data. With no `APP` on a TTY, opens a numbered selector.  | Moves to Trash by default (`--permanent` opt-in); verified casks use `brew uninstall` | macOS         |
-| `coffee clean-tmp` _(hidden alias)_               | Deprecated alias for `coffee clean tmp`.                                                         | Same as `clean tmp`                                                                   | macOS & Linux |
-| `coffee clean-clutter` / `clean-files` _(hidden)_ | Deprecated aliases for `coffee clean clutter` (`--paths` is rejected).                           | Same as `clean clutter`                                                               | macOS & Linux |
-| `coffee system-cleanup` _(removed)_               | Fails with exit code `2` and migration instructions.                                             | None                                                                                  | macOS & Linux |
+| Command                                      | Purpose                                                                                          | Effect                                                                                | Platforms     |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- | ------------- |
+| `coffee clean [SCOPE]... [OPTIONS]`          | Run the default maintenance plan or select specific scopes.                                      | See scope table below                                                                 | macOS & Linux |
+| `coffee clean whitelist <list\|add\|remove>` | Manage additive protection globs in `[clean].whitelist` inside `config.toml`.                    | Updates `config.toml` atomically                                                      | macOS & Linux |
+| `coffee purge [ROOT]... [OPTIONS]`           | Remove stale, proven project build and dependency directories.                                   | Direct deletion                                                                       | macOS & Linux |
+| `coffee purge roots <list\|add\|remove>`     | Manage configured scan roots in `[projects].roots` inside `config.toml` (shared with `clutter`). | Updates `config.toml` atomically                                                      | macOS & Linux |
+| `coffee uninstall [APP]... [OPTIONS]`        | Uninstall macOS applications and owned data. With no `APP` on a TTY, opens a numbered selector.  | Moves to Trash by default (`--permanent` opt-in); verified casks use `brew uninstall` | macOS         |
 
 ### `coffee clean` scopes
 
-`coffee clean`, `co clean all` and `coffee clean --all` select the same scopes. Explicit scopes replace the default. For example, `co clean caches tmp clutter` runs just the original three scopes.
+`coffee clean` and `co clean all` select the same default scopes. Explicit scopes (positional or via `--only <SCOPE>`) replace the default. For example, `co clean --only nix,caches` or `co clean caches tmp clutter` runs only those scopes.
 
-**Normal cleanup starts without a review prompt.** In a terminal, Coffee cleans each verified batch while it scans the next scope. Only `--dry-run` performs the extra Nix GC preview. The spinner and moving bar show the current task, elapsed time and action number within a batch when available. The final report groups successful deletions by scope, shows failures and skips, and separates file allocation from bytes reported by tools and items moved to Trash. The short report names up to three of the largest cache removals, identifies busy caches and groups scopes with nothing eligible. Use `--verbose` for individual paths or `--json` for one cleanup report.
+**Safe cleanup starts without a review prompt.** In a terminal, Coffee cleans each verified batch while it scans the next scope. When Trash or Media is non-empty during a full interactive clean, safe scopes still finish immediately; Coffee then displays a separate `[irreversible]` review tree for just Trash/Media and requires typed `yes` before deleting them (declining leaves earlier cleanup in effect). Only `--dry-run` performs the extra Nix GC preview. The spinner and moving bar show the current task, elapsed time and action number within a batch when available. The final report groups successful deletions by scope, shows failures and skips, and separates file allocation from bytes reported by tools and items moved to Trash. The short report names up to three of the largest cache removals, identifies busy caches and groups scopes with nothing eligible. Use `--verbose` for individual paths or `--json` for one cleanup report.
 
 **Full interactive cleans finish with the [project picker](#coffee-purge-reference)** when artifacts qualify. Nothing starts selected. Press Space to select, Enter to review and Y to delete. Q skips the purge and keeps earlier cleanup in effect. The picker uses `[purge].min_age` or one hour. The `clean --min-age` flag controls temporary files only. Preview the default picker with `coffee purge -n --min-age 1h`.
 
-- `--no-purge` skips the picker. Explicit scopes, dry runs, `--yes`, `--quiet`, JSON, non-interactive runs and dumb terminals also skip it. Unattended `clean` never purges project artifacts.
+- `--skip purge` skips the picker. Explicit scopes, dry runs, `--yes`, `--quiet`, JSON, non-interactive runs and dumb terminals also skip it. Unattended `clean` never purges project artifacts.
 
 **Preview Nix rollback links with `co clean -n`.** The default includes system and per-user profiles, keeps the selected and newest generations, prunes eligible GC roots including live direnv and build-result registrations, then runs store GC. To keep more history, try `co clean -n --keep 5 --keep-since 14d --no-direnv`.
 
 **On macOS the default also cleans privileged system files** (the `system` scope). Applying them requires administrator access: Coffee verifies a root-owned executable and asks for sudo in the foreground when you run without `--dry-run`. A preview falls back to a read-only unprivileged scan when sudo is unavailable. See [`system`](#system-macos-only).
 
-- `--no-system` skips the macOS system scope in a full run. It is only accepted without explicit scopes (like the other shorthand flags).
-- `--no-nix` skips the Nix scope. The `caches` and `clutter` scopes still handle the local evaluation cache and project `result` links.
+- `--skip <SCOPE>` (repeatable or comma-separated) omits any default target (`nix`, `system`, `caches`, `tmp`, `clutter`, `tools`, `orphans`, `trash`, `media`, or `purge`) from a full run. It is rejected alongside explicit scopes or `--only`.
+- `--only <SCOPE>` (repeatable or comma-separated) replaces the default plan with just the named scopes. It cannot be combined with positional scopes or `--skip`.
 - `--user-only` skips the macOS system scope and limits Nix link pruning to your user scope, without sudo. Store GC still applies to the store. Add `--no-gc` to skip it. It is rejected with an explicit `system` scope.
-- `--no-tools` skips package manager commands. Direct cache cleanup remains enabled.
 - `-n` labels actions `[planned]` and shows planned disk allocation. Commands whose effect depends on the owning tool are unmeasured. Use `--verbose` or `--json` to see every action.
 
-| Scope      | What it targets                                                                                                             | Removal method                                  | Default | Exclusivity & confirmation                                                                         |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------- |
-| `caches`   | Compiled registry of exact cache paths (no wildcards, no stores, no DBs).                                                   | Direct deletion                                 | Yes     | Runs immediately.                                                                                  |
-| `tmp`      | Known junk in shared `/tmp` and stale current-user entries in private `$TMPDIR`.                                            | Direct deletion / symlink unlink                | Yes     | Runs immediately.                                                                                  |
-| `clutter`  | Named loose clutter files and Nix `result`/`result-*` symlinks under project roots. Never deletes directories.              | Direct file deletion / symlink unlink           | Yes     | Runs immediately.                                                                                  |
-| `tools`    | Eligible pnpm, uv and Homebrew cleanup                                                                                      | Package manager commands                        | Yes     | Runs immediately.                                                                                  |
-| `nix`      | Old generations, eligible GC roots, `nix store gc` and optional `nix-store --optimise`                                      | Link pruning and Nix commands                   | Yes     | Runs immediately. System and all-user changes require sudo.                                        |
-| `system`   | Fixed root-owned macOS caches, logs, diagnostics, old installers and orphaned app registrations.                            | Privileged `__system-helper`                    | macOS   | Requires macOS and sudo/administrator access when applying. `--no-system` / `--user-only` skip it. |
-| `orphans`  | macOS `~/Library` entries for reviewed GUI-only apps whose owner is provably absent.                                        | Moves to Trash (`--permanent` deletes directly) | macOS   | Cannot combine with `trash`. `--permanent` requires typing `yes` on a TTY.                         |
-| `trash`    | Direct children of the user's Trash (on Linux, pairs `files/` entries with `info/*.trashinfo`).                             | Permanent deletion                              | No      | Cannot combine with `orphans`. Irreversible: requires typing `yes` on a TTY (or `--yes` non-TTY).  |
-| `external` | Only `.DS_Store`, AppleDouble `._*`, and `.TemporaryItems` on a verified writable external mount (`.Trashes` stays intact). | Direct deletion                                 | No      | **Exclusive** (cannot combine with any other scope). Requires `--path <VOLUME>`. macOS only.       |
+| Scope      | What it targets                                                                                                             | Removal method                                  | Default | Exclusivity & confirmation                                                                                  |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------- |
+| `caches`   | Compiled registry of exact cache paths (no wildcards, no stores, no DBs).                                                   | Direct deletion                                 | Yes     | Runs immediately.                                                                                           |
+| `tmp`      | Known junk in shared `/tmp` and stale current-user entries in private `$TMPDIR`.                                            | Direct deletion / symlink unlink                | Yes     | Runs immediately.                                                                                           |
+| `clutter`  | Named loose clutter files and Nix `result`/`result-*` symlinks under project roots. Never deletes directories.              | Direct file deletion / symlink unlink           | Yes     | Runs immediately.                                                                                           |
+| `tools`    | Eligible pnpm, uv and Homebrew cleanup                                                                                      | Package manager commands                        | Yes     | Runs immediately.                                                                                           |
+| `nix`      | Old generations, eligible GC roots, `nix store gc` and optional `nix-store --optimise`                                      | Link pruning and Nix commands                   | Yes     | Runs immediately. System and all-user changes require sudo.                                                 |
+| `system`   | Fixed root-owned macOS caches, logs, diagnostics, old installers and orphaned app registrations.                            | Privileged `__system-helper`                    | macOS   | Requires macOS and sudo/administrator access when applying. `--skip system` / `--user-only` skip it.        |
+| `trash`    | Direct children of the user's Trash (on Linux, pairs `files/` entries with `info/*.trashinfo`).                             | Permanent deletion                              | Yes     | Runs before `orphans`. Prompts separately for typed `yes` when non-empty (skip with `--skip trash`).        |
+| `orphans`  | macOS `~/Library` entries for reviewed GUI-only apps whose owner is provably absent.                                        | Moves to Trash (`--permanent` deletes directly) | macOS   | Runs after `trash` so newly trashed leftovers stay recoverable. `--permanent` requires typing `yes` on TTY. |
+| `media`    | Direct children of WhatsApp `Message/Media`, `Downloads/WhatsApp`, `Downloads/WhatsApp/Delete`, and `Downloads/Delete`.     | Permanent deletion                              | Yes     | Prompts separately for typed `yes` when non-empty (skip with `--skip media`).                               |
+| `external` | Only `.DS_Store`, AppleDouble `._*`, and `.TemporaryItems` on a verified writable external mount (`.Trashes` stays intact). | Direct deletion                                 | No      | **Exclusive** (cannot combine with any other scope). Requires `--path <VOLUME>`. macOS only.                |
 
 ---
 
@@ -114,34 +111,32 @@ Note: positional scopes/options cannot be mixed with the `whitelist` subcommand.
 
 ### Scope-specific non-Nix flags
 
-| Flag                | Scope      | Default | Constraints & notes                                                                                              |
-| ------------------- | ---------- | ------- | ---------------------------------------------------------------------------------------------------------------- |
-| `--path <VOLUME>`   | `external` | —       | **Required** with `external`; rejected with any other scope. Must be a writable non-internal, non-network mount. |
-| `--min-age <DUR>`   | `tmp`      | `24h`   | Rejected without `tmp`. Minimum is `1h`; `0` is rejected. Accepts durations like `90m`, `12h`, `2d`.             |
-| `--tmp-min-age <V>` | `tmp`      | —       | _Hidden deprecated alias_ for `--min-age` (also accepts bare integer seconds). Conflicts with `--min-age`.       |
-| `--permanent`       | `orphans`  | `false` | Delete directly instead of moving to Trash. Rejected without `orphans` (`trash` is already permanent).           |
+| Flag              | Scope      | Default | Constraints & notes                                                                                              |
+| ----------------- | ---------- | ------- | ---------------------------------------------------------------------------------------------------------------- |
+| `--path <VOLUME>` | `external` | —       | **Required** with `external`; rejected with any other scope. Must be a writable non-internal, non-network mount. |
+| `--min-age <DUR>` | `tmp`      | `24h`   | Rejected without `tmp`. Minimum is `1h`; `0` is rejected. Accepts durations like `90m`, `12h`, `2d`.             |
+| `--permanent`     | `orphans`  | `false` | Delete directly instead of moving to Trash. Rejected without `orphans` (`trash` is already permanent).           |
 
 ### Nix flags
 
-The table shows defaults for an explicit `coffee clean nix`. The full plan uses `--keep 1 --keep-since 0h --direnv` and selects both `--system` and `--all-users` automatically. Passing either selector explicitly replaces that automatic selection. `--profile` restricts cleanup to a single profile and skips GC-root pruning.
+The table shows defaults for an explicit `coffee clean nix` (or `coffee clean --only nix`). The full plan uses `--keep 1 --keep-since 0h --direnv` and selects both `--system` and `--all-users` automatically. Passing either selector explicitly replaces that automatic selection. `--profile` restricts cleanup to a single profile and skips GC-root pruning.
 
-| Flag                           | Default | Constraints & notes                                                                                                            |
-| ------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `--keep <N>`                   | `5`     | Keep the newest `N` generations per profile. Minimum is **`1`** (`0` is rejected).                                             |
-| `--keep-generations <N>`       | —       | _Hidden deprecated alias_ for `--keep`. Conflicts with `--keep`.                                                               |
-| `--keep-since <DURATION>`      | `14d`   | Keep generations newer than this duration. `0h` disables age-based retention.                                                  |
-| `--profile <PATH>`             | —       | Clean only one user-owned profile; skips GC-root cleanup. Conflicts with `--system` and `--all-users`.                         |
-| `--system`                     | `false` | Include root-owned system profile and root GC roots via the privileged `__nix-helper`.                                         |
-| `--all-users`                  | `false` | Include per-user profiles under `/nix/var/nix/profiles/per-user/*` via `__nix-helper`.                                         |
-| `--no-gc` (`--nogc`)           | `false` | Skip `nix store gc`; still prune eligible generation and GC-root symlinks.                                                     |
-| `--no-gcroots` (`--nogcroots`) | `false` | Skip GC-root discovery and pruning.                                                                                            |
-| `--direnv`                     | `false` | Allow age-based pruning of live direnv GC roots.                                                                               |
-| `--no-direnv`                  | `false` | Keep live direnv roots during the full plan.                                                                                   |
-| `--user-only`                  | `false` | Skip system and all-user profiles/roots; in a full run also skips macOS `system`. Conflicts with `--system` and `--all-users`. |
-| `--keep-one`                   | `false` | Keep at least one root per direnv project when direnv pruning is enabled.                                                      |
-| `-x`, `--cross-filesystems`    | `false` | Allow GC-root walking across filesystem boundaries.                                                                            |
-| `--optimise`                   | `false` | Run `nix-store --optimise` **once** after pruning and GC.                                                                      |
-| `--max <SIZE>`                 | —       | Pass `--max <SIZE>` to `nix store gc` (e.g. `500M`, `2G`). Conflicts with `--no-gc`; cannot be empty.                          |
+| Flag                        | Default | Constraints & notes                                                                                                            |
+| --------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `--keep <N>`                | `5`     | Keep the newest `N` generations per profile. Minimum is **`1`** (`0` is rejected).                                             |
+| `--keep-since <DURATION>`   | `14d`   | Keep generations newer than this duration. `0h` disables age-based retention.                                                  |
+| `--profile <PATH>`          | —       | Clean only one user-owned profile; skips GC-root cleanup. Conflicts with `--system` and `--all-users`.                         |
+| `--system`                  | `false` | Include root-owned Nix system profile and root GC roots via the privileged `__nix-helper`.                                     |
+| `--all-users`               | `false` | Include per-user Nix profiles under `/nix/var/nix/profiles/per-user/*` via `__nix-helper`.                                     |
+| `--no-gc`                   | `false` | Skip `nix store gc`; still prune eligible generation and GC-root symlinks.                                                     |
+| `--no-gcroots`              | `false` | Skip GC-root discovery and pruning.                                                                                            |
+| `--direnv`                  | `false` | Allow age-based pruning of live direnv GC roots.                                                                               |
+| `--no-direnv`               | `false` | Keep live direnv roots during the full plan.                                                                                   |
+| `--user-only`               | `false` | Skip system and all-user profiles/roots; in a full run also skips macOS `system`. Conflicts with `--system` and `--all-users`. |
+| `--keep-one`                | `false` | Keep at least one root per direnv project when direnv pruning is enabled.                                                      |
+| `-x`, `--cross-filesystems` | `false` | Allow GC-root walking across filesystem boundaries.                                                                            |
+| `--optimise`                | `false` | Run `nix-store --optimise` **once** after pruning and GC.                                                                      |
+| `--max <SIZE>`              | —       | Pass `--max <SIZE>` to `nix store gc` (e.g. `500M`, `2G`). Conflicts with `--no-gc`; cannot be empty.                          |
 
 ### `coffee clean whitelist`
 
@@ -163,39 +158,43 @@ Quote patterns in your shell so the shell does not expand `*` or `**` before Cof
 
 Targets a **compiled-in registry** of exact, evidence-backed paths under `$HOME`. Wildcard user-configured deletion paths are not supported.
 
-| Category       | ID                       | Path (under `$HOME`)                                                             | Platform | Owner exe guard |
-| -------------- | ------------------------ | -------------------------------------------------------------------------------- | -------- | --------------- |
-| Package caches | `pnpm-metadata-xdg`      | `.cache/pnpm`                                                                    | Any      | —               |
-|                | `pnpm-metadata-macos`    | `Library/Caches/pnpm`                                                            | macOS    | —               |
-|                | `npm-cacache`            | `.npm/_cacache`                                                                  | Any      | —               |
-|                | `npm-npx-sandbox`        | Direct children of `.npm/_npx` that are directories named **exact 16 hex chars** | Any      | —               |
-|                | `cargo-registry-cache`   | `.cargo/registry/cache`                                                          | Any      | —               |
-|                | `nix-eval-cache`         | `.cache/nix`                                                                     | Any      | —               |
-| Dev & editors  | `gradle-caches`          | `.gradle/caches`                                                                 | Any      | —               |
-|                | `gradle-daemon`          | `.gradle/daemon`                                                                 | Any      | —               |
-|                | `xcode-derived-data`     | `Library/Developer/Xcode/DerivedData`                                            | macOS    | —               |
-|                | `core-simulator-caches`  | `Library/Developer/CoreSimulator/Caches`                                         | macOS    | —               |
-| Agent caches   | `codex-runtimes`         | `.cache/codex-runtimes`                                                          | Any      | —               |
-|                | `codex-tmp`              | `.codex/.tmp`                                                                    | Any      | —               |
-|                | `claude-shell-snapshots` | `.claude/shell-snapshots`                                                        | Any      | —               |
-|                | `opencode-cache`         | `.cache/opencode`                                                                | Any      | —               |
-|                | `opencode-tool-output`   | `.local/share/opencode/tool-output`                                              | Any      | —               |
-|                | `opencode-logs`          | `.local/share/opencode/log`                                                      | Any      | —               |
-|                | `t3-caches`              | `.t3/caches`                                                                     | Any      | —               |
-|                | `t3-scratch`             | `.t3/scratch`                                                                    | Any      | —               |
-|                | `t3-logs`                | `.t3/userdata/logs`                                                              | Any      | —               |
-| Apps           | `spotify-cache`          | `Library/Caches/com.spotify.client`                                              | macOS    | `Spotify`       |
-| Browser caches | `chrome-cache-macos`     | `Library/Caches/Google/Chrome` _(subtrees only)_                                 | macOS    | —               |
-|                | `chrome-cache-linux`     | `.cache/google-chrome` _(subtrees only)_                                         | Linux    | —               |
-|                | `chromium-cache-macos`   | `Library/Caches/Chromium` _(subtrees only)_                                      | macOS    | —               |
-|                | `chromium-cache-linux`   | `.cache/chromium` _(subtrees only)_                                              | Linux    | —               |
-|                | `brave-cache-macos`      | `Library/Caches/BraveSoftware/Brave-Browser` _(subtrees only)_                   | macOS    | —               |
-|                | `brave-cache-linux`      | `.cache/BraveSoftware/Brave-Browser` _(subtrees only)_                           | Linux    | —               |
-|                | `edge-cache-macos`       | `Library/Caches/Microsoft Edge` _(subtrees only)_                                | macOS    | —               |
-|                | `edge-cache-linux`       | `.cache/microsoft-edge` _(subtrees only)_                                        | Linux    | —               |
-|                | `arc-cache-macos`        | `Library/Caches/Arc` _(subtrees only)_                                           | macOS    | —               |
+| Category       | ID                              | Path (under `$HOME`)                                                                             | Platform | Owner exe guard                           |
+| -------------- | ------------------------------- | ------------------------------------------------------------------------------------------------ | -------- | ----------------------------------------- |
+| Package caches | `pnpm-metadata-xdg`             | `.cache/pnpm`                                                                                    | Any      | —                                         |
+|                | `pnpm-metadata-macos`           | `Library/Caches/pnpm`                                                                            | macOS    | —                                         |
+|                | `npm-cacache`                   | `.npm/_cacache`                                                                                  | Any      | —                                         |
+|                | `npm-npx-sandbox`               | Direct children of `.npm/_npx` that are directories named **exact 16 hex chars**                 | Any      | —                                         |
+|                | `cargo-registry-cache`          | `.cargo/registry/cache`                                                                          | Any      | —                                         |
+|                | `nix-eval-cache`                | `.cache/nix`                                                                                     | Any      | —                                         |
+| Dev & editors  | `gradle-caches`                 | `.gradle/caches`                                                                                 | Any      | —                                         |
+|                | `gradle-daemon`                 | `.gradle/daemon`                                                                                 | Any      | —                                         |
+|                | `xcode-derived-data`            | `Library/Developer/Xcode/DerivedData`                                                            | macOS    | —                                         |
+|                | `core-simulator-caches`         | `Library/Developer/CoreSimulator/Caches`                                                         | macOS    | —                                         |
+| Agent caches   | `codex-runtimes`                | `.cache/codex-runtimes`                                                                          | Any      | —                                         |
+|                | `codex-tmp`                     | `.codex/.tmp`                                                                                    | Any      | —                                         |
+|                | `claude-shell-snapshots`        | `.claude/shell-snapshots`                                                                        | Any      | —                                         |
+|                | `opencode-cache`                | `.cache/opencode`                                                                                | Any      | —                                         |
+|                | `opencode-tool-output`          | `.local/share/opencode/tool-output`                                                              | Any      | —                                         |
+|                | `opencode-logs`                 | `.local/share/opencode/log`                                                                      | Any      | —                                         |
+|                | `t3-caches`                     | `.t3/caches`                                                                                     | Any      | —                                         |
+|                | `t3-scratch`                    | `.t3/scratch`                                                                                    | Any      | —                                         |
+|                | `t3-logs`                       | `.t3/userdata/logs`                                                                              | Any      | —                                         |
+|                | `t3-preview-cache-macos`        | `Library/Application Support/t3code-v2/Partitions/t3code-preview-*/{Cache,Code Cache}`           | macOS    | `T3 Code` / `T3 Code (Nightly)` / helpers |
+|                | `t3-alpha-preview-cache-macos`  | `Library/Application Support/T3 Code (Alpha)/Partitions/t3code-preview-*/{Cache,Code Cache}`     | macOS    | `T3 Code` / `T3 Code (Alpha)` / helpers   |
+| Apps           | `spotify-cache`                 | `Library/Caches/com.spotify.client`                                                              | macOS    | `Spotify`                                 |
+| Browser caches | `chrome-cache-macos`            | `Library/Caches/Google/Chrome` _(subtrees only)_                                                 | macOS    | —                                         |
+|                | `chrome-cache-linux`            | `.cache/google-chrome` _(subtrees only)_                                                         | Linux    | —                                         |
+|                | `chromium-cache-macos`          | `Library/Caches/Chromium` _(subtrees only)_                                                      | macOS    | —                                         |
+|                | `chromium-cache-linux`          | `.cache/chromium` _(subtrees only)_                                                              | Linux    | —                                         |
+|                | `brave-cache-macos`             | `Library/Caches/BraveSoftware/Brave-Browser` _(subtrees only)_                                   | macOS    | —                                         |
+|                | `brave-cache-linux`             | `.cache/BraveSoftware/Brave-Browser` _(subtrees only)_                                           | Linux    | —                                         |
+|                | `brave-app-support-cache-macos` | `Library/Application Support/BraveSoftware/Brave-Browser` _(subtrees only)_                      | macOS    | `Brave Browser`                           |
+|                | `brave-crx-cache-macos`         | Direct children of `Library/Application Support/BraveSoftware/Brave-Browser/component_crx_cache` | macOS    | `Brave Browser`                           |
+|                | `edge-cache-macos`              | `Library/Caches/Microsoft Edge` _(subtrees only)_                                                | macOS    | —                                         |
+|                | `edge-cache-linux`              | `.cache/microsoft-edge` _(subtrees only)_                                                        | Linux    | —                                         |
+|                | `arc-cache-macos`               | `Library/Caches/Arc` _(subtrees only)_                                                           | macOS    | —                                         |
 
-Additional exact targets include npm logs and prebuilds, Bun package and transpiler caches, pip, Yarn, Go build, GitHub CLI, TypeScript, Zig, Ruff, treefmt, Giget, Tombi schemas, Neovim compiled Lua and image caches, Vicinae images and the regular file `~/.zcompdump`. Clipboard history and editor state stay in place. On macOS Coffee also checks Zed caches and logs, simulator logs, the T3 updater's `update.zip`, Help downloads, map tiles, SentryCrash, GameKit, Google updater files, Degit, gh-actions-lock, Antigravity logs, retired diagnostic reports and named Spotlight and Apple Media Services cache entries. Pending app updates, backups and system snapshots stay in place. See the [cache registry](../crates/clean/src/registry/caches.rs) for paths and process guards.
+Additional exact targets include npm logs and prebuilds, Bun package and transpiler caches, pip, Yarn, Go build, GitHub CLI, TypeScript, Zig, Ruff, treefmt, Giget, Tombi schemas, Neovim compiled Lua and image caches, Vicinae images and the regular file `~/.zcompdump`. Clipboard history and editor state stay in place. On macOS Coffee also checks Zed caches and logs, simulator logs, the T3 updater's `update.zip`, Help downloads, map tiles, Geod temp files (`Library/Containers/com.apple.geod/Data/tmp/*`), SentryCrash, GameKit, Google updater files, Degit, gh-actions-lock, Antigravity logs, retired diagnostic reports and named Spotlight and Apple Media Services cache entries. Pending app updates, backups and system snapshots stay in place. When macOS denies access to a protected cache root (for example without Full Disk Access), Coffee logs a note and skips it instead of failing the run. See the [cache registry](../crates/clean/src/registry/caches.rs) for paths and process guards.
 
 For browsers and supported Electron apps (VS Code, Cursor, Antigravity, Discord, Slack, Notion, Obsidian, Teams and Figma), Coffee targets only `Cache`, `Code Cache`, `GPUCache`, `ShaderCache`, `GrShaderCache`, `DawnCache`, `GraphiteDawnCache`, `DawnGraphiteCache` and `DawnWebGPUCache` subtrees. Browser profiles, cookies, history, extensions, Cargo `registry/src` / `git` / `bin`, Playwright runtimes and agent databases stay protected. Package stores are handled by `tools`.
 
@@ -254,7 +253,7 @@ Native Nix retention and store GC. Coffee **never** runs `nix-collect-garbage -d
 
 #### `system` (macOS only)
 
-Privileged cleanup of fixed root-owned macOS locations. `coffee clean system` is rejected on Linux and with `--user-only`. It is part of the default `coffee clean` on macOS unless `--no-system` or `--user-only` is passed.
+Privileged cleanup of fixed root-owned macOS locations. `coffee clean system` is rejected on Linux and with `--user-only`. It is part of the default `coffee clean` on macOS unless `--skip system` or `--user-only` is passed.
 
 - **Privilege boundary.** The client never sends paths to root. Dry runs request a read-only scan from the hidden `__system-helper`; if sudo is unavailable, they fall back to a local readable scan and print a `system-preview` warning. Interactive real runs first verify that the current executable is absolute, regular, root-owned and not group/world-writable, then prompt for sudo in the foreground before planning. The helper rescans the fixed locations itself as root, and the client can only narrow the scan by excluding entries (whitelist, process holders). Applying the plan sends only sealed SHA-256 identity tokens from the plan. The helper aborts the whole batch before the first deletion if any approved entry changed, became busy or lost eligibility, and rechecks each file identity at the sink. A writable Cargo build never self-elevates: it can preview readable files, while a real run reports `system-unavailable` with partial coverage.
 - **Fixed roots and retention:**
@@ -287,10 +286,24 @@ Looks for leftover `~/Library` entries (`Application Support`, `Caches`, `Prefer
 
 Empties direct children of the user's Trash.
 
-- **Explicit only** (never included in default `coffee clean`).
-- **Cannot be combined with `orphans`** (since `orphans` moves files to Trash by default).
-- **Permanent:** requires typing `yes` on a TTY (or `--yes` non-interactively).
+- **Included in default `coffee clean`** (skip with `--skip trash`).
+- **Runs before `orphans`** so newly trashed app leftovers stay recoverable in Trash.
+- **Permanent:** explicit `coffee clean trash` always requires typing `yes` on a TTY (or `--yes` non-interactively). In a full `coffee clean`, safe scopes finish immediately and Coffee prompts separately for typed `yes` when Trash (or Media) is readable and non-empty.
+- On macOS, if Full Disk Access is missing and `~/.Trash` returns permission denied during a full run, Coffee logs a note and skips Trash so the other scopes still run.
 - On **Linux**, pairs direct children of `files/` with their corresponding `info/*.trashinfo` restore records; the `files/` and `info/` directories themselves and unmatched records are preserved.
+
+#### `media`
+
+Removes direct children inside these fixed personal media/staging folders (keeping the folders themselves):
+
+- `~/Library/Group Containers/group.net.whatsapp.WhatsApp.shared/Message/Media` (macOS only; skipped while WhatsApp is running)
+- `~/Downloads/WhatsApp`
+- `~/Downloads/WhatsApp/Delete`
+- `~/Downloads/Delete`
+
+- **Scoped denylist exception:** `Group Containers` and `Downloads` remain hard-blocked everywhere else; only entries strictly beneath the four roots above are permitted inside `media`.
+- **Always asks permission:** explicit `coffee clean media` always requires typing `yes` on a TTY (or `--yes` non-interactively). In a full `coffee clean`, safe scopes finish immediately and Coffee prompts separately for typed `yes` when at least one readable folder is non-empty. Skip with `--skip media`.
+- On macOS, if Full Disk Access is missing and `Message/Media` returns permission denied during a full run, Coffee logs a note and skips it so the other scopes still run.
 
 #### `external` (macOS only)
 
@@ -538,24 +551,23 @@ color = "auto" # "auto" | "never"
 
 ## Legacy migration
 
-| Old command / flag                                     | Status       | Replacement                                                               |
-| ------------------------------------------------------ | ------------ | ------------------------------------------------------------------------- |
-| `coffee system-cleanup`                                | Removed      | `coffee clean` (now includes macOS `system` cleanup), or explicit scopes  |
-| `coffee clean --all`                                   | Supported    | Same as `coffee clean` and `coffee clean all`.                            |
-| `coffee clean --deep`                                  | Rejected     | `coffee clean caches tmp clutter`, `coffee purge`, `coffee clean trash`   |
-| `coffee clean -d` / `--collect-garbage`                | Rejected     | `coffee clean nix` (`nix-collect-garbage -d` is never run)                |
-| `coffee clean --clean-gcroots`                         | Rejected     | Included in `coffee clean nix` (use `--no-gcroots` to skip)               |
-| `coffee clean --clean-tmp`                             | Rejected     | `coffee clean tmp`                                                        |
-| `coffee clean --clean-clutter`/`--clean-files`         | Rejected     | `coffee clean clutter`                                                    |
-| `coffee clean --purge-projects`                        | Rejected     | `coffee purge`                                                            |
-| `coffee clean --delete-current`                        | Rejected     | Not supported; switch the profile to a retained generation first          |
-| `coffee clean --no-stats`                              | Rejected     | Summary is part of the plan; use `--quiet` for less output                |
-| `coffee clean --select` / `--categories` / `--exclude` | Rejected     | Pass explicit scopes instead                                              |
-| `coffee clean --whitelist`                             | Rejected     | `coffee clean whitelist <list\|add\|remove>`                              |
-| `coffee clean nix --keep-generations <N>`              | Deprecated   | Use `--keep <N>`                                                          |
-| `coffee clean tmp --tmp-min-age <DUR>`                 | Deprecated   | Use `--min-age <DUR>`                                                     |
-| `coffee clean-tmp`                                     | Hidden alias | `coffee clean tmp`                                                        |
-| `coffee clean-clutter` / `clean-files`                 | Hidden alias | `coffee clean clutter` (`--paths` rejected; use `coffee purge roots add`) |
+| Old command / flag                                      | Status  | Replacement                                                              |
+| ------------------------------------------------------- | ------- | ------------------------------------------------------------------------ |
+| `coffee system-cleanup`                                 | Removed | `coffee clean` (now includes macOS `system` cleanup), or explicit scopes |
+| `coffee clean --all`                                    | Removed | Bare `coffee clean` or `coffee clean all`                                |
+| `coffee clean --no-*`                                   | Removed | `coffee clean --skip <SCOPE>` (or `--only <SCOPE>` / positional scopes)  |
+| `coffee clean --deep`                                   | Removed | `coffee clean caches tmp clutter`, `coffee purge`, `coffee clean trash`  |
+| `coffee clean -d` / `--collect-garbage`                 | Removed | `coffee clean --only nix` (`nix-collect-garbage -d` is never run)        |
+| `coffee clean --clean-gcroots`                          | Removed | Included in `coffee clean nix` (use `--no-gcroots` to skip)              |
+| `coffee clean --clean-tmp` / `coffee clean-tmp`         | Removed | `coffee clean --only tmp`                                                |
+| `coffee clean --clean-clutter` / `coffee clean-clutter` | Removed | `coffee clean --only clutter`                                            |
+| `coffee clean --purge-projects`                         | Removed | `coffee purge`                                                           |
+| `coffee clean --delete-current`                         | Removed | Not supported; switch the profile to a retained generation first         |
+| `coffee clean --no-stats`                               | Removed | Summary is part of the plan; use `--quiet` for less output               |
+| `coffee clean --select` / `--categories` / `--exclude`  | Removed | Pass `--only <SCOPE>` or positional scopes instead                       |
+| `coffee clean --whitelist`                              | Removed | `coffee clean whitelist <list\|add\|remove>`                             |
+| `coffee clean nix --keep-generations <N>`               | Removed | Use `--keep <N>`                                                         |
+| `coffee clean tmp --tmp-min-age <DUR>`                  | Removed | Use `--min-age <DUR>`                                                    |
 
 ---
 
@@ -570,4 +582,4 @@ color = "auto" # "auto" | "never"
   - Linux external-volume validation
   - System LaunchDaemons, login items, and background task management in `coffee uninstall`
   - Additional reviewed `orphans` families beyond `IINA`, `VLC`, `Kap`, and `Rectangle`
-  - Report-only broken-reference scan and separate `coffee space` APFS/apparent-size fixes
+  - Report-only broken-reference scan and separate `coffee analyze` APFS/apparent-size fixes

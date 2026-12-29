@@ -9,7 +9,7 @@ publish.workspace = true
 
 [features]
 default = ["net"]
-# `update`, `pin`, and `up --pins`, plus everything they download and hash
+# `update` and `pin`, plus everything they download and hash
 # with. Without it the binary skips compiling `pins`, `upstream`, ring's C, and
 # rustls.
 net = ["dep:pins", "up/http"]
@@ -24,7 +24,7 @@ doctor = { workspace = true, features = ["system"] }
 init.workspace = true
 pins = { workspace = true, optional = true }
 reap.workspace = true
-space.workspace = true
+analyze = { workspace = true, features = ["live"] }
 uninstall = { workspace = true, features = ["live"] }
 up.workspace = true
 
