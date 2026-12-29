@@ -4,7 +4,7 @@
 //! and static assertions forbidding legacy external commands.
 
 use clap::Parser;
-use clean::args::{CleanArgs, CleanScope, LegacyClutterArgs, LegacyTmpArgs, WhitelistCommand};
+use clean::args::{CleanArgs, CleanScope, SkipTarget, WhitelistCommand};
 use clean::config::{self, Config, ConfigSnapshot, ResolvedProjectRoot};
 use clean::engine::{
     self, CleanExitCode, ConfirmDecision, ExecuteOptions, PlanBuildInput, ProgressSink,

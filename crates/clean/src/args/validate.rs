@@ -3,71 +3,72 @@ use crate::config::parse_duration;
 use crate::scopes::tmp::{DEFAULT_MIN_AGE, MIN_ALLOWED_AGE};
 
 impl CleanArgs {
-    /// Validate legacy flags, scope combinations, and option constraints.
+    /// Validate scope combinations and option constraints.
     ///
-    /// Returns a `coffee:` error message (exit code 2) for any invalid combination
-    /// or rejected legacy option.
+    /// Returns a `coffee:` error message (exit code 2) for any invalid combination.
     pub fn validate(&self) -> Result<ValidatedCleanPlan, String> {
-        self.check_legacy_rejections()?;
-
-        let mut deprecation_warnings = Vec::new();
-
-        // Resolve effective scopes.
-        let full = self.scopes.is_empty() || self.scopes == [CleanScope::All];
-        if !full
-            && (self.all
-                || self.scopes.contains(&CleanScope::All)
-                || self.no_nix
-                || self.no_system
-                || self.no_tools
-                || self.no_purge)
-        {
+        if !self.scopes.is_empty() && !self.only.is_empty() {
             return Err(
-                "coffee: use all, --all, --no-tools, --no-system, --no-purge or --no-nix without other scopes"
+                "coffee: pass scopes either positionally (`coffee clean nix`) or with `--only` (`coffee clean --only nix`), not both"
                     .into(),
             );
         }
-        if full && self.permanent {
-            return Err("coffee: use clean orphans --permanent separately".into());
+
+        let explicit = if !self.only.is_empty() {
+            &self.only
+        } else {
+            &self.scopes
+        };
+
+        let full = explicit.is_empty() || explicit.as_slice() == [CleanScope::All];
+        if !full && (explicit.contains(&CleanScope::All) || !self.skip.is_empty()) {
+            return Err("coffee: use `all` and `--skip` without other scopes or `--only`".into());
         }
+        if full && self.permanent {
+            return Err("coffee: use `coffee clean orphans --permanent` separately".into());
+        }
+
+        let skip_nix = self.skip.contains(&SkipTarget::Nix);
+        let skip_purge = self.skip.contains(&SkipTarget::Purge);
         let automatic_nix =
-            full && !self.no_nix && !self.system && !self.all_users && self.profile.is_none();
+            full && !skip_nix && !self.system && !self.all_users && self.profile.is_none();
+
         let mut raw_scopes: Vec<CleanScope> = if full {
             DEFAULT_SCOPES
                 .iter()
                 .copied()
                 .filter(|s| {
-                    (!self.no_nix || *s != CleanScope::Nix)
-                        && (!(self.no_system || self.user_only) || *s != CleanScope::System)
-                        && (!self.no_tools || *s != CleanScope::Tools)
+                    !self.skip.iter().any(|skip| skip.matches_scope(*s))
+                        && (!self.user_only || *s != CleanScope::System)
                 })
                 .collect()
         } else {
-            self.scopes.clone()
+            explicit.to_vec()
         };
         raw_scopes.sort();
         raw_scopes.dedup();
 
+        if raw_scopes.is_empty() {
+            return Err("coffee: `--skip` excluded every default scope; nothing to clean".into());
+        }
+
         if raw_scopes.contains(&CleanScope::System)
             && (!cfg!(target_os = "macos") || self.user_only)
         {
-            return Err("coffee: clean system requires macOS and administrator access. Omit system for user-only cleanup.".into());
+            return Err(
+                "coffee: clean system requires macOS and administrator access. Omit system for user-only cleanup."
+                    .into(),
+            );
         }
+
         let has_nix = raw_scopes.contains(&CleanScope::Nix);
         let has_tmp = raw_scopes.contains(&CleanScope::Tmp);
         let has_orphans = raw_scopes.contains(&CleanScope::Orphans);
-        let has_trash = raw_scopes.contains(&CleanScope::Trash);
         let has_external = raw_scopes.contains(&CleanScope::External);
 
         if has_external && raw_scopes.len() > 1 {
             return Err(
                 "coffee: `external` is exclusive and cannot be combined with other scopes; run `coffee clean external --path <VOLUME>` separately"
-                    .into(),
-            );
-        }
-        if has_trash && has_orphans {
-            return Err(
-                "coffee: `trash` cannot be combined with `orphans`, because `orphans` moves files to Trash by default; run them in separate commands"
                     .into(),
             );
         }
@@ -94,7 +95,6 @@ impl CleanArgs {
         let any_nix_option = (self.user_only && !full)
             || self.no_direnv
             || self.keep.is_some()
-            || self.keep_generations.is_some()
             || self.keep_since.is_some()
             || self.profile.is_some()
             || self.system
@@ -108,41 +108,22 @@ impl CleanArgs {
             || self.max.is_some();
 
         if any_nix_option && !has_nix {
-            if self.keep_generations.is_some() {
-                return Err(
-                    "coffee: `--keep-generations` is a deprecated alias for `--keep` and requires the `nix` scope; run `coffee clean nix --keep <N>`"
-                        .into(),
-                );
-            }
             if self.optimise {
                 return Err(
-                    "coffee: `--optimise` requires the `nix` scope; run `coffee clean nix --optimise`"
+                    "coffee: `--optimise` requires the `nix` scope; run `coffee clean --only nix --optimise`"
                         .into(),
                 );
             }
             return Err(
-                "coffee: Nix options (`--keep`, `--keep-since`, `--profile`, `--system`, `--all-users`, `--user-only`, `--no-gc`, `--no-gcroots`, `--direnv`, `--keep-one`, `--cross-filesystems`, `--optimise`, `--max`) require the `nix` scope; run `coffee clean nix ...`"
+                "coffee: Nix options (`--keep`, `--keep-since`, `--profile`, `--system`, `--all-users`, `--user-only`, `--no-gc`, `--no-gcroots`, `--direnv`, `--keep-one`, `--cross-filesystems`, `--optimise`, `--max`) require the `nix` scope; run `coffee clean --only nix ...`"
                     .into(),
             );
         }
 
         let nix = if has_nix {
-            if self.keep.is_some() && self.keep_generations.is_some() {
-                return Err(
-                    "coffee: pass either `--keep` or deprecated `--keep-generations`, not both"
-                        .into(),
-                );
-            }
-            if let Some(n) = self.keep_generations {
-                deprecation_warnings.push(format!(
-                    "`--keep-generations {n}` is deprecated; use `--keep {n}` instead"
-                ));
-            }
-            let keep = self.keep.or(self.keep_generations).unwrap_or(if full {
-                1
-            } else {
-                DEFAULT_KEEP_GENERATIONS
-            });
+            let keep = self
+                .keep
+                .unwrap_or(if full { 1 } else { DEFAULT_KEEP_GENERATIONS });
             if keep < 1 {
                 return Err(
                     "coffee: `--keep` must be at least 1; retaining zero generations is not permitted"
@@ -202,25 +183,14 @@ impl CleanArgs {
             None
         };
 
-        // Validate `--min-age` / deprecated `--tmp-min-age`.
-        if self.min_age.is_some() && self.tmp_min_age.is_some() {
+        if self.min_age.is_some() && !has_tmp {
             return Err(
-                "coffee: pass either `--min-age` or deprecated `--tmp-min-age`, not both".into(),
-            );
-        }
-        if (self.min_age.is_some() || self.tmp_min_age.is_some()) && !has_tmp {
-            return Err(
-                "coffee: `--min-age` (and deprecated `--tmp-min-age`) applies only to the `tmp` scope; include `tmp` in your scopes"
+                "coffee: `--min-age` applies only to the `tmp` scope; include `tmp` in your scopes"
                     .into(),
             );
         }
         let tmp_min_age = if let Some(ref raw) = self.min_age {
-            parse_tmp_age(raw, false)?
-        } else if let Some(ref raw) = self.tmp_min_age {
-            deprecation_warnings.push(format!(
-                "`--tmp-min-age {raw}` is deprecated; use `--min-age {raw}` instead"
-            ));
-            parse_tmp_age(raw, true)?
+            parse_tmp_age(raw)?
         } else {
             Duration::from_secs(DEFAULT_MIN_AGE)
         };
@@ -235,6 +205,7 @@ impl CleanArgs {
         Ok(ValidatedCleanPlan {
             scopes,
             automatic_nix,
+            skip_purge,
             dry_run: self.dry_run,
             yes: self.yes,
             json: self.json,
@@ -247,106 +218,31 @@ impl CleanArgs {
             tmp_min_age,
             external_path: self.path.clone(),
             nix,
-            deprecation_warnings,
         })
-    }
-
-    fn check_legacy_rejections(&self) -> Result<(), String> {
-        if self.delete_current {
-            return Err(
-                "coffee: `--delete-current` is not supported because removing the active generation can leave the profile dangling; switch the profile to a retained generation first"
-                    .into(),
-            );
-        }
-        if self.collect_garbage {
-            return Err(
-                "coffee: `-d`/`--collect-garbage` has been removed; use `coffee clean nix` instead (`nix-collect-garbage -d` is never run)"
-                    .into(),
-            );
-        }
-        if self.clean_gcroots {
-            return Err(
-                "coffee: `--clean-gcroots` has been removed; GC roots are included in `coffee clean nix` (use `--no-gcroots` to skip them)"
-                    .into(),
-            );
-        }
-        if self.clean_tmp {
-            return Err(
-                "coffee: `--clean-tmp` has been removed; use `coffee clean tmp` instead".into(),
-            );
-        }
-        if self.clean_clutter {
-            return Err(
-                "coffee: `--clean-clutter`/`--clean-files` has been removed; use `coffee clean clutter` instead"
-                    .into(),
-            );
-        }
-        if self.deep {
-            return Err(
-                "coffee: `--deep` has been removed; use `coffee clean caches tmp clutter` for derived cleanup, `coffee purge` for project artifacts, and `coffee clean trash` for Trash"
-                    .into(),
-            );
-        }
-        if self.purge_projects {
-            return Err(
-                "coffee: `--purge-projects` has been removed; use `coffee purge` instead".into(),
-            );
-        }
-        if self.no_stats {
-            return Err(
-                "coffee: `--no-stats` has been removed; the summary is part of the plan — use `--quiet` for less output"
-                    .into(),
-            );
-        }
-        if self.select.is_some() || self.categories.is_some() || self.exclude.is_some() {
-            return Err(
-                "coffee: `--select`, `--categories`, and `--exclude` are not supported (Mole removed these flags); pass explicit scopes such as `coffee clean caches tmp clutter`"
-                    .into(),
-            );
-        }
-        if self.whitelist {
-            return Err(
-                "coffee: `--whitelist` is not a flag; use `coffee clean whitelist list`, `add <GLOB>`, or `remove <GLOB>`"
-                    .into(),
-            );
-        }
-        Ok(())
     }
 }
 
-fn parse_tmp_age(raw: &str, allow_bare_seconds: bool) -> Result<Duration, String> {
-    let flag = if allow_bare_seconds {
-        "--tmp-min-age"
-    } else {
-        "--min-age"
-    };
+fn parse_tmp_age(raw: &str) -> Result<Duration, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err(format!(
-            "coffee: `{flag}` cannot be empty; specify at least `1h` (default `24h`)"
-        ));
+        return Err(
+            "coffee: `--min-age` cannot be empty; specify at least `1h` (default `24h`)".into(),
+        );
     }
     if trimmed == "0" {
-        return Err(format!(
-            "coffee: `{flag}` cannot be 0; specify at least `1h` (default `24h`)"
-        ));
+        return Err(
+            "coffee: `--min-age` cannot be 0; specify at least `1h` (default `24h`)".into(),
+        );
     }
-    let dur = if allow_bare_seconds && trimmed.bytes().all(|b| b.is_ascii_digit()) {
-        let secs: u64 = trimmed.parse().map_err(|_| {
-            format!("coffee: invalid `{flag}` value `{raw}`; use a duration such as `24h`")
-        })?;
-        Duration::from_secs(secs)
-    } else {
-        parse_duration(trimmed).map_err(|e| e.message)?
-    };
+    let dur = parse_duration(trimmed).map_err(|e| e.message)?;
     if dur.as_secs() == 0 {
-        return Err(format!(
-            "coffee: `{flag}` cannot be 0; specify at least `1h` (default `24h`)"
-        ));
+        return Err(
+            "coffee: `--min-age` cannot be 0; specify at least `1h` (default `24h`)".into(),
+        );
     }
     if dur.as_secs() < MIN_ALLOWED_AGE {
         return Err(format!(
-            "coffee: `{flag} {raw}` is below the 1h minimum; use `1h` or longer (default `24h`)"
+            "coffee: `--min-age {raw}` is below the 1h minimum; use `1h` or longer (default `24h`)"
         ));
     }
     Ok(dur)

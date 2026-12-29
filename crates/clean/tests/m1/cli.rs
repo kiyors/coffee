@@ -3,24 +3,34 @@ use super::*;
 #[test]
 fn cli_defaults_and_scope_constraints() {
     let def = parse_clean(&[]).validate().expect("default clean valid");
-    let mut scopes = vec![Scope::Nix, Scope::Caches, Scope::Tmp, Scope::Clutter];
+    let mut scopes = vec![
+        Scope::Nix,
+        Scope::Caches,
+        Scope::Tmp,
+        Scope::Clutter,
+        Scope::Trash,
+    ];
     if cfg!(target_os = "macos") {
         scopes.insert(1, Scope::System);
         scopes.push(Scope::Orphans);
     }
+    scopes.push(Scope::Media);
     scopes.push(Scope::Tools);
     assert_eq!(def.scopes, scopes);
-    for args in [vec![], vec!["all"], vec!["--all"]] {
+    assert!(!def.skip_purge);
+
+    for args in [vec![], vec!["all"], vec!["--only", "all"]] {
         let full = parse_clean(&args).validate().unwrap();
         assert_eq!(full.scopes, scopes);
         let nix = full.nix.unwrap();
         assert!(nix.system && nix.all_users && nix.direnv && !nix.no_gc);
         assert_eq!((nix.keep, nix.keep_since.as_secs()), (1, 0));
     }
+
     for args in [
         vec!["--user-only"],
-        vec!["--no-system"],
-        vec!["--no-nix", "--user-only"],
+        vec!["--skip", "system"],
+        vec!["--skip", "nix", "--user-only"],
     ] {
         assert!(!parse_clean(&args)
             .validate()
@@ -40,13 +50,13 @@ fn cli_defaults_and_scope_constraints() {
         .validate()
         .unwrap_err();
     assert!(user_only_system.contains("macOS"), "{user_only_system}");
-    assert!(!parse_clean(&["all", "--no-system"])
+    assert!(!parse_clean(&["all", "--skip", "system"])
         .validate()
         .unwrap()
         .scopes
         .contains(&Scope::System));
     assert_eq!(
-        parse_clean(&["--no-nix"])
+        parse_clean(&["--skip", "nix"])
             .validate()
             .unwrap()
             .scopes
@@ -59,12 +69,43 @@ fn cli_defaults_and_scope_constraints() {
         .nix
         .unwrap();
     assert!(!user.system && !user.all_users && !user.direnv);
-    assert!(parse_clean(&["--no-nix"]).validate().unwrap().nix.is_none());
-    assert!(!parse_clean(&["--no-tools"])
+    assert!(parse_clean(&["--skip", "nix"])
         .validate()
         .unwrap()
-        .scopes
-        .contains(&Scope::Tools));
+        .nix
+        .is_none());
+    assert!(
+        parse_clean(&["--skip", "purge"])
+            .validate()
+            .unwrap()
+            .skip_purge
+    );
+
+    let multi_skip = parse_clean(&["--skip", "tools,trash,media"])
+        .validate()
+        .unwrap();
+    assert!(!multi_skip.scopes.contains(&Scope::Tools));
+    assert!(!multi_skip.scopes.contains(&Scope::Trash));
+    assert!(!multi_skip.scopes.contains(&Scope::Media));
+
+    assert_eq!(
+        parse_clean(&["--only", "nix"]).validate().unwrap().scopes,
+        vec![Scope::Nix]
+    );
+    assert_eq!(
+        parse_clean(&["--only", "trash,orphans"])
+            .validate()
+            .unwrap()
+            .scopes,
+        vec![Scope::Trash, Scope::Orphans]
+    );
+    assert_eq!(
+        parse_clean(&["trash", "orphans"])
+            .validate()
+            .unwrap()
+            .scopes,
+        vec![Scope::Trash, Scope::Orphans]
+    );
     assert_eq!(
         parse_clean(&["tools"]).validate().unwrap().scopes,
         vec![Scope::Tools]
@@ -78,13 +119,13 @@ fn cli_defaults_and_scope_constraints() {
 
     // Invalid combinations rejected with coffee: errors.
     let bad_cases: &[(&[&str], &str)] = &[
+        (&["nix", "--only", "caches"], "not both"),
         (
             &["external", "caches", "--path", "/Volumes/Ext"],
             "exclusive",
         ),
         (&["external"], "--path"),
         (&["caches", "--path", "/Volumes/Ext"], "--path"),
-        (&["trash", "orphans"], "trash"),
         (&["caches", "--permanent"], "--permanent"),
         (&["trash", "--permanent"], "--permanent"),
         (&["nix", "--keep", "0"], "at least 1"),
@@ -94,10 +135,20 @@ fn cli_defaults_and_scope_constraints() {
         (&["nix", "--max", "1G", "--no-gc"], "--no-gc"),
         (&["caches", "--keep", "3"], "nix"),
         (&["caches", "--optimise"], "--optimise"),
-        (&["caches", "--keep-generations", "3"], "deprecated"),
         (&["caches", "--user-only"], "--user-only"),
-        (&["system", "--no-system"], "without other scopes"),
-        (&["caches", "--no-system"], "without other scopes"),
+        (&["system", "--skip", "system"], "without other scopes"),
+        (
+            &["--only", "caches", "--skip", "trash"],
+            "without other scopes",
+        ),
+        (&["all", "trash"], "without other scopes"),
+        (
+            &[
+                "--skip",
+                "nix,system,caches,tmp,clutter,tools,trash,orphans,media",
+            ],
+            "nothing to clean",
+        ),
         (&["tmp", "--min-age", "0"], "0"),
         (&["tmp", "--min-age", "30m"], "1h"),
         (&["caches", "--min-age", "2h"], "tmp"),
@@ -115,6 +166,7 @@ fn cli_defaults_and_scope_constraints() {
 
     // Valid Nix grammar accepted.
     let nix = parse_clean(&[
+        "--only",
         "nix",
         "--keep",
         "3",
@@ -133,77 +185,7 @@ fn cli_defaults_and_scope_constraints() {
     assert_eq!(nix_opts.keep, 3);
     assert!(nix_opts.direnv && nix_opts.keep_one && nix_opts.optimise);
     assert_eq!(nix_opts.max.as_deref(), Some("2G"));
-
-    // Deprecated aliases emit warnings.
-    let dep_nix = parse_clean(&["nix", "--keep-generations", "4"])
-        .validate()
-        .expect("deprecated keep-generations valid with nix");
-    assert!(dep_nix
-        .deprecation_warnings
-        .iter()
-        .any(|w| w.contains("--keep-generations")));
-
-    let dep_tmp = parse_clean(&["tmp", "--tmp-min-age", "7200"])
-        .validate()
-        .expect("deprecated tmp-min-age valid with tmp");
-    assert_eq!(dep_tmp.tmp_min_age, Duration::from_secs(7200));
-    assert!(dep_tmp
-        .deprecation_warnings
-        .iter()
-        .any(|w| w.contains("--tmp-min-age")));
-
-    // Legacy CLI alias conversions.
-    let tmp_alias = LegacyTmpArgs {
-        dry_run: true,
-        min_age: Some("2h".into()),
-        ..LegacyTmpArgs::default()
-    }
-    .into_clean_args();
-    assert_eq!(tmp_alias.scopes, vec![CleanScope::Tmp]);
-    assert_eq!(
-        tmp_alias.validate().unwrap().tmp_min_age,
-        Duration::from_secs(7200)
-    );
-
-    let clutter_err = LegacyClutterArgs {
-        paths: vec![PathBuf::from("/tmp")],
-        ..LegacyClutterArgs::default()
-    }
-    .into_clean_args()
-    .expect_err("clean-clutter --paths rejected");
-    assert!(clutter_err.starts_with("coffee:"));
-}
-
-#[test]
-fn legacy_migration_flags_produce_actionable_errors() {
-    let cases: &[(&[&str], &str)] = &[
-        (&["-d"], "nix-collect-garbage -d"),
-        (&["--collect-garbage"], "coffee clean nix"),
-        (&["--clean-gcroots"], "--no-gcroots"),
-        (&["--clean-tmp"], "coffee clean tmp"),
-        (&["--clean-clutter"], "coffee clean clutter"),
-        (&["--clean-files"], "coffee clean clutter"),
-        (&["--deep"], "coffee purge"),
-        (&["--purge-projects"], "coffee purge"),
-        (&["all", "trash"], "without other scopes"),
-        (&["--no-stats"], "--quiet"),
-        (&["--delete-current"], "switch the profile"),
-        (&["--select", "caches"], "Mole removed"),
-        (&["--categories", "foo"], "Mole removed"),
-        (&["--exclude", "bar"], "Mole removed"),
-        (&["--whitelist"], "coffee clean whitelist"),
-    ];
-    for (argv, needle) in cases {
-        let err = parse_clean(argv)
-            .validate()
-            .expect_err(&format!("expected migration error for {argv:?}"));
-        assert!(err.starts_with("coffee:"), "missing prefix: {err}");
-        assert!(
-            err.contains(needle),
-            "migration error for {argv:?} missing {needle:?}: {err}"
-        );
-    }
-    assert!(clean::args::REMOVED_SYSTEM_CLEANUP_ERROR.contains("coffee system-cleanup"));
+    assert!(!SkipTarget::Purge.matches_scope(CleanScope::Trash));
 }
 
 #[test]
@@ -270,6 +252,7 @@ fn confirmation_root_and_nontty_guards() {
         ConfirmDecision::Confirmed
     );
     assert!(engine::requires_typed_yes(&[Scope::Trash], false));
+    assert!(engine::requires_typed_yes(&[Scope::Media], false));
     assert!(engine::requires_typed_yes(&[Scope::Orphans], true));
     assert!(!engine::requires_typed_yes(&[Scope::Caches], false));
 }

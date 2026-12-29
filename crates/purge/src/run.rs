@@ -32,9 +32,14 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 fn offer_purge(args: &clean::CleanArgs) -> bool {
+    let explicit = if !args.only.is_empty() {
+        &args.only
+    } else {
+        &args.scopes
+    };
     args.subcommand.is_none()
-        && (args.scopes.is_empty() || args.scopes == [clean::CleanScope::All])
-        && !args.no_purge
+        && (explicit.is_empty() || explicit.as_slice() == [clean::CleanScope::All])
+        && !args.skip.contains(&clean::SkipTarget::Purge)
         && !args.dry_run
         && !args.json
         && !args.quiet
@@ -463,9 +468,7 @@ mod tests {
             ..Default::default()
         }));
         assert!(offer_purge(&CleanArgs {
-            all: true,
-            no_nix: true,
-            no_tools: true,
+            skip: vec![clean::SkipTarget::Nix, clean::SkipTarget::Tools],
             ..Default::default()
         }));
         for args in [
@@ -478,7 +481,11 @@ mod tests {
                 ..Default::default()
             },
             CleanArgs {
-                no_purge: true,
+                skip: vec![clean::SkipTarget::Purge],
+                ..Default::default()
+            },
+            CleanArgs {
+                only: vec![CleanScope::Clutter],
                 ..Default::default()
             },
             CleanArgs {

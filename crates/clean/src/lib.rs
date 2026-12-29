@@ -8,12 +8,10 @@ pub mod registry;
 pub mod scopes;
 pub mod tmp;
 
-pub use args::{
-    CleanArgs, CleanScope, CleanSubcommand, LegacyClutterArgs, LegacyTmpArgs, WhitelistCommand,
-};
+pub use args::{CleanArgs, CleanScope, CleanSubcommand, SkipTarget, WhitelistCommand};
 pub use engine::CleanExitCode;
 
-use crate::args::{ValidatedCleanPlan, REMOVED_SYSTEM_CLEANUP_ERROR};
+use crate::args::ValidatedCleanPlan;
 use crate::plan::Scope;
 use crate::report::RunStatusKind;
 use crate::safety::deny::Denylist;
@@ -44,39 +42,7 @@ pub fn run(args: &CleanArgs) -> ExitCode {
         }
     };
 
-    for warn in &validated.deprecation_warnings {
-        eprintln!("coffee: warning: {warn}");
-    }
-
     ExitCode::from(run_validated(&validated).as_u8())
-}
-
-/// Execute the hidden legacy `coffee clean-tmp` alias with a deprecation warning.
-pub fn run_legacy_tmp(args: LegacyTmpArgs) -> ExitCode {
-    eprintln!("coffee: warning: `coffee clean-tmp` is deprecated; use `coffee clean tmp` instead");
-    let clean_args = args.into_clean_args();
-    run(&clean_args)
-}
-
-/// Execute the hidden legacy `coffee clean-clutter` / `clean-files` alias with a deprecation warning.
-pub fn run_legacy_clutter(args: LegacyClutterArgs) -> ExitCode {
-    eprintln!(
-        "coffee: warning: `coffee clean-clutter`/`clean-files` is deprecated; use `coffee clean clutter` instead"
-    );
-    let json = args.json;
-    match args.into_clean_args() {
-        Ok(clean_args) => run(&clean_args),
-        Err(msg) => {
-            emit_error(&msg, json, &[]);
-            ExitCode::from(CleanExitCode::UsageOrConfig.as_u8())
-        }
-    }
-}
-
-/// Return the migration error for the removed `coffee system-cleanup` command.
-pub fn run_removed_system_cleanup() -> ExitCode {
-    eprintln!("{REMOVED_SYSTEM_CLEANUP_ERROR}");
-    ExitCode::from(CleanExitCode::UsageOrConfig.as_u8())
 }
 
 /// Manage `[clean].whitelist` in coffee's own config (`~/.config/coffee/config.toml`).

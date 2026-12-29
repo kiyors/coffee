@@ -199,7 +199,196 @@ pub(super) fn run_validated(v: &ValidatedCleanPlan) -> CleanExitCode {
         helper_client: nix_helper_client.as_deref(),
     };
 
-    let review = engine::requires_typed_yes(&v.scopes, v.permanent) && !v.yes;
+    let trash_needs_review =
+        v.scopes.contains(&Scope::Trash) && scopes::trash::has_entries(&home, euid);
+    let media_needs_review =
+        v.scopes.contains(&Scope::Media) && scopes::media::has_entries(&home, euid);
+    let confirm_scopes: Vec<Scope> = [
+        (Scope::Trash, trash_needs_review),
+        (Scope::Media, media_needs_review),
+    ]
+    .into_iter()
+    .filter_map(|(scope, needed)| needed.then_some(scope))
+    .collect();
+    let safe_scopes: Vec<Scope> = v
+        .scopes
+        .iter()
+        .copied()
+        .filter(|s| !confirm_scopes.contains(s))
+        .collect();
+    let split_review = !v.dry_run
+        && !v.yes
+        && !v.json
+        && !v.permanent
+        && !safe_scopes.is_empty()
+        && !confirm_scopes.is_empty();
+
+    if split_review {
+        // Run safe scopes immediately so Trash/Media never block routine cleanup.
+        let safe_input = engine::PlanBuildInput {
+            home: build_input.home,
+            scopes: &safe_scopes,
+            dry_run: build_input.dry_run,
+            permanent: build_input.permanent,
+            tmp_min_age: build_input.tmp_min_age,
+            expected_uid: build_input.expected_uid,
+            config: build_input.config,
+            denylist: build_input.denylist,
+            cache_registry: build_input.cache_registry,
+            tmp_roots: build_input.tmp_roots.clone(),
+            project_roots: build_input.project_roots.clone(),
+            now: build_input.now,
+            nix: build_input.nix,
+            external_path: build_input.external_path,
+        };
+        let (safe_plan, safe_result) = match engine::clean_as_discovered(
+            &safe_input,
+            &mut probe,
+            &mut LiveProcessProbe::default(),
+            &exec_opts,
+            &mut progress_for_run(),
+        ) {
+            Ok(res) => res,
+            Err((code, msg)) => {
+                let status = match code {
+                    CleanExitCode::Refused => RunStatusKind::Refused,
+                    CleanExitCode::Partial => RunStatusKind::Partial,
+                    CleanExitCode::SigInt | CleanExitCode::SigTerm => RunStatusKind::Cancelled,
+                    _ => RunStatusKind::Error,
+                };
+                emit_status_error(&msg, v.json, &safe_scopes, status);
+                return code;
+            }
+        };
+        mode.emit_with_color(
+            &safe_plan,
+            &safe_result.outcomes,
+            &safe_result.accounting,
+            safe_result.status,
+            use_color,
+        );
+        if matches!(
+            safe_result.exit_code,
+            CleanExitCode::SigInt | CleanExitCode::SigTerm
+        ) {
+            return safe_result.exit_code;
+        }
+
+        let confirm_input = engine::PlanBuildInput {
+            home: &home,
+            scopes: &confirm_scopes,
+            dry_run: false,
+            permanent: false,
+            tmp_min_age: v.tmp_min_age,
+            expected_uid: euid,
+            config: &config_snap,
+            denylist: &denylist,
+            cache_registry: None,
+            tmp_roots: None,
+            project_roots: None,
+            now: SystemTime::now(),
+            nix: None,
+            external_path: None,
+        };
+        let mut progress = progress_for_run();
+        let discovery =
+            engine::discover_and_seal_plan_with_progress(&confirm_input, &mut probe, &mut progress);
+        progress.finish();
+        if let Some(code) = engine::SignalGuard::received() {
+            emit_status_error(
+                "coffee: discovery interrupted",
+                false,
+                &confirm_scopes,
+                RunStatusKind::Cancelled,
+            );
+            return code;
+        }
+        let built = match discovery {
+            Ok(b) => b,
+            Err(err) => {
+                emit_status_error(
+                    err.message(),
+                    false,
+                    &confirm_scopes,
+                    RunStatusKind::Partial,
+                );
+                return CleanExitCode::Partial;
+            }
+        };
+
+        let mut final_exit = safe_result.exit_code;
+        if is_tty && !built.plan.actions.is_empty() {
+            let prompt_color =
+                report::resolve_color_stderr(v.no_color, config_snap.config.ui.color);
+            let pal = ui::Palette::new(prompt_color);
+            if !v.quiet {
+                eprintln!();
+                eprintln!("{}", pal.bold_yellow("Additional review: Trash & Media"));
+            }
+            let stdin = io::stdin();
+            let mut reader = stdin.lock();
+            let mut stderr = io::stderr();
+            if engine::confirm_plan_with_color(
+                &built.plan,
+                true,
+                prompt_color,
+                &mut reader,
+                &mut stderr,
+            ) != engine::ConfirmDecision::Confirmed
+            {
+                if let Some(code) = engine::SignalGuard::received() {
+                    emit_status_error(
+                        "coffee: interrupted during confirmation; Trash and Media were kept",
+                        false,
+                        &confirm_scopes,
+                        RunStatusKind::Cancelled,
+                    );
+                    return code;
+                }
+                if !v.quiet {
+                    eprintln!(
+                        "{}",
+                        pal.yellow("Skipped Trash/Media; earlier cleanup stayed in effect.")
+                    );
+                }
+                if final_exit == CleanExitCode::Complete {
+                    notify::maybe_send(false, v.no_notify, v.json, "Cleanup complete");
+                }
+                return final_exit;
+            }
+
+            match engine::execute_plan(&built, &exec_opts, &mut probe, &mut progress_for_run()) {
+                Ok(result) => {
+                    mode.emit_with_color(
+                        &built.plan,
+                        &result.outcomes,
+                        &result.accounting,
+                        result.status,
+                        use_color,
+                    );
+                    if result.exit_code != CleanExitCode::Complete {
+                        final_exit = result.exit_code;
+                    }
+                }
+                Err((code, msg)) => {
+                    emit_status_error(&msg, false, &confirm_scopes, RunStatusKind::Partial);
+                    return code;
+                }
+            }
+        }
+
+        if final_exit == CleanExitCode::Complete {
+            notify::maybe_send(false, v.no_notify, v.json, "Cleanup complete");
+        }
+        return final_exit;
+    }
+
+    let review = (v.permanent
+        || v.scopes == [Scope::Trash]
+        || v.scopes == [Scope::Media]
+        || trash_needs_review
+        || media_needs_review)
+        && !v.yes;
     let run = if !v.dry_run && !review {
         engine::clean_as_discovered(
             &build_input,
