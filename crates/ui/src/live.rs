@@ -5,11 +5,7 @@
 //! or sleeps. [`CrosstermTerminal`] adapts real stderr using `crossterm` with
 //! `default-features = false`.
 
-use crate::progress::{
-    coalesce_into, EnqueueOutcome, LiveRow, Progress, ProgressEvent, ProgressModel, ProgressUnit,
-    TaskState,
-};
-use crate::text::{sanitize_terminal, truncate_to_width};
+use crate::progress::{coalesce_into, EnqueueOutcome, ProgressEvent, ProgressModel};
 use crossterm::cursor::{Hide, MoveUp, Show};
 use crossterm::terminal::{Clear, ClearType};
 use crossterm::QueueableCommand;
@@ -32,8 +28,8 @@ pub const MIN_ROWS: u16 = 8;
 pub const COMPACT_COLS: u16 = 40;
 pub const COMPACT_ROWS: u16 = 10;
 
-/// Target interval between intermediate progress frames (10 fps).
-pub const FRAME_INTERVAL: Duration = Duration::from_millis(100);
+/// Target interval between intermediate progress frames (30 fps, matching `rom`).
+pub const FRAME_INTERVAL: Duration = Duration::from_millis(33);
 
 /// Default bounded capacity for the progress event channel.
 pub const EVENT_CHANNEL_CAPACITY: usize = 64;
@@ -164,7 +160,7 @@ pub enum RenderOutcome {
     Retired(io::Error),
 }
 
-/// Clock-injected frame throttler for the 100 ms target interval.
+/// Clock-injected frame throttler for the 33 ms target interval.
 #[derive(Debug, Clone)]
 pub struct FrameScheduler {
     interval: Duration,

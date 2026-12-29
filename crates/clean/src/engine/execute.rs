@@ -81,6 +81,7 @@ pub(super) fn execute_batch(
         .map(|meta| super::helper::helper_target_ids(meta).into_iter().collect())
         .unwrap_or_default();
     let mut deferred_helper = Vec::new();
+    let mut system_task: Option<u64> = None;
     let action_base = 1000 + offset;
 
     // Removing caches or clutter first could turn a live registration into
@@ -97,38 +98,41 @@ pub(super) fn execute_batch(
                 continue;
             }
 
-            if let Some(sig) = SignalGuard::received() {
-                interrupted = Some(sig);
-                outcomes.insert(action.id.clone(), Outcome::Cancelled { partial: false });
-                continue;
-            }
-
-            if interrupted.is_some() {
-                outcomes.insert(action.id.clone(), Outcome::Cancelled { partial: false });
-                continue;
-            }
-
-            #[cfg(target_os = "macos")]
             if action.scope == Scope::System {
-                if !outcomes.contains_key(&action.id) {
-                    progress.task_started(task_num, "Cleaning macOS system files", 1, 1);
-                    let results = scopes::system::execute(&built.plan, opts);
-                    let failed = results.values().any(|outcome| !outcome.succeeded());
-                    has_error |= failed;
-                    progress.task_done(task_num, failed);
-                    outcomes.extend(results);
+                if system_task.is_none() {
+                    progress.scope_child_started(
+                        Scope::System,
+                        task_num,
+                        "Cleaning macOS system files",
+                        1,
+                        1,
+                    );
+                    if interrupted.is_none() {
+                        if let Some(sig) = SignalGuard::received() {
+                            interrupted = Some(sig);
+                        }
+                    }
+                    if interrupted.is_some() {
+                        progress.task_finished(task_num, &Outcome::Cancelled { partial: false });
+                    } else {
+                        #[cfg(target_os = "macos")]
+                        {
+                            let results = scopes::system::execute(&built.plan, opts);
+                            let failed = results.values().any(|outcome| !outcome.succeeded());
+                            has_error |= failed;
+                            outcomes.extend(results);
+                            progress.task_done_with_detail(task_num, failed, None);
+                        }
+                        #[cfg(not(target_os = "macos"))]
+                        {
+                            progress.task_done_with_detail(task_num, false, None);
+                        }
+                    }
+                    system_task = Some(task_num);
                 }
-                continue;
-            }
-
-            // Skip dependents whose dependencies failed/skipped.
-            if let Some(failed_dep) = built.plan.blocked_by_dependency(action, &outcomes) {
-                outcomes.insert(
-                    action.id.clone(),
-                    Outcome::Skipped {
-                        reason: format!("dependency `{failed_dep}` did not succeed"),
-                    },
-                );
+                if !outcomes.contains_key(&action.id) {
+                    outcomes.insert(action.id.clone(), Outcome::Cancelled { partial: false });
+                }
                 continue;
             }
 
@@ -140,8 +144,27 @@ pub(super) fn execute_batch(
             } else {
                 &action.display
             };
-            let label = format!("{} · {name}", action.scope.display_label());
-            progress.task_started(task_num, &label, step as u64 + 1, total);
+            progress.scope_child_started(action.scope, task_num, name, step as u64 + 1, total);
+
+            if let Some(sig) = SignalGuard::received() {
+                interrupted = Some(sig);
+            }
+            if interrupted.is_some() {
+                let outcome = Outcome::Cancelled { partial: false };
+                progress.task_finished(task_num, &outcome);
+                outcomes.insert(action.id.clone(), outcome);
+                continue;
+            }
+
+            // Skip dependents whose dependencies failed/skipped.
+            if let Some(failed_dep) = built.plan.blocked_by_dependency(action, &outcomes) {
+                let outcome = Outcome::Skipped {
+                    reason: format!("dependency `{failed_dep}` did not succeed"),
+                };
+                progress.task_finished(task_num, &outcome);
+                outcomes.insert(action.id.clone(), outcome);
+                continue;
+            }
 
             let expected_root = built.expected_roots.get(&action.id).copied();
             let blocking_exes = built
@@ -177,26 +200,25 @@ pub(super) fn execute_batch(
                     interrupted = Some(sig);
                 }
             }
+            let task = (1u64 << 60) + offset;
+            progress.scope_child_started(Scope::Nix, task, "Cleaning Nix", 1, 1);
             if interrupted.is_some() {
                 for action_idx in &deferred_helper {
                     let action = &built.plan.actions[*action_idx];
                     outcomes.insert(action.id.clone(), Outcome::Cancelled { partial: false });
                 }
+                progress.task_finished(task, &Outcome::Cancelled { partial: false });
             } else {
                 let meta = built
                     .helper_meta
                     .as_ref()
                     .expect("deferred helper actions only exist when helper metadata is present");
                 // The helper reports results only after the entire transaction.
-                let task = (1u64 << 60) + offset;
-                progress.task_started(task, "Cleaning Nix", 1, 1);
                 let batch = execute_helper_batch(built, meta, opts, &outcomes);
-                progress.task_done(
-                    task,
-                    !batch
-                        .as_ref()
-                        .is_ok_and(|b| b.status != HelperStatus::Partial),
-                );
+                let helper_failed = !batch
+                    .as_ref()
+                    .is_ok_and(|b| b.status != HelperStatus::Partial);
+                progress.task_done_with_detail(task, helper_failed, None);
                 match batch {
                     Ok(batch) => {
                         if batch.status == HelperStatus::Partial {
@@ -240,6 +262,7 @@ pub(super) fn execute_batch(
                             )
                         });
                         if !has_prior_mutation {
+                            progress.finish_fallback_scopes();
                             progress.finish();
                             return Err((code, msg));
                         }
@@ -267,6 +290,7 @@ pub(super) fn execute_batch(
         }
     }
 
+    progress.finish_fallback_scopes();
     progress.finish();
 
     let after_samples = if opts.sample_volumes {

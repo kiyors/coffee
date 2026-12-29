@@ -135,21 +135,27 @@ impl Palette {
     }
 
     /// Render a horizontal `━`/`─` bar of `width` cells filled to `fraction`.
+    ///
+    /// Mirrors rom's half-cell leading edge: the last filled cell is `╸` so a
+    /// gap always separates the heavy fill from the light track.
     pub fn bar(self, fraction: f64, width: usize, fill_sgr: &str) -> String {
         let clamped = if fraction.is_finite() {
             fraction.clamp(0.0, 1.0)
         } else {
             0.0
         };
-        let filled = (clamped * width as f64).round() as usize;
+        let filled = ((clamped * width as f64).floor() as usize).min(width);
+        let mut out = String::new();
+        if filled > 0 {
+            let mut fill = glyph::BAR_FILL.repeat(filled - 1);
+            fill.push('╸');
+            out.push_str(&self.paint(fill_sgr, &fill));
+        }
         let empty = width.saturating_sub(filled);
-        let fill_str = glyph::BAR_FILL.repeat(filled);
-        let empty_str = glyph::BAR_EMPTY.repeat(empty);
-        format!(
-            "{}{}",
-            self.paint(fill_sgr, &fill_str),
-            self.dim(&empty_str)
-        )
+        if empty > 0 {
+            out.push_str(&self.dim(&glyph::BAR_EMPTY.repeat(empty)));
+        }
+        out
     }
 }
 
@@ -163,7 +169,7 @@ mod tests {
         assert_eq!(pal.bold("hi"), "hi");
         assert_eq!(pal.dim("hi"), "hi");
         assert_eq!(pal.bold_cyan("hi"), "hi");
-        assert_eq!(pal.bar(0.5, 8, "32"), "━━━━────");
+        assert_eq!(pal.bar(0.5, 8, "32"), "━━━╸────");
         assert!(!pal.bar(0.5, 8, "32").contains('\x1b'));
     }
 
@@ -173,8 +179,8 @@ mod tests {
         assert_eq!(pal.bold(""), "");
         assert_eq!(pal.green("ok"), "\x1b[32mok\x1b[0m");
         let bar = pal.bar(0.5, 8, "32");
-        assert_eq!(crate::strip_ansi(&bar), "━━━━────");
-        assert!(bar.contains("\x1b[32m━━━━\x1b[0m"));
+        assert_eq!(crate::strip_ansi(&bar), "━━━╸────");
+        assert!(bar.contains("\x1b[32m━━━╸\x1b[0m"));
         assert!(bar.contains("\x1b[2m────\x1b[0m"));
     }
 
@@ -182,7 +188,7 @@ mod tests {
     fn bar_clamps_out_of_range_and_non_finite_fractions() {
         let pal = Palette::new(false);
         assert_eq!(pal.bar(-1.0, 4, "32"), "────");
-        assert_eq!(pal.bar(2.0, 4, "32"), "━━━━");
+        assert_eq!(pal.bar(2.0, 4, "32"), "━━━╸");
         assert_eq!(pal.bar(f64::NAN, 4, "32"), "────");
         assert_eq!(pal.bar(f64::INFINITY, 4, "32"), "────");
     }

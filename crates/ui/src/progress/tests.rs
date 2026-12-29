@@ -170,8 +170,27 @@ fn indeterminate_progress_has_no_fraction_or_eta_and_animates_spinner() {
     assert_eq!(task.eta(at(5)), None);
     assert!(model.spinner_frame(at(5)).is_some());
     let f0 = model.spinner_frame(SystemTime::UNIX_EPOCH);
-    let f1 = model.spinner_frame(SystemTime::UNIX_EPOCH + Duration::from_millis(100));
+    let f_before = model.spinner_frame(SystemTime::UNIX_EPOCH + Duration::from_millis(79));
+    let f1 = model.spinner_frame(SystemTime::UNIX_EPOCH + Duration::from_millis(80));
+    assert_eq!(f0, f_before);
     assert_ne!(f0, f1);
+    let mut frame = f0.unwrap();
+    let mut seen = vec![frame];
+    for step in 1..8 {
+        let next = model
+            .spinner_frame(SystemTime::UNIX_EPOCH + Duration::from_millis(80 * step))
+            .unwrap();
+        assert_ne!(frame, next);
+        if step < 7 {
+            assert!(!seen.contains(&next));
+        }
+        seen.push(next);
+        frame = next;
+    }
+    assert_eq!(
+        model.spinner_frame(SystemTime::UNIX_EPOCH + Duration::from_millis(640)),
+        f0
+    );
 }
 
 #[test]
@@ -377,4 +396,61 @@ fn live_rows_cap_depth_at_three_and_do_not_animate_hidden_rows() {
         .collect();
     assert_eq!(completed_rows.len(), 2);
     assert!(completed_rows.iter().all(|r| !r.animating));
+}
+
+#[test]
+fn task_detail_updates_parent_without_faking_progress_and_marks_state_change() {
+    let mut model = ProgressModel::new(RunId(1), "clean");
+    model.apply(ProgressEvent::RunStarted {
+        run_id: RunId(1),
+        title: "coffee clean".into(),
+        at: at(0),
+    });
+    model.apply(ProgressEvent::TaskQueued {
+        id: TaskId(102),
+        parent: None,
+        label: "App caches".into(),
+        progress: None,
+        detail: None,
+    });
+    model.apply(ProgressEvent::TaskStarted {
+        id: TaskId(102),
+        parent: None,
+        label: "App caches".into(),
+        progress: None,
+        detail: None,
+        at: at(1),
+    });
+    let progress_before = model.task(TaskId(102)).unwrap().progress;
+    let detail_event = ProgressEvent::TaskDetail {
+        id: TaskId(102),
+        detail: Some("3 items".into()),
+        at: at(2),
+    };
+    assert!(detail_event.is_critical());
+    assert!(detail_event.is_state_change());
+    assert_eq!(model.apply(detail_event), vec![TaskId(102)]);
+    let task = model.task(TaskId(102)).unwrap();
+    assert_eq!(task.detail.as_deref(), Some("3 items"));
+    assert_eq!(task.progress, progress_before);
+    assert_eq!(task.state, TaskState::Running);
+
+    // A repeated detail is a no-op so the caller can skip redrawing.
+    assert_eq!(
+        model.apply(ProgressEvent::TaskDetail {
+            id: TaskId(102),
+            detail: Some("3 items".into()),
+            at: at(3),
+        }),
+        Vec::<TaskId>::new()
+    );
+    assert_eq!(
+        model.apply(ProgressEvent::TaskDetail {
+            id: TaskId(102),
+            detail: None,
+            at: at(4),
+        }),
+        vec![TaskId(102)]
+    );
+    assert_eq!(model.task(TaskId(102)).unwrap().detail, None);
 }

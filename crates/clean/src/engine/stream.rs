@@ -62,16 +62,6 @@ pub fn clean_as_discovered(
             if let Some(code) = SignalGuard::received() {
                 return Err((code, "coffee: cleanup interrupted".into()));
             }
-            // Keep the background scan out of view between individual actions.
-            let task = (1u64 << 61) + offset;
-            if let Some(action) = built.plan.actions.first() {
-                progress.task_started(
-                    task,
-                    action.scope.display_label(),
-                    0,
-                    built.plan.actions.len() as u64,
-                );
-            }
             let _ = ready.send(());
             if opts.sample_volumes {
                 // The summary uses only the earliest reading for each pool.
@@ -84,9 +74,6 @@ pub fn clean_as_discovered(
                 &mut progress.worker(),
                 offset,
             )?;
-            if !built.plan.actions.is_empty() {
-                progress.task_done(task, result.exit_code != CleanExitCode::Complete);
-            }
             offset += built.plan.actions.len().max(1) as u64;
             let code = result.exit_code;
             batches.push((built.plan, result));

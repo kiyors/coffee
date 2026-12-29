@@ -239,7 +239,13 @@ fn run_purge_inner(args: &PurgeArgs, after_clean: bool) -> CleanExitCode {
         && warnings.is_empty()
         && !args.verbose
     {
-        println!("No eligible project artifacts.");
+        let use_color = report::resolve_color_stdout(args.no_color, config_snap.config.ui.color);
+        let pal = ui::Palette::new(use_color);
+        println!(
+            "\n{}\n  {} No eligible project artifacts.",
+            pal.bold("Project artifacts"),
+            pal.dim("•")
+        );
         return CleanExitCode::Complete;
     }
     #[cfg(feature = "live")]

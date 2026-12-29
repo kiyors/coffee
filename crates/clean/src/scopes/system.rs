@@ -85,6 +85,8 @@ impl File {
 #[derive(Default, Serialize, Deserialize)]
 struct Scan {
     files: Vec<File>,
+    #[serde(default)]
+    protected: BTreeSet<PathBuf>,
     unreadable: BTreeSet<PathBuf>,
     busy: usize,
     limited: bool,
@@ -262,14 +264,35 @@ pub(crate) fn discover(input: &PlanBuildInput<'_>, processes: &ProcessSnapshot) 
             format!("Kept {count} local snapshots. Review with tmutil listlocalsnapshots /."),
         );
     }
-    if !scan.unreadable.is_empty() {
-        out.incomplete = !local;
+    if !scan.protected.is_empty() {
+        let count = scan.protected.len();
+        let noun = if count == 1 { "location" } else { "locations" };
         note(
             &mut out,
             "system-protected",
             format!(
-                "{} system locations were inaccessible. Use --verbose to inspect them.",
-                scan.unreadable.len()
+                "Skipped {count} macOS-protected system {noun} (SIP, Data Vault, or Full Disk Access). Run `coffee clean system --dry-run --verbose` to inspect."
+            ),
+        );
+        for path in scan.protected {
+            exclude(
+                &mut out,
+                Scope::System,
+                path,
+                ExclusionReason::UnknownProbe,
+                "macOS-protected (SIP, Data Vault, or Full Disk Access)",
+            );
+        }
+    }
+    if !scan.unreadable.is_empty() {
+        out.incomplete = !local;
+        let count = scan.unreadable.len();
+        let noun = if count == 1 { "location" } else { "locations" };
+        note(
+            &mut out,
+            "system-unreadable",
+            format!(
+                "Could not inspect {count} system {noun} due to an I/O error. Run `coffee clean system --dry-run --verbose` to inspect."
             ),
         );
         for path in scan.unreadable {
@@ -291,10 +314,11 @@ pub(crate) fn discover(input: &PlanBuildInput<'_>, processes: &ProcessSnapshot) 
         );
     }
     if scan.busy > 0 {
+        let noun = if scan.busy == 1 { "file" } else { "files" };
         note(
             &mut out,
             "system-busy",
-            format!("Kept {} open system files.", scan.busy),
+            format!("Kept {} open system {noun}.", scan.busy),
         );
     }
     for f in scan.files {

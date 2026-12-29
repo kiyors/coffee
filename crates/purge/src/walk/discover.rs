@@ -1,5 +1,6 @@
 use super::candidates::evaluate_candidate;
 use super::*;
+use clean::plan::Outcome;
 
 /// Inputs required to run purge discovery across resolved roots.
 pub struct DiscoveryContext<'a> {
@@ -43,7 +44,13 @@ pub fn discover_purge_candidates(
     )
 }
 
-/// Walk each effective root while reporting per-root live progress (`⏸` -> `▸` -> `✓`).
+/// Scope parent row shared with `clean`'s scope task numbering.
+const PURGE_TASK_ID: u64 = 100 + Scope::Purge.order_rank() as u64;
+
+/// Root scan rows sit below the scope parent and clear the action range.
+const ROOT_TASK_BASE: u64 = 200;
+
+/// Walk each effective root while reporting live progress under one scope row.
 pub fn discover_purge_candidates_with_progress(
     roots: &[EffectiveRoot],
     ctx: &DiscoveryContext<'_>,
@@ -57,19 +64,27 @@ pub fn discover_purge_candidates_with_progress(
     // never emit duplicate actions for the same candidate.
     let mut seen_dirs = BTreeSet::new();
 
-    const ROOT_TASK_BASE: u64 = 100;
+    let parent_id = PURGE_TASK_ID;
+    let parent_label = Scope::Purge.display_label();
+    progress.task_queued_in(None, parent_id, parent_label, 0);
+    progress.task_started_in(None, parent_id, parent_label, 0, 0);
+    for (idx, root) in roots.iter().enumerate() {
+        let label = ui::text::sanitize_os_str(root.physical.as_os_str());
+        progress.task_queued_in(Some(parent_id), ROOT_TASK_BASE + idx as u64, &label, 0);
+    }
+
     for (idx, root) in roots.iter().enumerate() {
         let task_id = ROOT_TASK_BASE + idx as u64;
-        if ctx.cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+        if result.cancelled
+            || ctx.cancel.is_some_and(|c| c.load(Ordering::Relaxed))
+            || clean::engine::SignalGuard::received().is_some()
+        {
             result.cancelled = true;
             progress.task_skipped(task_id, Some("cancelled"));
             continue;
         }
-        let label = format!(
-            "Scanning project artifacts · {}",
-            ui::text::sanitize_os_str(root.physical.as_os_str())
-        );
-        progress.task_started_in(None, task_id, &label, 0, 0);
+        let label = ui::text::sanitize_os_str(root.physical.as_os_str());
+        progress.task_started_in(Some(parent_id), task_id, &label, 0, 0);
         let before_count = result.actions.len();
 
         let root_fd = match open_root_no_follow(&root.physical) {
@@ -120,16 +135,35 @@ pub fn discover_purge_candidates_with_progress(
             &mut next_id,
             &mut result,
         );
-        let found = result.actions.len().saturating_sub(before_count);
-        let detail = if found == 0 {
-            "none found".to_string()
-        } else {
-            format!("{found} found")
-        };
-        progress.task_done_with_detail(task_id, false, Some(&detail));
+        let found_total = result.actions.len();
+        progress.task_detail(parent_id, Some(&found_detail(found_total)));
+        if result.cancelled {
+            progress.task_skipped(task_id, Some("cancelled"));
+            continue;
+        }
+        let found = found_total.saturating_sub(before_count);
+        progress.task_done_with_detail(task_id, false, Some(&found_detail(found)));
+    }
+
+    let detail = found_detail(result.actions.len());
+    progress.task_detail(parent_id, Some(&detail));
+    if result.cancelled {
+        progress.task_finished(parent_id, &Outcome::Cancelled { partial: false });
+    } else if result.had_unreadable {
+        progress.task_done_with_detail(parent_id, true, Some(&detail));
+    } else {
+        progress.task_done_with_detail(parent_id, false, Some(&detail));
     }
 
     result
+}
+
+fn found_detail(found: usize) -> String {
+    if found == 0 {
+        "none found".to_string()
+    } else {
+        format!("{found} found")
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -208,18 +208,29 @@ impl Walker {
         }
     }
 
+    fn record_error(&mut self, path: PathBuf, err: &crate::safety::path::PathSafetyError) {
+        if err.is_permission_denied() {
+            self.scan.protected.insert(path);
+        } else {
+            self.scan.unreadable.insert(path);
+        }
+    }
+
     fn root(&mut self, root: &Path, family: Family, depth: usize) {
         let fd = match open_root_no_follow(root) {
             Ok(fd) => fd,
             Err(e) if e.kind == PathErrorKind::NotFound => return,
-            Err(_) => {
-                self.scan.unreadable.insert(root.into());
+            Err(e) => {
+                self.record_error(root.into(), &e);
                 return;
             }
         };
-        let Ok(stat) = fstat_fd(fd.as_fd(), root) else {
-            self.scan.unreadable.insert(root.into());
-            return;
+        let stat = match fstat_fd(fd.as_fd(), root) {
+            Ok(stat) => stat,
+            Err(e) => {
+                self.record_error(root.into(), &e);
+                return;
+            }
         };
         if stat.uid != self.uid || stat.is_dataless() {
             return;
@@ -237,9 +248,12 @@ impl Walker {
         depth: usize,
     ) {
         let here = root.join(rel);
-        let Ok(names) = read_dir_entries(fd, &here) else {
-            self.scan.unreadable.insert(here);
-            return;
+        let names = match read_dir_entries(fd, &here) {
+            Ok(names) => names,
+            Err(e) => {
+                self.record_error(here, &e);
+                return;
+            }
         };
         // A missing timestamp could hide the latest index. Keep ties too.
         let newest = if family == Documentation && rel.as_os_str().is_empty() {
@@ -281,8 +295,8 @@ impl Walker {
             let st = match fstatat_nofollow(fd, &name, &full) {
                 Ok(s) => s,
                 Err(e) if e.kind == PathErrorKind::NotFound => continue,
-                Err(_) => {
-                    self.scan.unreadable.insert(here.clone());
+                Err(e) => {
+                    self.record_error(full, &e);
                     continue;
                 }
             };
@@ -296,9 +310,12 @@ impl Walker {
                 continue;
             }
             if st.is_dir() && depth > 1 && descend(family, &relative) {
-                let Ok(child) = open_dir_at_nofollow(fd, &name, &full) else {
-                    self.scan.unreadable.insert(full);
-                    continue;
+                let child = match open_dir_at_nofollow(fd, &name, &full) {
+                    Ok(child) => child,
+                    Err(e) => {
+                        self.record_error(full, &e);
+                        continue;
+                    }
                 };
                 if fstat_fd(child.as_fd(), &full)
                     .is_ok_and(|s| s.uid == self.uid && s.identity.matches_node(&st.identity))

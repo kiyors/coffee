@@ -236,6 +236,17 @@ impl ProgressModel {
                 }
                 vec![id]
             }
+            ProgressEvent::TaskDetail { id, detail, at: _ } => {
+                let Some(&idx) = self.index.get(&id) else {
+                    return Vec::new();
+                };
+                let task = &mut self.tasks[idx];
+                if task.detail == detail {
+                    return Vec::new();
+                }
+                task.detail = detail;
+                vec![id]
+            }
             ProgressEvent::TaskFinished {
                 id,
                 outcome,

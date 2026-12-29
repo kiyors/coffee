@@ -204,3 +204,108 @@ fn hardlink_and_sparse_accounting_during_discovery() {
         est.logical
     );
 }
+
+#[cfg(feature = "live")]
+#[test]
+fn discover_with_progress_groups_roots_under_purge_scope() {
+    use crate::walk::discover_purge_candidates_with_progress;
+    use ui::live::event_channel_with_capacity;
+    use ui::progress::{ProgressEvent, ProgressModel, RunId, TaskState};
+
+    let dir = TestDir::new("walk-progress-hierarchy");
+    let home = dir.path().join("home");
+    let root_a = home.join("dev-a");
+    let root_b = home.join("dev-b");
+    let now = SystemTime::now();
+    let old = old_time(now);
+
+    write_old_file(&root_a.join("app/Cargo.toml"), b"x", old);
+    write_old_file(&root_a.join("app/Cargo.lock"), b"x", old);
+    write_old_file(&root_a.join("app/target/out"), b"hello", old);
+    set_mtime(&root_a.join("app/target"), old);
+    fs::create_dir_all(&root_b).unwrap();
+
+    let wl = Whitelist::empty();
+    let enabled: BTreeSet<&'static str> = ["target"].into_iter().collect();
+    let git = FakeGitRunner::default();
+    let launchd = LaunchAgentSnapshot::disabled(dir.path().join("la"));
+    let ctx = default_ctx(&home, &wl, &enabled, now, &NoProcessProbe, &git, &launchd);
+
+    let (tx, rx) = event_channel_with_capacity(64);
+    let mut sink = clean::engine::ProgressSink::with_events(tx);
+    let res = discover_purge_candidates_with_progress(
+        &[one_root(&root_a), one_root(&root_b)],
+        &ctx,
+        &mut sink,
+    );
+    drop(sink);
+    assert_eq!(res.actions.len(), 1);
+
+    let mut model = ProgressModel::new(RunId(1), "coffee purge");
+    model.apply(ProgressEvent::RunStarted {
+        run_id: RunId(1),
+        title: "coffee purge".into(),
+        at: now,
+    });
+    for event in rx.drain() {
+        model.apply(event);
+    }
+
+    let parents: Vec<_> = model
+        .tasks()
+        .iter()
+        .filter(|t| t.parent.is_none())
+        .collect();
+    assert_eq!(parents.len(), 1);
+    let parent = parents[0];
+    assert_eq!(parent.label, Scope::Purge.display_label());
+    assert_eq!(parent.state, TaskState::Done);
+    assert_eq!(parent.detail.as_deref(), Some("1 found"));
+
+    let children: Vec<_> = model
+        .tasks()
+        .iter()
+        .filter(|t| t.parent == Some(parent.id))
+        .collect();
+    assert_eq!(children.len(), 2);
+    assert_eq!(children[0].state, TaskState::Done);
+    assert_eq!(children[0].detail.as_deref(), Some("1 found"));
+    assert_eq!(children[1].state, TaskState::Done);
+    assert_eq!(children[1].detail.as_deref(), Some("none found"));
+
+    // Pre-cancelled discovery skips roots and marks the parent cancelled.
+    let cancel = AtomicBool::new(true);
+    let mut cancelled_ctx = default_ctx(&home, &wl, &enabled, now, &NoProcessProbe, &git, &launchd);
+    cancelled_ctx.cancel = Some(&cancel);
+    let (tx_cancel, rx_cancel) = event_channel_with_capacity(64);
+    let mut sink_cancel = clean::engine::ProgressSink::with_events(tx_cancel);
+    let cancelled = discover_purge_candidates_with_progress(
+        &[one_root(&root_a), one_root(&root_b)],
+        &cancelled_ctx,
+        &mut sink_cancel,
+    );
+    drop(sink_cancel);
+    assert!(cancelled.cancelled);
+
+    let mut cancel_model = ProgressModel::new(RunId(2), "coffee purge");
+    cancel_model.apply(ProgressEvent::RunStarted {
+        run_id: RunId(2),
+        title: "coffee purge".into(),
+        at: now,
+    });
+    for event in rx_cancel.drain() {
+        cancel_model.apply(event);
+    }
+    let parent = cancel_model
+        .tasks()
+        .iter()
+        .find(|t| t.parent.is_none())
+        .expect("missing purge parent");
+    assert_eq!(parent.state, TaskState::Cancelled);
+    assert_eq!(parent.detail.as_deref(), Some("none found"));
+    assert!(cancel_model
+        .tasks()
+        .iter()
+        .filter(|t| t.parent == Some(parent.id))
+        .all(|t| t.state == TaskState::Skipped && t.detail.as_deref() == Some("cancelled")));
+}

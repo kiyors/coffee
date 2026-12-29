@@ -1,4 +1,5 @@
 use super::nix_discovery::discover_nix_scope;
+use super::progress::PROC_TASK_ID;
 use super::*;
 
 /// Shared discovery and sealing path used by BOTH dry-run and real runs.
@@ -27,9 +28,6 @@ pub(super) fn discover_batches(
     let mut combined = DiscoveryOutput::default();
     let mut pending_helper: Option<PendingHelper> = None;
 
-    const PROC_TASK_ID: u64 = 1;
-    const SCOPE_TASK_BASE: u64 = 100;
-
     let has_non_nix = input.scopes.iter().any(|&s| s != Scope::Nix);
     let only_trash_needs_processes = input.scopes.contains(&Scope::Trash)
         && input
@@ -51,6 +49,9 @@ pub(super) fn discover_batches(
     };
     let process_snapshot = if needs_process_snapshot {
         progress.task_started_in(None, PROC_TASK_ID, "Checking running processes", 0, 0);
+        for &scope in input.scopes {
+            progress.scope_prepare(scope);
+        }
         match probe.snapshot(false) {
             Ok(snap) if !snap.unreadable_pids().is_empty() => {
                 progress.task_done_with_detail(PROC_TASK_ID, true, Some("incomplete"));
@@ -118,16 +119,27 @@ pub(super) fn discover_batches(
             }
         }
     } else {
+        for &scope in input.scopes {
+            progress.scope_prepare(scope);
+        }
         None
     };
 
     for (idx, &scope) in input.scopes.iter().enumerate() {
         if SignalGuard::received().is_some() {
+            for &pending_scope in &input.scopes[idx..] {
+                progress.scope_scan_done(
+                    pending_scope,
+                    false,
+                    true,
+                    "cancelled",
+                    &scope_count_detail(0),
+                    0,
+                );
+            }
             break;
         }
-        let task_id = SCOPE_TASK_BASE + idx as u64;
-        let label = format!("Scanning {}", scope.display_label());
-        progress.task_started_in(None, task_id, &label, 0, 0);
+        progress.scope_start(scope);
 
         let mut skipped = false;
         // An empty or inaccessible Trash also leaves the snapshot absent
@@ -140,7 +152,14 @@ pub(super) fn discover_batches(
                 Scope::External => {
                     let snap = process_snapshot.as_ref().expect("checked above");
                     let Some(volume) = input.external_path else {
-                        progress.task_done_with_detail(task_id, true, Some("missing --path"));
+                        progress.scope_scan_done(
+                            scope,
+                            true,
+                            false,
+                            "missing --path",
+                            &scope_count_detail(0),
+                            0,
+                        );
                         return Err(PlanBuildError::Failed(
                             "coffee: external requires --path <VOLUME>".into(),
                         ));
@@ -148,7 +167,14 @@ pub(super) fn discover_batches(
                     match scopes::external::discover(input, snap, volume) {
                         Ok(out) => out,
                         Err(msg) => {
-                            progress.task_done_with_detail(task_id, true, Some("refused"));
+                            progress.scope_scan_done(
+                                scope,
+                                true,
+                                false,
+                                "refused",
+                                &scope_count_detail(0),
+                                0,
+                            );
                             return Err(PlanBuildError::Refused(msg));
                         }
                     }
@@ -161,7 +187,14 @@ pub(super) fn discover_batches(
                         match scopes::trash::discover(input, snap) {
                             Ok(out) => out,
                             Err(msg) => {
-                                progress.task_done_with_detail(task_id, true, Some("refused"));
+                                progress.scope_scan_done(
+                                    scope,
+                                    true,
+                                    false,
+                                    "refused",
+                                    &scope_count_detail(0),
+                                    0,
+                                );
                                 return Err(PlanBuildError::Refused(msg));
                             }
                         }
@@ -174,9 +207,17 @@ pub(super) fn discover_batches(
                 ),
                 #[cfg(not(target_os = "macos"))]
                 Scope::System => {
+                    progress.scope_scan_done(
+                        scope,
+                        true,
+                        false,
+                        "unsupported",
+                        &scope_count_detail(0),
+                        0,
+                    );
                     return Err(PlanBuildError::Refused(
                         "coffee: system cleanup requires macOS. Omit the system scope.".into(),
-                    ))
+                    ));
                 }
                 Scope::Tools => scopes::tools::discover(
                     input,
@@ -250,7 +291,14 @@ pub(super) fn discover_batches(
                 }
                 Scope::Nix => {
                     let Some(nix_input) = input.nix.as_ref() else {
-                        progress.task_done_with_detail(task_id, true, Some("missing options"));
+                        progress.scope_scan_done(
+                            scope,
+                            true,
+                            false,
+                            "missing options",
+                            &scope_count_detail(0),
+                            0,
+                        );
                         return Err(PlanBuildError::Failed(
                             "coffee: internal error: `nix` scope selected without Nix options; rerun `coffee clean nix ...`".into(),
                         ));
@@ -303,7 +351,14 @@ pub(super) fn discover_batches(
                                 DiscoveryOutput::default()
                             }
                             Err(err) => {
-                                progress.task_done_with_detail(task_id, true, Some("error"));
+                                progress.scope_scan_done(
+                                    scope,
+                                    true,
+                                    false,
+                                    "error",
+                                    &scope_count_detail(0),
+                                    0,
+                                );
                                 return Err(err);
                             }
                         }
@@ -314,13 +369,27 @@ pub(super) fn discover_batches(
                     match scopes::orphans::discover(input, snap) {
                         Ok(out) => out,
                         Err(msg) => {
-                            progress.task_done_with_detail(task_id, true, Some("refused"));
+                            progress.scope_scan_done(
+                                scope,
+                                true,
+                                false,
+                                "refused",
+                                &scope_count_detail(0),
+                                0,
+                            );
                             return Err(PlanBuildError::Refused(msg));
                         }
                     }
                 }
                 Scope::Purge | Scope::Uninstall => {
-                    progress.task_done_with_detail(task_id, true, Some("invalid scope"));
+                    progress.scope_scan_done(
+                        scope,
+                        true,
+                        false,
+                        "invalid scope",
+                        &scope_count_detail(0),
+                        0,
+                    );
                     return Err(PlanBuildError::Failed(
                         "coffee: use the separate purge or uninstall command".into(),
                     ));
@@ -329,14 +398,19 @@ pub(super) fn discover_batches(
         };
 
         let found = scope_out.actions.len();
-        let detail = scope_count_detail(found);
-        if skipped {
-            progress.task_skipped(task_id, Some(&detail));
+        let count_detail = scope_count_detail(found);
+        let incomplete = scope_out.incomplete;
+        let scan_detail = if skipped {
+            "skipped"
+        } else if incomplete {
+            "incomplete"
         } else {
-            progress.task_done_with_detail(task_id, scope_out.incomplete, Some(&detail));
-        }
+            "complete"
+        };
 
         if let Some(sender) = stream {
+            let helper_targets = helper_target_temp_ids(pending_helper.as_ref());
+            let mut deferred_pending = 0usize;
             // Shared files must be measured together before either link is
             // removed. Keep every dependency graph (Nix, Trash) in one batch.
             if matches!(
@@ -346,6 +420,9 @@ pub(super) fn discover_batches(
                 scope_out.actions.retain(|action| {
                     if action.estimate.shared_links == 0 {
                         return true;
+                    }
+                    if !helper_targets.contains(&action.id) && action.scope != Scope::System {
+                        deferred_pending += 1;
                     }
                     combined.actions.push(action.clone());
                     if let Some(id) = scope_out.expected_roots.remove(action.id.as_str()) {
@@ -361,16 +438,80 @@ pub(super) fn discover_batches(
             }
             // Finish shared file cleanup before the package managers prune
             // their own stores. No later scope can contribute a hardlink.
-            if scope != Scope::Tools && (!scope_out.actions.is_empty() || pending_helper.is_some())
-            {
-                let batch = seal(input, scope_out, pending_helper.take())?;
+            let send_now = scope != Scope::Tools
+                && (!scope_out.actions.is_empty() || pending_helper.is_some());
+            let pending_children = if scope == Scope::Tools || send_now {
+                expected_batch_children(&scope_out.actions, &helper_targets) + deferred_pending
+            } else {
+                deferred_pending
+            };
+            if send_now {
+                let batch = match seal(input, scope_out, pending_helper.take()) {
+                    Ok(batch) => batch,
+                    Err(err) => {
+                        progress.scope_scan_done(scope, true, false, "error", &count_detail, 0);
+                        return Err(err);
+                    }
+                };
+                progress.scope_scan_done(
+                    scope,
+                    incomplete,
+                    skipped,
+                    scan_detail,
+                    &count_detail,
+                    pending_children,
+                );
                 sender.send(batch)?;
                 continue;
             }
+            progress.scope_scan_done(
+                scope,
+                incomplete,
+                skipped,
+                scan_detail,
+                &count_detail,
+                pending_children,
+            );
+            combined.extend(scope_out);
+            continue;
         }
+
+        progress.scope_scan_done(scope, incomplete, skipped, scan_detail, &count_detail, 0);
         combined.extend(scope_out);
     }
     seal(input, combined, pending_helper)
+}
+
+/// Action IDs that the helper will execute as one grouped child task.
+fn helper_target_temp_ids(pending: Option<&PendingHelper>) -> BTreeSet<ActionId> {
+    let Some(pending) = pending else {
+        return BTreeSet::new();
+    };
+    let mut ids: BTreeSet<ActionId> = pending.link_action_ids.values().cloned().collect();
+    if pending.base_policy.gc {
+        ids.insert(ActionId("nix-gc".into()));
+    }
+    if pending.base_policy.optimise {
+        ids.insert(ActionId("nix-optimise".into()));
+    }
+    ids
+}
+
+/// Number of child tasks `execute_batch` will emit for a batch of actions.
+fn expected_batch_children(actions: &[Action], helper_targets: &BTreeSet<ActionId>) -> usize {
+    let mut generic = 0usize;
+    let mut has_system = false;
+    let mut has_helper = false;
+    for action in actions {
+        if helper_targets.contains(&action.id) {
+            has_helper = true;
+        } else if action.scope == Scope::System {
+            has_system = true;
+        } else {
+            generic += 1;
+        }
+    }
+    generic + usize::from(has_system) + usize::from(has_helper)
 }
 
 fn seal(

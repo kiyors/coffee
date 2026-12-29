@@ -4,6 +4,7 @@
 //! supports cancellation flags and per-artifact timeouts, honors dependencies, and returns
 //! deterministic `BTreeMap<ActionId, Outcome>`.
 
+use clean::engine::ProgressSink;
 use clean::plan::{
     Action, ActionId, CommandKind, Exclusion, Outcome, Plan, PlanError, PolicySnapshot, Scope,
     Sink, Warning,
@@ -12,6 +13,12 @@ use clean::safety::path::{current_uid, delete_verified_beneath, DeleteOptions, D
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
+
+/// Scope parent row shared with `clean`'s scope task numbering.
+const PURGE_TASK_ID: u64 = 100 + Scope::Purge.order_rank() as u64;
+
+/// Action rows sit below the scope parent and clear its task ID.
+const ACTION_TASK_BASE: u64 = 1000;
 
 /// Error produced by a [`DeleteSink`] execution attempt.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,7 +166,7 @@ pub fn execute_purge_plan(
 }
 
 pub(super) fn execute_with_progress(
-    progress: &mut clean::engine::ProgressSink,
+    progress: &mut ProgressSink,
     plan: &Plan,
     sink: &dyn DeleteSink,
     revalidate: Option<&RevalidateFn<'_>>,
@@ -171,68 +178,132 @@ pub(super) fn execute_with_progress(
     let mut outcomes: BTreeMap<ActionId, Outcome> = BTreeMap::new();
 
     let total = order.len() as u64;
+    let parent_id = PURGE_TASK_ID;
+    let parent_label = Scope::Purge.display_label();
+    progress.task_queued_in(None, parent_id, parent_label, 0);
+    progress.task_started_in(None, parent_id, parent_label, 0, total);
+    progress.task_detail(parent_id, Some(&count_detail(total as usize)));
+
+    let mut removed = 0usize;
+    let mut failed = 0usize;
+    let mut cancelled = 0usize;
+    let mut skipped = 0usize;
     for (step, idx) in order.into_iter().enumerate() {
         let action = &plan.actions[idx];
-        let task_id = step as u64 + 1;
-        progress.task_started(
+        let task_id = ACTION_TASK_BASE + step as u64;
+        progress.task_started_in(
+            Some(parent_id),
             task_id,
-            &format!("Purging {}", action.display),
-            task_id,
+            &action.display,
+            step as u64 + 1,
             total,
         );
 
-        if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed))
+        let outcome = if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed))
             || clean::engine::SignalGuard::received().is_some()
         {
-            let outcome = Outcome::Cancelled { partial: false };
-            progress.task_finished(task_id, &outcome);
-            outcomes.insert(action.id.clone(), outcome);
-            continue;
-        }
-
-        if let Some(reason) = plan.blocked_by_dependency(action, &outcomes) {
-            let outcome = Outcome::Skipped { reason };
-            progress.task_finished(task_id, &outcome);
-            outcomes.insert(action.id.clone(), outcome);
-            continue;
-        }
-
-        if let Some(check) = revalidate {
-            if let Err(reason) = check(action) {
-                let outcome = Outcome::Skipped { reason };
-                progress.task_finished(task_id, &outcome);
-                outcomes.insert(action.id.clone(), outcome);
-                continue;
+            Outcome::Cancelled { partial: false }
+        } else if let Some(reason) = plan.blocked_by_dependency(action, &outcomes) {
+            Outcome::Skipped { reason }
+        } else if let Some(check) = revalidate {
+            match check(action) {
+                Err(reason) => Outcome::Skipped { reason },
+                Ok(()) => execute_action(sink, action, uid, cancel, plan.policy.dry_run),
             }
-        }
-
-        if plan.policy.dry_run {
-            let outcome = Outcome::Skipped {
-                reason: "dry-run".to_string(),
-            };
-            progress.task_finished(task_id, &outcome);
-            outcomes.insert(action.id.clone(), outcome);
-            continue;
-        }
-
-        let outcome = match sink.delete(action, uid, action.timeout, cancel) {
-            Ok(report) => Outcome::Removed {
-                logical: report.estimate.logical,
-                allocated: report.estimate.allocated,
-                files: report.estimate.files,
-                shared_links: report.estimate.shared_links,
-            },
-            Err(DeleteError::Failed { error, partial }) => Outcome::Failed { error, partial },
-            Err(DeleteError::TimedOut { partial }) => Outcome::TimedOut { partial },
-            Err(DeleteError::Cancelled { partial }) => Outcome::Cancelled { partial },
-            Err(DeleteError::Skipped { reason }) => Outcome::Skipped { reason },
+        } else {
+            execute_action(sink, action, uid, cancel, plan.policy.dry_run)
         };
+
+        match &outcome {
+            Outcome::Removed { .. }
+            | Outcome::Trashed { .. }
+            | Outcome::Unlinked
+            | Outcome::OwnerCompleted { .. } => removed += 1,
+            Outcome::Failed { .. } | Outcome::TimedOut { .. } => failed += 1,
+            Outcome::Cancelled { .. } => cancelled += 1,
+            Outcome::Skipped { .. } => skipped += 1,
+        }
         progress.task_finished(task_id, &outcome);
         outcomes.insert(action.id.clone(), outcome);
+        progress.task_progress(parent_id, step as u64 + 1, total);
+        progress.task_detail(
+            parent_id,
+            Some(&outcome_detail(removed, failed, cancelled, skipped)),
+        );
     }
 
     clean::accounting::reconcile_outcomes(&plan.actions, &mut outcomes);
+    let detail = if total == 0 {
+        "nothing to purge".to_string()
+    } else {
+        outcome_detail(removed, failed, cancelled, skipped)
+    };
+    if failed > 0 {
+        progress.task_done_with_detail(parent_id, true, Some(&detail));
+    } else if cancelled > 0 {
+        progress.task_detail(parent_id, Some(&detail));
+        progress.task_finished(parent_id, &Outcome::Cancelled { partial: false });
+    } else if skipped > 0 {
+        progress.task_skipped(parent_id, Some(&detail));
+    } else {
+        progress.task_done_with_detail(parent_id, false, Some(&detail));
+    }
     Ok(outcomes)
+}
+
+fn execute_action(
+    sink: &dyn DeleteSink,
+    action: &Action,
+    uid: u32,
+    cancel: Option<&AtomicBool>,
+    dry_run: bool,
+) -> Outcome {
+    if dry_run {
+        return Outcome::Skipped {
+            reason: "dry-run".to_string(),
+        };
+    }
+    match sink.delete(action, uid, action.timeout, cancel) {
+        Ok(report) => Outcome::Removed {
+            logical: report.estimate.logical,
+            allocated: report.estimate.allocated,
+            files: report.estimate.files,
+            shared_links: report.estimate.shared_links,
+        },
+        Err(DeleteError::Failed { error, partial }) => Outcome::Failed { error, partial },
+        Err(DeleteError::TimedOut { partial }) => Outcome::TimedOut { partial },
+        Err(DeleteError::Cancelled { partial }) => Outcome::Cancelled { partial },
+        Err(DeleteError::Skipped { reason }) => Outcome::Skipped { reason },
+    }
+}
+
+fn count_detail(count: usize) -> String {
+    match count {
+        0 => "nothing to purge".into(),
+        1 => "1 item".into(),
+        n => format!("{n} items"),
+    }
+}
+
+fn outcome_detail(removed: usize, failed: usize, cancelled: usize, skipped: usize) -> String {
+    let mut parts = Vec::new();
+    if removed > 0 {
+        parts.push(format!("{removed} removed"));
+    }
+    if failed > 0 {
+        parts.push(format!("{failed} failed"));
+    }
+    if cancelled > 0 {
+        parts.push(format!("{cancelled} cancelled"));
+    }
+    if skipped > 0 {
+        parts.push(format!("{skipped} skipped"));
+    }
+    if parts.is_empty() {
+        "nothing to purge".to_string()
+    } else {
+        parts.join(", ")
+    }
 }
 
 /// Convenience helper computing whether a purge execution finished completely vs partially.

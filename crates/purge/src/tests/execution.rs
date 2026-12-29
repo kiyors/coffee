@@ -267,3 +267,115 @@ fn package_json_workspaces_and_stray_record_and_failed_partial() {
     );
     assert!(has_partial_or_failed(&outcomes));
 }
+
+#[cfg(feature = "live")]
+#[test]
+fn execute_with_progress_groups_actions_under_purge_scope() {
+    use crate::execute::execute_with_progress;
+    use ui::live::event_channel_with_capacity;
+    use ui::progress::{ProgressEvent, ProgressModel, RunId, TaskState};
+
+    let dir = TestDir::new("execute-progress-hierarchy");
+    let home = dir.path().join("home");
+    let root = home.join("dev");
+    let now = SystemTime::now();
+    let old = old_time(now);
+
+    for name in ["a", "b"] {
+        write_old_file(&root.join(name).join("Cargo.toml"), b"x", old);
+        write_old_file(&root.join(name).join("Cargo.lock"), b"x", old);
+        write_old_file(&root.join(name).join("target/out"), b"hello", old);
+        set_mtime(&root.join(name).join("target"), old);
+    }
+
+    let wl = Whitelist::empty();
+    let enabled: BTreeSet<&'static str> = ["target"].into_iter().collect();
+    let git = FakeGitRunner::default();
+    let launchd = LaunchAgentSnapshot::disabled(dir.path().join("la"));
+    let ctx = default_ctx(&home, &wl, &enabled, now, &NoProcessProbe, &git, &launchd);
+    let res = discover_purge_candidates(&[one_root(&root)], &ctx);
+    assert_eq!(res.actions.len(), 2);
+
+    let plan = build_purge_plan(
+        sample_policy(false),
+        res.actions.clone(),
+        Vec::new(),
+        Vec::new(),
+        now,
+    )
+    .unwrap();
+    let (tx, rx) = event_channel_with_capacity(64);
+    let mut sink = clean::engine::ProgressSink::with_events(tx);
+    let outcomes = execute_with_progress(&mut sink, &plan, &DirectDeleteSink, None, None).unwrap();
+    drop(sink);
+    assert!(outcomes
+        .values()
+        .all(|o| matches!(o, Outcome::Removed { .. })));
+
+    let mut model = ProgressModel::new(RunId(1), "coffee purge");
+    model.apply(ProgressEvent::RunStarted {
+        run_id: RunId(1),
+        title: "coffee purge".into(),
+        at: now,
+    });
+    for event in rx.drain() {
+        model.apply(event);
+    }
+
+    let parents: Vec<_> = model
+        .tasks()
+        .iter()
+        .filter(|t| t.parent.is_none())
+        .collect();
+    assert_eq!(parents.len(), 1);
+    let parent = parents[0];
+    assert_eq!(parent.label, Scope::Purge.display_label());
+    assert_eq!(parent.state, TaskState::Done);
+    assert_eq!(parent.detail.as_deref(), Some("2 removed"));
+    let progress = parent.progress.expect("expected parent progress");
+    assert_eq!(progress.current, 2);
+    assert_eq!(progress.total, Some(2));
+
+    let children: Vec<_> = model
+        .tasks()
+        .iter()
+        .filter(|t| t.parent == Some(parent.id))
+        .collect();
+    assert_eq!(children.len(), 2);
+    assert!(children.iter().all(|t| t.state == TaskState::Done));
+
+    // Dry-run marks actions and parent as skipped without deleting anything.
+    let dry_plan = build_purge_plan(
+        sample_policy(true),
+        res.actions,
+        Vec::new(),
+        Vec::new(),
+        now,
+    )
+    .unwrap();
+    let (tx_dry, rx_dry) = event_channel_with_capacity(64);
+    let mut sink_dry = clean::engine::ProgressSink::with_events(tx_dry);
+    let dry_outcomes =
+        execute_with_progress(&mut sink_dry, &dry_plan, &DirectDeleteSink, None, None).unwrap();
+    drop(sink_dry);
+    assert!(dry_outcomes
+        .values()
+        .all(|o| matches!(o, Outcome::Skipped { .. })));
+
+    let mut dry_model = ProgressModel::new(RunId(2), "coffee purge");
+    dry_model.apply(ProgressEvent::RunStarted {
+        run_id: RunId(2),
+        title: "coffee purge".into(),
+        at: now,
+    });
+    for event in rx_dry.drain() {
+        dry_model.apply(event);
+    }
+    let parent = dry_model
+        .tasks()
+        .iter()
+        .find(|t| t.parent.is_none())
+        .expect("missing purge parent");
+    assert_eq!(parent.state, TaskState::Skipped);
+    assert_eq!(parent.detail.as_deref(), Some("2 skipped"));
+}

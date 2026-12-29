@@ -18,7 +18,7 @@ pub const MAX_ETA_SAMPLES: usize = 16;
 pub const MAX_LIVE_DEPTH: usize = 3;
 
 /// Interval between spinner frames while at least one visible task is running.
-pub const SPINNER_FRAME_INTERVAL: Duration = Duration::from_millis(100);
+pub const SPINNER_FRAME_INTERVAL: Duration = Duration::from_millis(80);
 
 /// Maximum number of recent log lines retained in memory.
 pub const MAX_RECENT_LOGS: usize = 64;
@@ -26,7 +26,7 @@ pub const MAX_RECENT_LOGS: usize = 64;
 /// Maximum number of recent warnings retained in memory.
 pub const MAX_RECENT_WARNINGS: usize = 64;
 
-const SPINNER_FRAMES: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+const SPINNER_FRAMES: [&str; 8] = ["⢹", "⢺", "⢼", "⣸", "⣇", "⡧", "⡗", "⡏"];
 
 /// Identifier for a run tracked by [`ProgressModel`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -319,6 +319,11 @@ pub enum ProgressEvent {
         detail: Option<String>,
         at: SystemTime,
     },
+    TaskDetail {
+        id: TaskId,
+        detail: Option<String>,
+        at: SystemTime,
+    },
     TaskFinished {
         id: TaskId,
         outcome: TaskOutcome,
@@ -351,6 +356,7 @@ impl ProgressEvent {
             Self::RunStarted { .. }
                 | Self::TaskQueued { .. }
                 | Self::TaskStarted { .. }
+                | Self::TaskDetail { .. }
                 | Self::TaskFinished { .. }
                 | Self::RunFinished { .. }
                 | Self::Warning { .. }
@@ -365,6 +371,7 @@ impl ProgressEvent {
             Self::RunStarted { .. }
                 | Self::TaskQueued { .. }
                 | Self::TaskStarted { .. }
+                | Self::TaskDetail { .. }
                 | Self::TaskFinished { .. }
                 | Self::RunFinished { .. }
         )

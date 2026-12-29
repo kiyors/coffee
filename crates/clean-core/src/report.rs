@@ -269,7 +269,9 @@ impl ReportMode {
                     verbose,
                 );
                 if human::use_compact_report(plan, verbose) {
-                    return writer.write_all(human::render_compact(&model, use_color).as_bytes());
+                    let steps = human::next_steps_for(plan, outcomes, status.as_str());
+                    return writer
+                        .write_all(human::render_compact(&model, &steps, use_color).as_bytes());
                 }
                 writer.write_all(
                     model

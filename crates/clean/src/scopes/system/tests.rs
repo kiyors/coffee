@@ -170,3 +170,28 @@ fn final_identity_recheck_survives_symlink_swap() {
     assert!(!results[&token].succeeded());
     assert!(path.is_symlink() && saved.exists());
 }
+
+#[test]
+fn scan_separates_protected_from_unreadable_and_defaults_on_old_json() {
+    let legacy = r#"{"files":[],"unreadable":["/tmp/io"],"busy":0,"limited":false}"#;
+    let decoded: Scan = serde_json::from_str(legacy).unwrap();
+    assert!(decoded.protected.is_empty());
+    assert_eq!(
+        decoded.unreadable,
+        BTreeSet::from([PathBuf::from("/tmp/io")])
+    );
+
+    let mut scan = Scan::default();
+    scan.protected
+        .insert(PathBuf::from("/Library/Caches/com.apple.aned"));
+    scan.unreadable.insert(PathBuf::from("/tmp/io-err"));
+    let roundtrip: Scan = serde_json::from_slice(&serde_json::to_vec(&scan).unwrap()).unwrap();
+    assert_eq!(
+        roundtrip.protected,
+        BTreeSet::from([PathBuf::from("/Library/Caches/com.apple.aned")])
+    );
+    assert_eq!(
+        roundtrip.unreadable,
+        BTreeSet::from([PathBuf::from("/tmp/io-err")])
+    );
+}

@@ -292,10 +292,11 @@ fi
         .unwrap();
     let text = String::from_utf8(bytes).unwrap();
     for expected in [
+        "Cleanup complete",
         "Unlinked 1 generation",
         "8.0 KiB reported by tools",
         "pnpm store prune",
-        "App caches",
+        "Developer caches",
         "pip downloads",
     ] {
         assert!(text.contains(expected), "{text}");
@@ -404,4 +405,123 @@ fn streaming_keeps_earlier_results_on_late_refusal_and_never_executes_dry_runs()
     assert_eq!(result.outcomes.len(), 1);
     assert!(plan.warnings.iter().any(|w| w.code == "stopped"));
     plan.validate().unwrap();
+}
+
+#[cfg(feature = "live")]
+#[test]
+fn streaming_and_fallback_execution_emit_scope_hierarchy() {
+    use ui::live::event_channel_with_capacity;
+    use ui::progress::{ProgressEvent, ProgressModel, RunId, TaskState};
+
+    fn apply_all(events: Vec<ProgressEvent>, title: &str) -> ProgressModel {
+        let mut model = ProgressModel::new(RunId(1), title);
+        model.apply(ProgressEvent::RunStarted {
+            run_id: RunId(1),
+            title: title.into(),
+            at: SystemTime::now(),
+        });
+        for event in events {
+            model.apply(event);
+        }
+        model
+    }
+
+    let sb = TempSandbox::new("stream-hierarchy");
+    let home = sb.mkdir("home");
+    let cache = sb.write("home/.cache/pip/wheels/test", b"cache");
+    let tmp = sb.mkdir("tmp");
+    let cfg = default_config_snap(&home);
+    let deny = Denylist::for_home(&home);
+    let mut probe = StaticProcessProbe::with_snapshot(ProcessSnapshot::from_records(vec![]));
+    let opts = ExecuteOptions {
+        home: &home,
+        expected_uid: current_uid(),
+        config: &cfg,
+        denylist: &deny,
+        sample_volumes: false,
+        helper_client: None,
+    };
+    let tmp_roots = vec![TmpRoot {
+        path: tmp,
+        kind: TmpRootKind::UserTmpDir,
+    }];
+    let input = PlanBuildInput {
+        home: &home,
+        scopes: &[Scope::Caches, Scope::Tmp],
+        dry_run: false,
+        permanent: false,
+        tmp_min_age: Duration::from_secs(86400),
+        expected_uid: current_uid(),
+        config: &cfg,
+        denylist: &deny,
+        cache_registry: None,
+        tmp_roots: Some(tmp_roots.clone()),
+        project_roots: None,
+        now: SystemTime::now(),
+        external_path: None,
+        nix: None,
+    };
+
+    let (tx, rx) = event_channel_with_capacity(256);
+    let mut sink = ProgressSink::with_events(tx);
+    let (plan, result) =
+        engine::clean_as_discovered(&input, &mut probe.clone(), &mut probe, &opts, &mut sink)
+            .unwrap();
+    drop(sink);
+    assert!(!cache.exists());
+    assert_eq!(result.exit_code, CleanExitCode::Complete);
+    assert_eq!(plan.actions.len(), 1);
+
+    let events = rx.drain();
+    let model = apply_all(events, "coffee clean");
+    let caches_parent = model
+        .tasks()
+        .iter()
+        .find(|t| t.parent.is_none() && t.label == Scope::Caches.display_label())
+        .expect("missing App caches parent");
+    assert_eq!(caches_parent.state, TaskState::Done);
+    assert_eq!(caches_parent.detail.as_deref(), Some("1 item"));
+    let caches_children: Vec<_> = model
+        .tasks()
+        .iter()
+        .filter(|t| t.parent == Some(caches_parent.id))
+        .collect();
+    assert!(caches_children.iter().any(|t| t.label == "Scanning"));
+    assert!(caches_children
+        .iter()
+        .any(|t| t.label != "Scanning" && t.state == TaskState::Done));
+
+    let tmp_parent = model
+        .tasks()
+        .iter()
+        .find(|t| t.parent.is_none() && t.label == Scope::Tmp.display_label())
+        .expect("missing Temporary files parent");
+    assert_eq!(tmp_parent.state, TaskState::Done);
+    assert_eq!(tmp_parent.detail.as_deref(), Some("nothing to clean"));
+    assert!(model
+        .tasks()
+        .iter()
+        .any(|t| t.parent == Some(tmp_parent.id) && t.label == "Scanning"));
+
+    // Executing a sealed plan without prior discovery creates and closes a fallback scope.
+    let cache2 = sb.write("home/.cache/pip/wheels/test2", b"cache2");
+    let built = engine::discover_and_seal_plan(&input, &mut probe.clone()).unwrap();
+    let (tx2, rx2) = event_channel_with_capacity(256);
+    let mut sink2 = ProgressSink::with_events(tx2);
+    let exec_res = engine::execute_plan(&built, &opts, &mut probe, &mut sink2).unwrap();
+    drop(sink2);
+    assert!(!cache2.exists());
+    assert_eq!(exec_res.exit_code, CleanExitCode::Complete);
+
+    let fallback_model = apply_all(rx2.drain(), "coffee clean");
+    let fallback_parent = fallback_model
+        .tasks()
+        .iter()
+        .find(|t| t.parent.is_none() && t.label == Scope::Caches.display_label())
+        .expect("missing fallback App caches parent");
+    assert_eq!(fallback_parent.state, TaskState::Done);
+    assert!(fallback_model
+        .tasks()
+        .iter()
+        .any(|t| t.parent == Some(fallback_parent.id) && t.state == TaskState::Done));
 }

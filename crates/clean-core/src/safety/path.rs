@@ -145,6 +145,8 @@ pub struct PathSafetyError {
     pub message: String,
     /// True only when at least one `unlinkat` succeeded before failure.
     pub partial: bool,
+    /// Underlying errno when the failure came from an OS call.
+    pub raw_os_error: Option<i32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,6 +168,7 @@ impl PathSafetyError {
             path: path.into(),
             message: message.into(),
             partial: false,
+            raw_os_error: None,
         }
     }
 
@@ -174,9 +177,16 @@ impl PathSafetyError {
         self
     }
 
+    /// True when the OS denied access (`EPERM` or `EACCES`), such as macOS SIP,
+    /// Data Vaults, or Full Disk Access restrictions.
+    pub const fn is_permission_denied(&self) -> bool {
+        matches!(self.raw_os_error, Some(libc::EPERM | libc::EACCES))
+    }
+
     fn io(path: impl Into<PathBuf>, err: io::Error, action: &str) -> Self {
         let p = path.into();
-        let kind = match err.raw_os_error() {
+        let raw_os_error = err.raw_os_error();
+        let kind = match raw_os_error {
             Some(libc::ENOENT) => PathErrorKind::NotFound,
             Some(libc::ELOOP) => PathErrorKind::SymlinkEncountered,
             _ => PathErrorKind::Io,
@@ -186,6 +196,7 @@ impl PathSafetyError {
             message: format!("coffee: failed to {action} `{}`: {err}", p.display()),
             path: p,
             partial: false,
+            raw_os_error,
         }
     }
 }
