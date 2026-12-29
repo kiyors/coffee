@@ -378,6 +378,30 @@ impl Denylist {
         if ctx.allow_trash_contents && rule.label == "user Trash" {
             return is_strictly_beneath_norm(candidate, &rule.path);
         }
+        if ctx.allow_media_contents {
+            let bases = [&self.home, &self.home_phys];
+            if rule.label == "user Group Containers" {
+                return bases.iter().any(|home| {
+                    is_strictly_beneath_norm(
+                        candidate,
+                        &home.join(
+                            "Library/Group Containers/group.net.whatsapp.WhatsApp.shared/Message/Media",
+                        ),
+                    )
+                });
+            }
+            if rule.label == "user Downloads" {
+                return bases.iter().any(|home| {
+                    [
+                        "Downloads/WhatsApp",
+                        "Downloads/WhatsApp/Delete",
+                        "Downloads/Delete",
+                    ]
+                    .iter()
+                    .any(|rel| is_strictly_beneath_norm(candidate, &home.join(rel)))
+                });
+            }
+        }
         false
     }
 

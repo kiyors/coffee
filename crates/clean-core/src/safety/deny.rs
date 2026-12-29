@@ -37,6 +37,9 @@ pub struct DenyContext {
     pub allow_app_bundle: bool,
     /// Permit entries strictly beneath `~/.Trash` (used exclusively by the `trash` scope).
     pub allow_trash_contents: bool,
+    /// Permit entries strictly beneath fixed WhatsApp media / Downloads cleanup roots
+    /// (used exclusively by the confirmation-gated `media` scope).
+    pub allow_media_contents: bool,
     /// Permit targets beneath known cloud-synced roots (requires `--allow-cloud`).
     pub allow_cloud: bool,
 }
