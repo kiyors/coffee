@@ -9,6 +9,11 @@ let
   forgePins = lib.importJSON ../../data/rust/forge.json;
   hasBlazeSystem = lib.elem pkgs.stdenv.hostPlatform.system coffee.blaze.systems;
   hasForge = rust.forgeSupports rust.stable;
+  forgeWindow = helpers.window forgePins;
+  forgeBacksStable = release: builtins.elem rust.stable.version release.rustc_toolchains;
+  forgeCompatible = builtins.filter forgeBacksStable forgeWindow;
+  expectedForge = builtins.elemAt forgeCompatible (builtins.length forgeCompatible - 1);
+  oldestForge = builtins.head forgeWindow;
 
   src = ./hello;
 
@@ -236,7 +241,7 @@ in
         # Not `forge --version | grep -q`: the sandbox's stdenv sets pipefail,
         # so grep closing the pipe early would fail the build with SIGPIPE.
         forge --version > forge-version.txt
-        grep -qF "forge v${forgePins.latest}" forge-version.txt
+        grep -qF "forge v${expectedForge.version}" forge-version.txt
         # The wrapped rustc and the backend's marker must agree.
         forge doctor
         cp -r ${./hello} hello
@@ -251,17 +256,20 @@ in
   # window; a toolchain no pinned release backs is rejected at evaluation
   # time, naming the releases it does back.
   rust-forge-resolve =
-    let
-      window = helpers.window forgePins;
-      oldest = (builtins.head window).version;
-    in
     assert rust.forgeSupports rust.stable;
     assert (rust.forge { }).drvPath == (rust.forge { toolchain = rust.stable; }).drvPath;
-    assert (rust.forge { version = forgePins.latest; }).drvPath == (rust.forge { }).drvPath;
-    # The window keeps a project on the release it named before the pins moved.
-    assert (rust.forge { version = oldest; }).version == oldest;
+    assert (rust.forge { inherit (expectedForge) version; }).drvPath == (rust.forge { }).drvPath;
+    # The window keeps a project on the release it named before the pins moved,
+    # and rejects one built for an older rustc than the default stable.
+    assert (
+      if forgeBacksStable oldestForge then
+        (rust.forge { inherit (oldestForge) version; }).version == oldestForge.version
+      else
+        rejected (rust.forge { inherit (oldestForge) version; })
+    );
     assert
-      (rust.forge { version = lib.versions.majorMinor forgePins.latest; }).version == forgePins.latest;
+      (rust.forge { version = lib.versions.majorMinor expectedForge.version; }).version
+      == expectedForge.version;
     assert rejected (rust.forge { version = "0.0.0"; });
     assert rejected (
       rust.forge {
