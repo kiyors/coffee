@@ -68,10 +68,9 @@ jobs:
           restore-keys: |
             release-cargo-${{ matrix.name }}-
 
-      # Written with cargo from the repo root: `cargo build --release
-      # -p coffee --locked`, plus `--target` for every cross build. These
-      # tarballs are what the update workflow runs, so `net` (`update` and
-      # `pin`) is named here rather than left to Cargo's default features.
+      # Written with cargo from the repo root. These tarballs match
+      # `packages.coffee-full` (with `net` enabled explicitly) because the
+      # update workflow also runs them.
       - name: Build and package
         env:
           TARGETS: ${{ matrix.targets }}

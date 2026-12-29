@@ -15,8 +15,7 @@ cd dev && nix flake check                 # git hooks (treefmt, gitleaks)
 nix shell .#rust.stock -c cargo test --workspace                         # unit tests
 nix shell .#rust.stock -c cargo test -p init --test sync                 # source sync pairs (skipped inside the restricted CLI package build)
 nix shell .#rust.stock -c cargo clippy --workspace --all-targets         # lints
-nix shell .#rust.stock -c cargo build -p coffee --no-default-features                  # minimal build (init/add/toolchain doctor)
-nix shell .#rust.stock -c cargo build -p coffee --no-default-features --features maint # user build (no update/pin)
+nix shell .#rust.stock -c cargo build -p coffee --no-default-features                  # user build (no update/pin/upstream)
 actionlint                                # the workflows
 shellcheck scripts/linux-from-macos.sh
 ```

@@ -8,40 +8,25 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-default = ["net", "maint"]
-# `update` and `pin`, and everything they download and hash with. Without it
-# the binary skips compiling ring's C and rustls.
-net = ["dep:pins", "up?/http"]
-# Machine maintenance subcommands (`reap-zombies`, `clean`, `purge`, `uninstall`, hidden legacy
-# `clean-tmp`/`clean-clutter`/`clean-files`, `space`, `up`,
-# `generate-completion`, and the system checks in `doctor`).
-maint = [
-  "dep:clap_complete",
-  "dep:clean",
-  "clean/live",
-  "dep:purge",
-  "purge/live",
-  "dep:uninstall",
-  "uninstall/live",
-  "dep:reap",
-  "dep:space",
-  "dep:up",
-  "doctor/system",
-]
+default = ["net"]
+# `update`, `pin`, and `up --pins`, plus everything they download and hash
+# with. Without it the binary skips compiling `pins`, `upstream`, ring's C, and
+# rustls.
+net = ["dep:pins", "up/http"]
 
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
-clap_complete = { workspace = true, optional = true }
-clean = { workspace = true, optional = true }
-purge = { workspace = true, optional = true }
-doctor.workspace = true
+clap_complete.workspace = true
+clean = { workspace = true, features = ["live"] }
+purge = { workspace = true, features = ["live"] }
+doctor = { workspace = true, features = ["system"] }
 init.workspace = true
 pins = { workspace = true, optional = true }
-reap = { workspace = true, optional = true }
-space = { workspace = true, optional = true }
-uninstall = { workspace = true, optional = true }
-up = { workspace = true, optional = true }
+reap.workspace = true
+space.workspace = true
+uninstall = { workspace = true, features = ["live"] }
+up.workspace = true
 
 [lints]
 workspace = true

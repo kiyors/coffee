@@ -347,16 +347,16 @@ fn the_mirror_still_matches_the_real_cli() {
     has("#[arg(long)]\n        check: bool,");
     has("#[arg(long, default_value = \".\")]\n        root: PathBuf,");
     has("#[cfg(feature = \"net\")]\n    #[command(subcommand)]\n    Pin(Pin),");
-    has("#[cfg(feature = \"maint\")]\n    ReapZombies(reap::ReapArgs),");
-    has("#[cfg(feature = \"maint\")]\n    Clean(Box<clean::CleanArgs>),");
-    has("#[cfg(feature = \"maint\")]\n    Purge(purge::PurgeArgs),");
-    has("#[cfg(feature = \"maint\")]\n    Uninstall(uninstall::UninstallArgs),");
-    has("#[cfg(feature = \"maint\")]\n    #[command(name = \"system-cleanup\", hide = true)]");
-    has("#[cfg(feature = \"maint\")]\n    #[command(hide = true)]\n    CleanTmp(clean::LegacyTmpArgs),");
-    has("#[cfg(feature = \"maint\")]\n    #[command(name = \"clean-clutter\", alias = \"clean-files\", hide = true)]\n    CleanClutter(clean::LegacyClutterArgs),");
-    has("#[cfg(feature = \"maint\")]\n    Space(space::SpaceArgs),");
-    has("#[cfg(feature = \"maint\")]\n    Up(UpCliArgs),");
-    has("#[cfg(feature = \"maint\")]\n    GenerateCompletion(CompletionArgs),");
+    has("ReapZombies(reap::ReapArgs),");
+    has("Clean(Box<clean::CleanArgs>),");
+    has("Purge(purge::PurgeArgs),");
+    has("Uninstall(uninstall::UninstallArgs),");
+    has("#[command(name = \"system-cleanup\", hide = true)]");
+    has("#[command(hide = true)]\n    CleanTmp(clean::LegacyTmpArgs),");
+    has("#[command(name = \"clean-clutter\", alias = \"clean-files\", hide = true)]\n    CleanClutter(clean::LegacyClutterArgs),");
+    has("Space(space::SpaceArgs),");
+    has("Up(UpCliArgs),");
+    has("GenerateCompletion(CompletionArgs),");
     has("#[cfg(not(feature = \"net\"))]\n    #[command(external_subcommand)]\n    Missing(Vec<String>),");
     // The exact help lines the Nix check greps, and the pointer it greps in
     // the user build's error for `pin` and `update`.

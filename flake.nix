@@ -79,14 +79,16 @@
         }
       );
 
-      # `nix run github:kiyors/coffee` is the user CLI: `init`, `add` and
-      # `doctor`. The maintainer commands `update` and `pin` are in
-      # `coffee-full`, which CI runs.
+      # `nix run github:kiyors/coffee` is the user CLI: `init`, `add`,
+      # `doctor`, and the maintenance commands (`clean`, `purge`, `uninstall`,
+      # `reap-zombies`, `space`, `up`, `generate-completion`). The maintainer
+      # commands `update` and `pin` (plus `up --pins` and the TLS stack) are
+      # in `coffee-full`, which CI runs.
       apps = forAllSystems (system: {
         default = {
           type = "app";
           program = nixpkgs.lib.getExe coffee.${system}.cli;
-          meta.description = "the coffee CLI: `init`, `add` and `doctor`";
+          meta.description = "the coffee CLI: `init`, `add`, `doctor`, and maintenance commands";
         };
       });
 

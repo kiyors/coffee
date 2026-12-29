@@ -41,7 +41,7 @@ coffee clean caches -n --json
 
 ## Command tree and scopes
 
-Both packaged variants (`coffee` and `coffee-full`) include these commands (also aliased as `co`). A raw Cargo build with `--no-default-features` omits them unless you enable `--features maint`.
+Both variants (`coffee` and `coffee-full`) include these commands (also aliased as `co`).
 
 | Command                                           | Purpose                                                                                          | Effect                                                                                | Platforms     |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- | ------------- |

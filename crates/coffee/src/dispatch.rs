@@ -2,9 +2,6 @@ use super::*;
 
 pub(super) fn run() -> Result<ExitCode> {
     match Cli::parse().command {
-        #[cfg(not(feature = "maint"))]
-        Command::Doctor(_) => doctor::run(),
-        #[cfg(feature = "maint")]
         Command::Doctor(args) => match args.subcommand {
             Some(DoctorSubcommand::Toolchains) => Ok(exit_from_bool(doctor::run_ok()?)),
             Some(DoctorSubcommand::System(sys_args)) => {
@@ -64,27 +61,17 @@ pub(super) fn run() -> Result<ExitCode> {
             templates::add(template.as_deref())?;
             Ok(ExitCode::SUCCESS)
         }
-        #[cfg(feature = "maint")]
         Command::ReapZombies(args) => Ok(exit_from_bool(reap::run(&args))),
-        #[cfg(feature = "maint")]
         Command::Clean(args) => Ok(purge::run::run_clean(*args)),
-        #[cfg(feature = "maint")]
         Command::Purge(args) => Ok(purge::run_purge(&args)),
-        #[cfg(feature = "maint")]
         Command::Uninstall(args) => Ok(uninstall::run_uninstall(&args)),
-        #[cfg(feature = "maint")]
         Command::SystemCleanup { .. } => Ok(clean::run_removed_system_cleanup()),
-        #[cfg(feature = "maint")]
         Command::CleanTmp(args) => Ok(clean::run_legacy_tmp(args)),
-        #[cfg(feature = "maint")]
         Command::CleanClutter(args) => Ok(clean::run_legacy_clutter(args)),
-        #[cfg(feature = "maint")]
         Command::NixHelper => Ok(clean::run_nix_helper()),
-        #[cfg(all(feature = "maint", target_os = "macos"))]
+        #[cfg(target_os = "macos")]
         Command::SystemHelper => Ok(clean::scopes::system::run_helper()),
-        #[cfg(feature = "maint")]
         Command::Space(args) => Ok(exit_from_bool(space::run(&args))),
-        #[cfg(feature = "maint")]
         Command::Up(args) => {
             #[cfg(feature = "net")]
             if let Some(what) = args.pins {
@@ -98,7 +85,6 @@ pub(super) fn run() -> Result<ExitCode> {
             }
             Ok(exit_from_bool(up::run(&args.local)))
         }
-        #[cfg(feature = "maint")]
         Command::GenerateCompletion(args) => {
             let mut command = Cli::command();
             generate(

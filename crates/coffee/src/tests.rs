@@ -27,7 +27,6 @@ fn the_command_definition_is_internally_consistent() {
     Cli::command().debug_assert();
 }
 
-#[cfg(feature = "maint")]
 #[test]
 fn maintenance_subcommands_parse_with_aliases() {
     for argv in [

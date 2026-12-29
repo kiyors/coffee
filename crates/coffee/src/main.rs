@@ -1,5 +1,5 @@
 //! `coffee`: start a toolchain flake, diagnose its environment, maintain the
-//! machine (`maint`), and refresh the repo's pins (`net`).
+//! machine, and refresh the repo's pins (`net`).
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -7,11 +7,7 @@ use std::process::ExitCode;
 #[cfg(feature = "net")]
 use anyhow::bail;
 use anyhow::Result;
-use clap::{Args, Parser, Subcommand};
-
-#[cfg(feature = "maint")]
-use clap::CommandFactory;
-#[cfg(feature = "maint")]
+use clap::{Args, CommandFactory, Parser, Subcommand};
 use clap_complete::{generate, Shell};
 
 use init::templates;
@@ -25,24 +21,14 @@ use pins::{pin, update};
 #[derive(Parser)]
 #[command(name = "coffee", version, arg_required_else_help = true)]
 #[cfg_attr(
-    all(feature = "net", feature = "maint"),
+    feature = "net",
     command(
         about = "Start a toolchain flake, diagnose its environment, maintain the machine and refresh Coffee and Co's pins"
     )
 )]
 #[cfg_attr(
-    all(not(feature = "net"), feature = "maint"),
+    not(feature = "net"),
     command(about = "Start a toolchain flake, diagnose its environment and maintain the machine")
-)]
-#[cfg_attr(
-    all(feature = "net", not(feature = "maint")),
-    command(
-        about = "Start a toolchain flake, diagnose its environment and refresh Coffee and Co's pins"
-    )
-)]
-#[cfg_attr(
-    all(not(feature = "net"), not(feature = "maint")),
-    command(about = "Start a toolchain flake and diagnose its environment")
 )]
 struct Cli {
     #[command(subcommand)]
@@ -50,39 +36,32 @@ struct Cli {
 }
 
 #[derive(Debug, Args)]
-#[cfg_attr(feature = "maint", command(args_conflicts_with_subcommands = true))]
+#[command(args_conflicts_with_subcommands = true)]
 struct DoctorCliArgs {
-    #[cfg(feature = "maint")]
     #[command(subcommand)]
     subcommand: Option<DoctorSubcommand>,
 
     /// Run only project toolchain checks
-    #[cfg(feature = "maint")]
     #[arg(long, default_value_t = false, conflicts_with = "system")]
     toolchains: bool,
 
     /// Run only machine maintenance checks
-    #[cfg(feature = "maint")]
     #[arg(long, default_value_t = false, conflicts_with = "toolchains")]
     system: bool,
 
     /// Also list processes that `reap-zombies` would target right now
-    #[cfg(feature = "maint")]
     #[arg(long, default_value_t = false)]
     reap_candidates: bool,
 
     /// Exit non-zero when a maintenance warning or failure is reported
-    #[cfg(feature = "maint")]
     #[arg(long, default_value_t = false)]
     strict: bool,
 
     /// Only print maintenance warnings and failures
-    #[cfg(feature = "maint")]
     #[arg(short, long, default_value_t = false)]
     quiet: bool,
 }
 
-#[cfg(feature = "maint")]
 #[derive(Debug, Subcommand)]
 enum DoctorSubcommand {
     /// Run only project toolchain checks
@@ -91,7 +70,6 @@ enum DoctorSubcommand {
     System(doctor::system::DoctorArgs),
 }
 
-#[cfg(feature = "maint")]
 #[derive(Debug, Args)]
 struct CompletionArgs {
     #[arg(value_enum)]
@@ -104,7 +82,6 @@ struct CompletionArgs {
 
 /// Arguments for `coffee up`. With `net`, also accepts `--pins [SCOPE]` to
 /// refresh `coffee`'s own `data/` pins via `pins::update`.
-#[cfg(feature = "maint")]
 #[derive(Debug, Args)]
 struct UpCliArgs {
     #[command(flatten)]
@@ -158,7 +135,7 @@ enum Command {
     },
     /// Check that the toolchains on PATH work: cargo is the fork, and Node.js,
     /// Python, Go, Zig, Deno and Elm match the project; also checks machine
-    /// maintenance health when built with `maint`
+    /// maintenance health
     Doctor(DoctorCliArgs),
     /// Write a flake.nix in this directory from its project files; with a
     /// directory, create a new project there from a template instead
@@ -182,51 +159,40 @@ enum Command {
     #[command(subcommand)]
     Pin(Pin),
     /// Reap stale, CPU-heavy orphaned developer processes
-    #[cfg(feature = "maint")]
     ReapZombies(reap::ReapArgs),
     /// Clean without a review prompt, including old Nix generations. Preview with --dry-run
     ///
     /// A full interactive run ends with a project purge picker if artifacts qualify.
     /// Nothing starts selected. Use --no-purge to skip it. The --yes flag never purges projects.
-    #[cfg(feature = "maint")]
     Clean(Box<clean::CleanArgs>),
     /// Select project artifacts interactively and permanently delete only the confirmed selection
-    #[cfg(feature = "maint")]
     Purge(purge::PurgeArgs),
     /// Uninstall macOS apps and their owned data, using Trash by default
-    #[cfg(feature = "maint")]
     Uninstall(uninstall::UninstallArgs),
     /// Removed legacy command (kept hidden to emit migration guidance)
-    #[cfg(feature = "maint")]
     #[command(name = "system-cleanup", hide = true)]
     SystemCleanup {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true, hide = true)]
         _args: Vec<String>,
     },
     /// Deprecated alias for `coffee clean tmp`
-    #[cfg(feature = "maint")]
     #[command(hide = true)]
     CleanTmp(clean::LegacyTmpArgs),
     /// Deprecated alias for `coffee clean clutter`
-    #[cfg(feature = "maint")]
     #[command(name = "clean-clutter", alias = "clean-files", hide = true)]
     CleanClutter(clean::LegacyClutterArgs),
     /// Hidden privileged Nix helper (versioned JSON on stdin)
-    #[cfg(feature = "maint")]
     #[command(name = "__nix-helper", hide = true)]
     NixHelper,
-    #[cfg(all(feature = "maint", target_os = "macos"))]
+    #[cfg(target_os = "macos")]
     #[command(name = "__system-helper", hide = true)]
     SystemHelper,
     /// Report which directories are using the most disk space
-    #[cfg(feature = "maint")]
     Space(space::SpaceArgs),
     /// Update self-maintained Nix packages (`pkgs/`) and overlays (`overlays/`),
     /// or `coffee`'s own `data/` pins with `--pins` (`net`)
-    #[cfg(feature = "maint")]
     Up(UpCliArgs),
     /// Generate shell completions
-    #[cfg(feature = "maint")]
     GenerateCompletion(CompletionArgs),
     // The user build (`packages.coffee`, what `nix run
     // github:kiyors/coffee` runs) leaves out `update` and `pin`, so
@@ -324,7 +290,6 @@ fn format_error(err: &anyhow::Error) -> String {
     }
 }
 
-#[cfg(feature = "maint")]
 fn exit_from_bool(succeeded: bool) -> ExitCode {
     if succeeded {
         ExitCode::SUCCESS

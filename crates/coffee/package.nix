@@ -6,8 +6,8 @@
   rustPlatform,
   installShellFiles,
   # false is the user build (the `net` feature off): `init`, `add`, `doctor`,
-  # and the maintenance commands (`maint`), without `update` and `pin` and the
-  # rustls and ring they compile.
+  # and the maintenance commands, without `update`, `pin`, `up --pins`, and
+  # the rustls/ring/upstream stack they compile.
   net ? true,
 }:
 let
@@ -19,7 +19,6 @@ rustPlatform.buildRustPackage {
   pname = manifest.package.name + lib.optionalString net "-full";
   inherit (workspace.workspace.package) version;
   buildNoDefaultFeatures = !net;
-  buildFeatures = lib.optionals (!net) [ "maint" ];
 
   # The workspace root is the repo root, so the source is cut down to what
   # cargo reads: a README or Nix edit must not rebuild the CLI. gpg.rs

@@ -395,19 +395,18 @@ cut down to the Cargo manifests, `crates/` without Nix or Markdown, and
 
 The workspace contains fifteen crates split by capability:
 
-- `crates/coffee`: the `coffee` binary, purely clap and dispatch (plus `generate-completion`
-  when `maint` is enabled). Its default features are `net` and `maint`:
+- `crates/coffee`: the `coffee` binary, purely clap and dispatch (plus `generate-completion`).
+  Its only feature flag is `net` (enabled by default):
   - `net` enables `pins` (`update`, `pin`), `up/http` (`upstream::http`), and the TLS/GPG/hashing
     stack (`upstream`). The user build (`cli`, `packages.coffee`, `apps.default`) builds with
-    `--no-default-features --features maint`, leaving out `pins` and `upstream`.
-  - `maint` enables the machine maintenance crates below (`reap-zombies`, `clean`,
-    `purge`, `uninstall`, `space`, `up`, `generate-completion`, and the
-    system checks in unified `doctor`). A bare `--no-default-features` build compiles only `init`,
-    `add`, and toolchain `doctor`.
+    `--no-default-features`, leaving out `pins` and `upstream`.
+  - All machine maintenance commands (`reap-zombies`, `clean`, `purge`, `uninstall`, `space`, `up`,
+    `generate-completion`, and the system checks in unified `doctor`) are always included in both
+    variants.
 - `crates/doctor`: project toolchain checks (`doctor` / `doctor toolchains` / `doctor --toolchains`).
   Its default build may not reach the network and depends only on `anyhow`, `common` (default
-  features off, with `libc` for Unix process control), `serde_json`, and `toml`. With the optional `system` feature (enabled
-  by `coffee`'s `maint` feature), it also exposes `doctor::system` (`doctor system` /
+  features off, with `libc` for Unix process control), `serde_json`, and `toml`. With the optional `system` feature (always enabled
+  by `coffee`), it also exposes `doctor::system` (`doctor system` /
   `doctor --system`) for machine maintenance checks.
 - `crates/init`: `init [--force]`, `init <dir> [template]`, and `add [template]` (`templates.rs`),
   writing a `flake.nix` using `coffee.lib.forAllSystems`
@@ -426,7 +425,7 @@ The workspace contains fifteen crates split by capability:
   re-exports `upstream`'s modules, so `crate::http` and the rest read as they do in one crate.
   Adding a language means a step in `pins/src/update/` and, when it needs a new upstream
   format, a model in `upstream`.
-- Maintenance crates (`maint` feature):
+- Maintenance crates (always included in `coffee`):
   - `crates/common`: shared helpers (`cmd`, `log`, `tool`, `notify`), a Unix subprocess runner (`proc_exec`) plus optional pure-Rust `sri` for hex ↔ SRI.
   - `crates/ui`: terminal output helpers (`Printer`, box tables, `human_bytes`, `strip_ansi`) and re-exported `colored` styling. The pure progress and report models also work without the optional `live` terminal driver. The maintenance build uses the driver on stderr.
   - `crates/space` measures apparent sizes for `coffee space`. A single walk contributes to nested scan roots. A heap holds at most the requested number of rows. Hard-link identities are tracked separately for each subtree and merged into its parent. Cleanup has its own allocated-byte accounting in `clean-core`.
