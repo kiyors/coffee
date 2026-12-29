@@ -6,8 +6,20 @@ pub fn discover_and_seal_plan(
     input: &PlanBuildInput<'_>,
     probe: &mut dyn ProcessProbe,
 ) -> Result<BuiltPlan, PlanBuildError> {
+    discover_and_seal_plan_with_progress(input, probe, &mut ProgressSink::disabled())
+}
+
+/// Discovery and sealing with per-scope live progress events (`⏸` -> `▸` -> `✓`).
+pub fn discover_and_seal_plan_with_progress(
+    input: &PlanBuildInput<'_>,
+    probe: &mut dyn ProcessProbe,
+    progress: &mut ProgressSink,
+) -> Result<BuiltPlan, PlanBuildError> {
     let mut combined = DiscoveryOutput::default();
     let mut pending_helper: Option<PendingHelper> = None;
+
+    const PROC_TASK_ID: u64 = 1;
+    const SCOPE_TASK_BASE: u64 = 100;
 
     let has_non_nix = input.scopes.iter().any(|&s| s != Scope::Nix);
     let only_trash_needs_processes = input.scopes.contains(&Scope::Trash)
@@ -15,6 +27,15 @@ pub fn discover_and_seal_plan(
             .scopes
             .iter()
             .all(|&s| matches!(s, Scope::Nix | Scope::Trash));
+
+    // Queue all scopes upfront so the live tree shows upcoming work as waiting.
+    if has_non_nix {
+        progress.task_queued_in(None, PROC_TASK_ID, "processes", 0);
+    }
+    for (idx, &scope) in input.scopes.iter().enumerate() {
+        progress.task_queued_in(None, SCOPE_TASK_BASE + idx as u64, scope.as_str(), 0);
+    }
+
     // Preflight Trash before probing processes so TCC refusal (EPERM on ~/.Trash)
     // or an empty/missing Trash skips the expensive live process snapshot.
     let prepared_trash = if only_trash_needs_processes {
@@ -28,8 +49,10 @@ pub fn discover_and_seal_plan(
         has_non_nix
     };
     let process_snapshot = if needs_process_snapshot {
+        progress.task_started_in(None, PROC_TASK_ID, "processes", 0, 0);
         match probe.snapshot(false) {
             Ok(snap) if !snap.unreadable_pids().is_empty() => {
+                progress.task_done_with_detail(PROC_TASK_ID, true, Some("incomplete"));
                 let pids = snap.unreadable_pids();
                 let sample = pids
                     .iter()
@@ -50,6 +73,7 @@ pub fn discover_and_seal_plan(
                 None
             }
             Ok(snap) => {
+                progress.task_done_with_detail(PROC_TASK_ID, false, Some("ready"));
                 if !snap.restricted_system_pids().is_empty() {
                     let pids = snap.restricted_system_pids();
                     let sample = pids
@@ -71,6 +95,7 @@ pub fn discover_and_seal_plan(
                 Some(snap)
             }
             Err(err) => {
+                progress.task_done_with_detail(PROC_TASK_ID, true, Some("probe failed"));
                 combined.incomplete = true;
                 combined.warnings.push(Warning {
                     scope: None,
@@ -92,30 +117,52 @@ pub fn discover_and_seal_plan(
             }
         }
     } else {
+        if has_non_nix {
+            progress.task_skipped(PROC_TASK_ID, Some("skipped"));
+        }
         None
     };
 
-    for &scope in input.scopes {
+    for (idx, &scope) in input.scopes.iter().enumerate() {
+        let task_id = SCOPE_TASK_BASE + idx as u64;
         if scope == Scope::Trash && only_trash_needs_processes && prepared_trash.is_none() {
+            progress.task_skipped(task_id, Some("empty"));
             continue;
         }
         if scope != Scope::Nix && process_snapshot.is_none() {
+            progress.task_skipped(task_id, Some("no process snapshot"));
             continue;
         }
+        progress.task_started_in(None, task_id, scope.as_str(), 0, 0);
         let scope_out = match scope {
             Scope::External => {
                 let snap = process_snapshot.as_ref().expect("checked above");
-                let volume = input.external_path.ok_or_else(|| {
-                    PlanBuildError::Failed("coffee: external requires --path <VOLUME>".into())
-                })?;
-                scopes::external::discover(input, snap, volume).map_err(PlanBuildError::Refused)?
+                let Some(volume) = input.external_path else {
+                    progress.task_done_with_detail(task_id, true, Some("missing --path"));
+                    return Err(PlanBuildError::Failed(
+                        "coffee: external requires --path <VOLUME>".into(),
+                    ));
+                };
+                match scopes::external::discover(input, snap, volume) {
+                    Ok(out) => out,
+                    Err(msg) => {
+                        progress.task_done_with_detail(task_id, true, Some("refused"));
+                        return Err(PlanBuildError::Refused(msg));
+                    }
+                }
             }
             Scope::Trash => {
                 let snap = process_snapshot.as_ref().expect("checked above");
                 if let Some(ref prepared) = prepared_trash {
                     scopes::trash::discover_prepared(prepared, input, snap)
                 } else {
-                    scopes::trash::discover(input, snap).map_err(PlanBuildError::Refused)?
+                    match scopes::trash::discover(input, snap) {
+                        Ok(out) => out,
+                        Err(msg) => {
+                            progress.task_done_with_detail(task_id, true, Some("refused"));
+                            return Err(PlanBuildError::Refused(msg));
+                        }
+                    }
                 }
             }
             Scope::Caches => {
@@ -185,15 +232,26 @@ pub fn discover_and_seal_plan(
                 )
             }
             Scope::Nix => {
-                let nix_input = input.nix.as_ref().ok_or_else(|| {
-                    PlanBuildError::Failed(
+                let Some(nix_input) = input.nix.as_ref() else {
+                    progress.task_done_with_detail(task_id, true, Some("missing options"));
+                    return Err(PlanBuildError::Failed(
                         "coffee: internal error: `nix` scope selected without Nix options; rerun `coffee clean nix ...`".into(),
-                    )
-                })?;
-                let (mut out, pending) = discover_nix_scope(input, nix_input)?;
+                    ));
+                };
+                let (mut out, pending) = match discover_nix_scope(input, nix_input) {
+                    Ok(res) => res,
+                    Err(err) => {
+                        progress.task_done_with_detail(task_id, true, Some("error"));
+                        return Err(err);
+                    }
+                };
                 for action in &mut out.actions {
-                    scopes::nix::preview_gc(action, &crate::nix::runner::SystemCommandRunner)
-                        .map_err(PlanBuildError::OwnerPreview)?;
+                    if let Err(err) =
+                        scopes::nix::preview_gc(action, &crate::nix::runner::SystemCommandRunner)
+                    {
+                        progress.task_done_with_detail(task_id, true, Some("preview failed"));
+                        return Err(PlanBuildError::OwnerPreview(err));
+                    }
                 }
                 if pending.is_some() {
                     pending_helper = pending;
@@ -202,14 +260,28 @@ pub fn discover_and_seal_plan(
             }
             Scope::Orphans => {
                 let snap = process_snapshot.as_ref().expect("checked above");
-                scopes::orphans::discover(input, snap).map_err(PlanBuildError::Refused)?
+                match scopes::orphans::discover(input, snap) {
+                    Ok(out) => out,
+                    Err(msg) => {
+                        progress.task_done_with_detail(task_id, true, Some("refused"));
+                        return Err(PlanBuildError::Refused(msg));
+                    }
+                }
             }
             Scope::Purge | Scope::Uninstall => {
+                progress.task_done_with_detail(task_id, true, Some("invalid scope"));
                 return Err(PlanBuildError::Failed(
                     "coffee: use the separate purge or uninstall command".into(),
-                ))
+                ));
             }
         };
+        let found = scope_out.actions.len();
+        let detail = if found == 0 {
+            "none found".to_string()
+        } else {
+            format!("{found} found")
+        };
+        progress.task_done_with_detail(task_id, scope_out.incomplete, Some(&detail));
         combined.extend(scope_out);
     }
 

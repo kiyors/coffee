@@ -5,10 +5,10 @@ use super::execute::{build_purge_plan, has_partial_or_failed, DeleteError, Delet
 use super::git::SystemGitRunner;
 use super::guards::{ProcessProbe, ProcessVerdict};
 use super::launchd::LaunchAgentSnapshot;
-use super::registry::format_targets_table;
+use super::registry::format_targets_table_styled;
 use super::walk::{
-    discover_purge_candidates, resolve_effective_roots, DiscoveryContext, DEFAULT_AUDIT_TIMEOUT,
-    DEFAULT_PURGE_ACTION_TIMEOUT,
+    discover_purge_candidates_with_progress, resolve_effective_roots, DiscoveryContext,
+    DEFAULT_AUDIT_TIMEOUT, DEFAULT_PURGE_ACTION_TIMEOUT,
 };
 use clean::accounting::{self, summarize_run};
 use clean::config;
@@ -42,7 +42,8 @@ fn run_purge_inner(args: &PurgeArgs) -> CleanExitCode {
     }
 
     if args.list_targets {
-        match format_targets_table(args.json) {
+        let use_color = ui::color_enabled(ui::ColorStream::Stdout, args.no_color);
+        match format_targets_table_styled(args.json, use_color) {
             Ok(text) => {
                 print!("{text}");
                 return CleanExitCode::Complete;
@@ -158,8 +159,7 @@ fn run_purge_inner(args: &PurgeArgs) -> CleanExitCode {
 
     let _sig_guard = engine::SignalGuard::install();
     let mut progress = progress_for_run();
-    progress.task_started(1, "Checking candidates", 0, 0);
-    let discovered = discover_purge_candidates(&resolved.roots, &ctx);
+    let discovered = discover_purge_candidates_with_progress(&resolved.roots, &ctx, &mut progress);
     progress.finish();
     if let Some(code) = engine::SignalGuard::received() {
         emit_status(
@@ -207,7 +207,8 @@ fn run_purge_inner(args: &PurgeArgs) -> CleanExitCode {
         } else {
             (RunStatusKind::Complete, CleanExitCode::Complete)
         };
-        mode.emit(&plan, &outcomes, &accounting, status);
+        let use_color = report::resolve_color_stdout(args.no_color, config_snap.config.ui.color);
+        mode.emit_with_color(&plan, &outcomes, &accounting, status, use_color);
         return exit_code;
     }
 
@@ -215,9 +216,18 @@ fn run_purge_inner(args: &PurgeArgs) -> CleanExitCode {
         let stdin = io::stdin();
         let mut reader = stdin.lock();
         let mut stderr = io::stderr();
-        if engine::confirm_plan(&plan, false, &mut reader, &mut stderr)
+        let prompt_color = report::resolve_color_stderr(args.no_color, config_snap.config.ui.color);
+        if engine::confirm_plan_with_color(&plan, false, prompt_color, &mut reader, &mut stderr)
             != ConfirmDecision::Confirmed
         {
+            if let Some(code) = SignalGuard::received() {
+                emit_status(
+                    "coffee: interrupted during confirmation; nothing was deleted",
+                    args.json,
+                    RunStatusKind::Cancelled,
+                );
+                return code;
+            }
             let msg = "coffee: cancelled by user; nothing was deleted";
             emit_status(msg, args.json, RunStatusKind::Cancelled);
             return CleanExitCode::Cancelled;
@@ -298,7 +308,8 @@ fn run_purge_inner(args: &PurgeArgs) -> CleanExitCode {
     } else {
         RunStatusKind::Complete
     };
-    mode.emit(&plan, &outcomes, &accounting, status);
+    let use_color = report::resolve_color_stdout(args.no_color, config_snap.config.ui.color);
+    mode.emit_with_color(&plan, &outcomes, &accounting, status, use_color);
 
     if let Some(code) = interrupted {
         return code;

@@ -102,12 +102,24 @@ pub fn prompt_app_selection<R: BufRead, W: Write>(
     reader: &mut R,
     writer: &mut W,
 ) -> Option<usize> {
+    prompt_app_selection_styled(apps, false, reader, writer)
+}
+
+/// Like [`prompt_app_selection`], optionally applying ANSI colors to numbers,
+/// metadata, and protected tags.
+pub fn prompt_app_selection_styled<R: BufRead, W: Write>(
+    apps: &[InstalledApp],
+    use_color: bool,
+    reader: &mut R,
+    writer: &mut W,
+) -> Option<usize> {
+    let pal = ui::Palette::new(use_color);
     if apps.is_empty() {
         let _ = writeln!(writer, "No installed applications found.");
         return None;
     }
 
-    let _ = writeln!(writer, "Installed applications:");
+    let _ = writeln!(writer, "{}", pal.bold("Installed applications:"));
     for (idx, app) in apps.iter().enumerate() {
         let name = sanitize_terminal(&app.display_name);
         let id = app
@@ -120,24 +132,33 @@ pub fn prompt_app_selection<R: BufRead, W: Write>(
         } else {
             ui::human_bytes(app.estimate.allocated)
         };
-        let tag = if app.protected || app.read_only {
-            " [protected]"
+        let is_protected = app.protected || app.read_only;
+        let num = pal.cyan(&format!("{:>3})", idx + 1));
+        let tag = if is_protected {
+            format!(" {}", pal.yellow("[protected]"))
         } else {
-            ""
+            String::new()
         };
-        let _ = writeln!(
-            writer,
-            "  {:>3}) {} ({id}) — {size} — {}{tag}",
-            idx + 1,
-            name,
+        let name_styled = if is_protected {
+            pal.dim(&name)
+        } else {
+            pal.bold(&name)
+        };
+        let meta = pal.dim(&format!(
+            "({id}) — {size} — {}",
             sanitize_terminal(&app.path.to_string_lossy())
-        );
+        ));
+        let _ = writeln!(writer, "  {num} {name_styled} {meta}{tag}");
     }
-    let _ = write!(writer, "Select app number to uninstall [default: cancel]: ");
+    let _ = write!(
+        writer,
+        "{}",
+        pal.bold("Select app number to uninstall [default: cancel]: ")
+    );
     let _ = writer.flush();
 
     let mut line = String::new();
-    match reader.read_line(&mut line) {
+    match clean::safety::proc_exec::read_line_interruptible(reader, &mut line) {
         Ok(0) | Err(_) => None,
         Ok(_) => {
             let trimmed = line.trim();
@@ -163,20 +184,33 @@ pub fn prompt_app_selection<R: BufRead, W: Write>(
 }
 
 /// The global confirmation and --yes never authorize a held personal data row.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn prompt_holdback(
     path: &std::path::Path,
     reader: &mut impl BufRead,
     writer: &mut impl Write,
 ) -> bool {
+    prompt_holdback_styled(path, false, reader, writer)
+}
+
+pub(super) fn prompt_holdback_styled(
+    path: &std::path::Path,
+    use_color: bool,
+    reader: &mut impl BufRead,
+    writer: &mut impl Write,
+) -> bool {
+    let pal = ui::Palette::new(use_color);
     let mut answer = String::new();
+    let label = pal.bold_yellow("Include protected personal data");
+    let tail = pal.bold("Type yes to include [default: keep] ");
     write!(
         writer,
-        "Include protected personal data at `{}`? Type yes to include [default: keep] ",
+        "{label} at `{}`? {tail}",
         ui::text::sanitize_os_str(path.as_os_str())
     )
     .is_ok()
         && writer.flush().is_ok()
-        && reader.read_line(&mut answer).is_ok()
+        && clean::safety::proc_exec::read_line_interruptible(reader, &mut answer).is_ok()
         && answer.trim() == "yes"
 }
 

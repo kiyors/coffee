@@ -168,6 +168,17 @@ pub fn discover_with(ctx: &TmpDiscoveryContext<'_>) -> DiscoveryOutput {
                 }
             };
 
+            if stat.is_unlink_protected() {
+                exclude(
+                    &mut out,
+                    Scope::Tmp,
+                    full,
+                    ExclusionReason::ProtectedPath,
+                    "protected by OS file flags (sunlnk/immutable)",
+                );
+                continue;
+            }
+
             if is_socket(&stat) {
                 exclude(
                     &mut out,

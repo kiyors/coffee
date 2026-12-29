@@ -14,7 +14,7 @@ use crate::plan::{
 use crate::privilege::{
     HelperExecutionMeta, HelperMode, HelperRequest, HelperSelectors, HelperStatus, NixHelperClient,
 };
-use crate::report::{self, RunStatusKind};
+use crate::report::RunStatusKind;
 use crate::safety::deny::{DenyContext, Denylist};
 use crate::safety::path::{
     self, delete_verified_beneath, fstat_fd, open_root_no_follow, unlink_symlink_beneath,
@@ -60,38 +60,170 @@ pub enum ConfirmDecision {
     Cancelled,
 }
 
-/// Prompt the user for confirmation (default No).
+/// Prompt the user for confirmation.
 ///
-/// When `require_typed_yes` is true (for irreversible scopes such as `trash` or
-/// `--permanent`), the user must type `yes` rather than `y`.
+/// For normal scopes (`require_typed_yes == false`), pressing Enter or typing
+/// `y`/`yes` confirms; `n`/`q`/EOF/Ctrl+C cancels. For irreversible scopes
+/// (`trash` or `--permanent`), the user must explicitly type `yes` (Enter cancels).
 pub fn confirm_plan<R: BufRead, W: Write>(
     plan: &Plan,
     require_typed_yes: bool,
     reader: &mut R,
     writer: &mut W,
 ) -> ConfirmDecision {
-    let summary = report::format_confirmation_summary(plan);
-    let prompt = if require_typed_yes {
-        "Type `yes` to proceed [default: no]: "
-    } else {
-        "Proceed with cleanup? [y/N]: "
+    confirm_plan_with_color(plan, require_typed_yes, false, reader, writer)
+}
+
+/// Like [`confirm_plan`], rendering a cohesive `nh`/`rom`-style plan review
+/// tree with optional ANSI styling.
+pub fn confirm_plan_with_color<R: BufRead, W: Write>(
+    plan: &Plan,
+    require_typed_yes: bool,
+    use_color: bool,
+    reader: &mut R,
+    writer: &mut W,
+) -> ConfirmDecision {
+    const MAX_ACTIONS_PER_SCOPE: usize = 8;
+
+    let pal = ui::Palette::new(use_color);
+    let home_slash = std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map(|h| h.to_string_lossy().trim_end_matches('/').to_owned())
+        .filter(|h| !h.is_empty() && h != "/");
+    let shorten_home = |s: &str| -> String {
+        if let Some(ref home) = home_slash {
+            let with_slash = format!("{home}/");
+            return s.replace(&with_slash, "~/");
+        }
+        s.to_owned()
     };
-    if plan.command == CommandKind::Uninstall
-        || plan.scopes.contains(&Scope::Trash)
-        || plan.scopes.contains(&Scope::Orphans)
-    {
-        for action in &plan.actions {
+
+    let heading = format!("coffee {} · review plan", plan.command.as_str());
+    let heading_tag = if require_typed_yes {
+        format!("  {}", pal.bold_red("[irreversible]"))
+    } else {
+        String::new()
+    };
+    if writeln!(writer, "{}{heading_tag}", pal.bold_cyan(&heading)).is_err() {
+        return ConfirmDecision::Cancelled;
+    }
+
+    let mut total_logical = 0u64;
+    let mut total_allocated = 0u64;
+    let mut any_unknown = false;
+    let mut scope_idx = 0usize;
+
+    for &scope in &plan.scopes {
+        let mut actions: Vec<&Action> = plan.actions.iter().filter(|a| a.scope == scope).collect();
+        if actions.is_empty() {
+            continue;
+        }
+        let scope_alloc = actions
+            .iter()
+            .fold(0u64, |acc, a| acc.saturating_add(a.estimate.allocated));
+        let scope_logical = actions
+            .iter()
+            .fold(0u64, |acc, a| acc.saturating_add(a.estimate.logical));
+        let scope_unknown = actions.iter().any(|a| a.estimate.unknown);
+        total_allocated = total_allocated.saturating_add(scope_alloc);
+        total_logical = total_logical.saturating_add(scope_logical);
+        any_unknown |= scope_unknown;
+
+        // Show the largest items first when a scope has many actions.
+        actions.sort_by(|a, b| {
+            b.estimate
+                .allocated
+                .cmp(&a.estimate.allocated)
+                .then_with(|| a.display.cmp(&b.display))
+        });
+
+        let corner = if scope_idx == 0 { "┌" } else { "├" };
+        scope_idx += 1;
+        let noun = if actions.len() == 1 { "item" } else { "items" };
+        let scope_size = if scope_unknown && scope_alloc == 0 {
+            "unknown".to_string()
+        } else {
+            ui::human_bytes(scope_alloc)
+        };
+        if writeln!(
+            writer,
+            "{} {} {}  {}",
+            pal.dim(corner),
+            pal.bold(scope.as_str()),
+            pal.dim(&format!("({} {noun})", actions.len())),
+            pal.yellow(&scope_size),
+        )
+        .is_err()
+        {
+            return ConfirmDecision::Cancelled;
+        }
+
+        let shown = actions.len().min(MAX_ACTIONS_PER_SCOPE);
+        let hidden = actions.len().saturating_sub(shown);
+        let method_width = actions[..shown]
+            .iter()
+            .map(|a| sink_label(&a.sink).len())
+            .max()
+            .unwrap_or(6);
+
+        for (idx, action) in actions[..shown].iter().enumerate() {
+            let is_last = hidden == 0 && idx + 1 == shown;
+            let branch = if is_last { "└─" } else { "├─" };
+            let raw_method = sink_label(&action.sink);
+            let method_padded = ui::text::pad_to_width(raw_method, method_width);
             let method = match action.sink {
-                Sink::DirectDelete => "delete",
-                Sink::Trash => "move to Trash",
-                Sink::OwnerCommand { .. } => "owner command",
-                Sink::NixUnlink => "unlink",
-                Sink::ReportOnly => "report",
+                Sink::DirectDelete => pal.red(&method_padded),
+                Sink::Trash => pal.yellow(&method_padded),
+                Sink::OwnerCommand { .. } => pal.cyan(&method_padded),
+                Sink::NixUnlink => pal.yellow(&method_padded),
+                Sink::ReportOnly => pal.dim(&method_padded),
+            };
+            let label = shorten_home(&ui::text::sanitize_terminal(&action.display));
+            let size = if action.estimate.unknown {
+                "unknown".to_string()
+            } else {
+                ui::human_bytes(action.estimate.allocated)
             };
             if writeln!(
                 writer,
-                "  {method}  {}",
-                ui::text::sanitize_os_str(action.target.full_path().as_os_str())
+                "{} {} {method}  {label}  {}",
+                pal.dim("│"),
+                pal.dim(branch),
+                pal.dim(&size),
+            )
+            .is_err()
+            {
+                return ConfirmDecision::Cancelled;
+            }
+            if let Some(owner) = &action.owner {
+                let cmd_line = format!(
+                    "{} {} — {}",
+                    ui::text::sanitize_os_str(owner.program.as_os_str()),
+                    ui::text::sanitize_terminal(&owner.args.join(" ")),
+                    ui::text::sanitize_terminal(&owner.expected_effect),
+                );
+                let cont = if is_last { "   " } else { "│  " };
+                if writeln!(
+                    writer,
+                    "{} {}   {}",
+                    pal.dim("│"),
+                    pal.dim(cont),
+                    pal.dim(&cmd_line),
+                )
+                .is_err()
+                {
+                    return ConfirmDecision::Cancelled;
+                }
+            }
+        }
+        if hidden > 0 {
+            let noun = if hidden == 1 { "item" } else { "items" };
+            if writeln!(
+                writer,
+                "{} {} {}",
+                pal.dim("│"),
+                pal.dim("└─"),
+                pal.dim(&format!("… and {hidden} more {noun}")),
             )
             .is_err()
             {
@@ -99,29 +231,77 @@ pub fn confirm_plan<R: BufRead, W: Write>(
             }
         }
     }
-    for owner in plan.actions.iter().filter_map(|a| a.owner.as_ref()) {
-        if writeln!(
-            writer,
-            "  {} {} — {}",
-            ui::text::sanitize_os_str(owner.program.as_os_str()),
-            ui::text::sanitize_terminal(&owner.args.join(" ")),
-            ui::text::sanitize_terminal(&owner.expected_effect)
+
+    let summary_corner = if scope_idx == 0 { "┌" } else { "├" };
+    let action_noun = if plan.actions.len() == 1 {
+        "action"
+    } else {
+        "actions"
+    };
+    let size_summary = if any_unknown && total_allocated == 0 {
+        "size unknown".to_string()
+    } else {
+        format!(
+            "{} allocated ({} logical)",
+            ui::human_bytes(total_allocated),
+            ui::human_bytes(total_logical)
         )
-        .is_err()
-        {
-            return ConfirmDecision::Cancelled;
-        }
-    }
-    if writeln!(writer, "{summary}")
-        .and_then(|()| write!(writer, "{prompt}"))
-        .and_then(|()| writer.flush())
-        .is_err()
+    };
+    let excl_note = if plan.exclusions.is_empty() {
+        String::new()
+    } else {
+        format!("{} excluded by safety guards  ", plan.exclusions.len())
+    };
+    let prompt = if require_typed_yes {
+        format!(
+            "{} {}  {} ",
+            pal.bold_yellow("Type `yes` to proceed"),
+            pal.dim("·"),
+            pal.dim("[Enter/Ctrl+C] cancel:")
+        )
+    } else {
+        format!(
+            "{} {} {} {} {} ",
+            pal.bold("Proceed?"),
+            pal.bold_green("[Enter/y]"),
+            pal.dim("yes"),
+            pal.dim("·"),
+            pal.dim("[n/Ctrl+C] cancel:")
+        )
+    };
+    if writeln!(
+        writer,
+        "{} {}",
+        pal.dim(summary_corner),
+        pal.bold("summary")
+    )
+    .and_then(|()| {
+        writeln!(
+            writer,
+            "{} {} {} {}",
+            pal.dim("│"),
+            pal.bold(&format!("{} {action_noun}", plan.actions.len())),
+            pal.dim("·"),
+            pal.yellow(&size_summary),
+        )
+    })
+    .and_then(|()| {
+        writeln!(
+            writer,
+            "{} {}",
+            pal.dim("│"),
+            pal.dim(&format!("{excl_note}{}", plan.id)),
+        )
+    })
+    .and_then(|()| write!(writer, "{} {prompt}", pal.dim("└")))
+    .and_then(|()| writer.flush())
+    .is_err()
     {
         return ConfirmDecision::Cancelled;
     }
 
     let mut line = String::new();
-    match reader.read_line(&mut line) {
+    match crate::safety::proc_exec::read_line_interruptible(reader, &mut line) {
         Ok(0) | Err(_) => ConfirmDecision::Cancelled,
         Ok(_) => {
             let answer = line.trim();
@@ -131,12 +311,25 @@ pub fn confirm_plan<R: BufRead, W: Write>(
                 } else {
                     ConfirmDecision::Cancelled
                 }
-            } else if answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes") {
+            } else if answer.is_empty()
+                || answer.eq_ignore_ascii_case("y")
+                || answer.eq_ignore_ascii_case("yes")
+            {
                 ConfirmDecision::Confirmed
             } else {
                 ConfirmDecision::Cancelled
             }
         }
+    }
+}
+
+fn sink_label(sink: &Sink) -> &'static str {
+    match sink {
+        Sink::DirectDelete => "delete",
+        Sink::Trash => "trash",
+        Sink::OwnerCommand { .. } => "owner",
+        Sink::NixUnlink => "unlink",
+        Sink::ReportOnly => "report",
     }
 }
 
@@ -263,7 +456,7 @@ mod nix_discovery;
 mod preflight;
 mod progress;
 
-pub use discover::discover_and_seal_plan;
+pub use discover::{discover_and_seal_plan, discover_and_seal_plan_with_progress};
 pub use execute::{execute_plan, ExecuteOptions, ExecutionResult};
 pub use preflight::{
     check_confirmation_allowed, check_not_root_for_user_scopes, check_supported_platform,

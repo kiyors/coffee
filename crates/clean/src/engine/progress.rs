@@ -75,13 +75,41 @@ impl ProgressSink {
         }
     }
 
+    pub fn task_queued_in(&mut self, parent: Option<u64>, id: u64, label: &str, total: u64) {
+        #[cfg(feature = "live")]
+        if let Some(ref mut state) = self.inner {
+            state.events.send(ui::progress::ProgressEvent::TaskQueued {
+                id: ui::progress::TaskId(id),
+                parent: parent.map(ui::progress::TaskId),
+                label: label.to_string(),
+                progress: (total > 0).then(|| {
+                    ui::progress::Progress::determinate(0, total, ui::progress::ProgressUnit::Items)
+                }),
+                detail: None,
+            });
+        }
+        #[cfg(not(feature = "live"))]
+        let _ = (parent, id, label, total);
+    }
+
     pub fn task_started(&mut self, id: u64, label: &str, current: u64, total: u64) {
+        self.task_started_in(None, id, label, current, total);
+    }
+
+    pub fn task_started_in(
+        &mut self,
+        parent: Option<u64>,
+        id: u64,
+        label: &str,
+        current: u64,
+        total: u64,
+    ) {
         #[cfg(feature = "live")]
         if let Some(ref mut state) = self.inner {
             let now = SystemTime::now();
             state.events.send(ui::progress::ProgressEvent::TaskStarted {
                 id: ui::progress::TaskId(id),
-                parent: None,
+                parent: parent.map(ui::progress::TaskId),
                 label: label.to_string(),
                 progress: (total > 0).then(|| {
                     ui::progress::Progress::determinate(
@@ -95,7 +123,70 @@ impl ProgressSink {
             });
         }
         #[cfg(not(feature = "live"))]
-        let _ = (id, label, current, total);
+        let _ = (parent, id, label, current, total);
+    }
+
+    pub fn task_progress(&mut self, id: u64, current: u64, total: u64) {
+        #[cfg(feature = "live")]
+        if let Some(ref mut state) = self.inner {
+            let now = SystemTime::now();
+            state
+                .events
+                .send(ui::progress::ProgressEvent::TaskProgress {
+                    id: ui::progress::TaskId(id),
+                    progress: ui::progress::Progress::determinate(
+                        current,
+                        total,
+                        ui::progress::ProgressUnit::Items,
+                    ),
+                    detail: None,
+                    at: now,
+                });
+        }
+        #[cfg(not(feature = "live"))]
+        let _ = (id, current, total);
+    }
+
+    pub fn task_done(&mut self, id: u64, has_error: bool) {
+        self.task_done_with_detail(id, has_error, None);
+    }
+
+    pub fn task_done_with_detail(&mut self, id: u64, has_error: bool, detail: Option<&str>) {
+        #[cfg(feature = "live")]
+        if let Some(ref mut state) = self.inner {
+            let now = SystemTime::now();
+            state
+                .events
+                .send(ui::progress::ProgressEvent::TaskFinished {
+                    id: ui::progress::TaskId(id),
+                    outcome: if has_error {
+                        ui::progress::TaskOutcome::Failed
+                    } else {
+                        ui::progress::TaskOutcome::Done
+                    },
+                    detail: detail.map(str::to_owned),
+                    at: now,
+                });
+        }
+        #[cfg(not(feature = "live"))]
+        let _ = (id, has_error, detail);
+    }
+
+    pub fn task_skipped(&mut self, id: u64, detail: Option<&str>) {
+        #[cfg(feature = "live")]
+        if let Some(ref mut state) = self.inner {
+            let now = SystemTime::now();
+            state
+                .events
+                .send(ui::progress::ProgressEvent::TaskFinished {
+                    id: ui::progress::TaskId(id),
+                    outcome: ui::progress::TaskOutcome::Skipped,
+                    detail: detail.map(str::to_owned),
+                    at: now,
+                });
+        }
+        #[cfg(not(feature = "live"))]
+        let _ = (id, detail);
     }
 
     pub fn task_finished(&mut self, id: u64, outcome: &Outcome) {

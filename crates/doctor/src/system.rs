@@ -5,7 +5,7 @@ use common::{cmd, tool};
 use reap::ReapArgs;
 use std::path::PathBuf;
 use sysinfo::System;
-use ui::{self, Colorize, Printer};
+use ui::{self, glyph, Palette, Printer};
 
 /// Arguments for the system maintenance checks in `coffee doctor`.
 #[derive(Debug, Clone, Copy, Default, Args)]
@@ -32,12 +32,21 @@ enum Status {
 }
 
 impl Status {
-    fn label(self) -> &'static str {
+    fn glyph(self) -> &'static str {
         match self {
-            Status::Ok => "✅",
-            Status::Info => "ℹ️",
-            Status::Warn => "⚠️",
-            Status::Fail => "❌",
+            Status::Ok => glyph::OK,
+            Status::Info => glyph::INFO,
+            Status::Warn => glyph::WARN,
+            Status::Fail => glyph::FAIL,
+        }
+    }
+
+    fn paint_glyph(self, pal: Palette) -> String {
+        match self {
+            Status::Ok => pal.green(self.glyph()),
+            Status::Info => pal.blue(self.glyph()),
+            Status::Warn => pal.yellow(self.glyph()),
+            Status::Fail => pal.red(self.glyph()),
         }
     }
 
@@ -55,6 +64,20 @@ enum Section {
     Tmp,
     Agents,
     Reap,
+}
+
+impl Section {
+    fn heading(self) -> &'static str {
+        match self {
+            Section::Host => "host",
+            Section::Disks => "disks",
+            Section::Tools => "tools",
+            Section::Mole => "mole",
+            Section::Tmp => "tmp",
+            Section::Agents => "agents",
+            Section::Reap => "reap",
+        }
+    }
 }
 
 const SECTIONS: [Section; 7] = [
@@ -327,7 +350,7 @@ fn check_agents(report: &mut Report) {
     }
 }
 
-fn check_reap_candidates(report: &mut Report, out: &Printer) {
+fn check_reap_candidates(report: &mut Report) {
     let args = ReapArgs::background_agent_policy();
 
     let sampled = reap::sample_processes();
@@ -352,15 +375,21 @@ fn check_reap_candidates(report: &mut Report, out: &Printer) {
     );
 
     for candidate in candidates {
-        out.line(format!(
-            "{} {} (PID {}, age {}s, CPU {:.1}%, memory {})",
-            "⚠️  Would reap:".yellow(),
-            candidate.name.bold(),
-            candidate.pid.to_string().cyan(),
-            candidate.age,
-            candidate.cpu_usage,
-            ui::human_bytes(candidate.memory)
-        ));
+        report.push(
+            Section::Reap,
+            format!(
+                "would reap {}",
+                ui::text::sanitize_terminal(&candidate.name)
+            ),
+            Status::Warn,
+            format!(
+                "PID {}, age {}s, CPU {:.1}%, memory {}",
+                candidate.pid,
+                candidate.age,
+                candidate.cpu_usage,
+                ui::human_bytes(candidate.memory)
+            ),
+        );
     }
 }
 
@@ -520,7 +549,7 @@ pub fn run(args: &DoctorArgs) -> bool {
     common::proc_exec::SignalGuard::during_probes(|| check_agents(&mut report));
 
     if args.reap_candidates {
-        check_reap_candidates(&mut report, &out);
+        check_reap_candidates(&mut report);
     }
 
     print_report(&report, &out);
@@ -528,7 +557,7 @@ pub fn run(args: &DoctorArgs) -> bool {
     let healthy = report.is_healthy();
     if !healthy {
         out.failure(format!(
-            "{} problem(s) found — see the warnings above.",
+            "coffee: {} problem(s) found — see the warnings above.",
             report.problems()
         ));
     }
@@ -538,23 +567,46 @@ pub fn run(args: &DoctorArgs) -> bool {
 
 fn print_report(report: &Report, out: &Printer) {
     let quiet = out.is_quiet();
-    out.heading("☕ coffee system doctor");
+    let pal = out.stdout_palette();
+    out.heading("coffee system doctor");
 
-    for section in SECTIONS {
-        let checks = report.in_section(section);
-        if checks.is_empty() || (quiet && checks.iter().all(|c| !c.status.is_problem())) {
-            continue;
-        }
+    let visible_sections: Vec<(Section, Vec<&Check>)> = SECTIONS
+        .iter()
+        .copied()
+        .filter_map(|section| {
+            let checks: Vec<&Check> = report
+                .in_section(section)
+                .into_iter()
+                .filter(|c| !quiet || c.status.is_problem())
+                .collect();
+            (!checks.is_empty()).then_some((section, checks))
+        })
+        .collect();
 
+    let label_width = visible_sections
+        .iter()
+        .flat_map(|(_, checks)| checks.iter())
+        .map(|c| ui::text::display_width(&c.label))
+        .max()
+        .unwrap_or(0)
+        .min(24);
+
+    for (idx, (section, checks)) in visible_sections.iter().enumerate() {
+        let corner = if idx == 0 { "┌" } else { "├" };
+        out.line(format!(
+            "{} {}",
+            pal.dim(corner),
+            pal.bold(section.heading())
+        ));
         for check in checks {
-            if quiet && !check.status.is_problem() {
-                continue;
-            }
+            let marker = check.status.paint_glyph(pal);
+            let label =
+                ui::text::pad_to_width(&ui::text::sanitize_terminal(&check.label), label_width);
+            let detail = ui::text::sanitize_terminal(&check.detail);
             out.line(format!(
-                "{} {}: {}",
-                check.status.label(),
-                check.label,
-                check.detail.dimmed()
+                "{} {marker} {label}  {}",
+                pal.dim("│"),
+                pal.dim(&detail)
             ));
         }
     }
@@ -563,7 +615,6 @@ fn print_report(report: &Report, out: &Printer) {
         return;
     }
 
-    out.rule();
     let summary = format!(
         "{} passed, {} info, {} warning(s), {} failure(s)",
         report.count(Status::Ok),
@@ -571,12 +622,14 @@ fn print_report(report: &Report, out: &Printer) {
         report.count(Status::Warn),
         report.count(Status::Fail)
     );
-
-    if report.is_healthy() {
-        out.success(format!("✨ {summary}"));
+    let footer = if visible_sections.is_empty() {
+        format!("{} {summary}", pal.green(glyph::OK))
+    } else if report.is_healthy() {
+        format!("{} {}", pal.dim("└"), pal.bold_green(&summary))
     } else {
-        out.line(summary.yellow());
-    }
+        format!("{} {}", pal.dim("└"), pal.yellow(&summary))
+    };
+    out.line(footer);
 }
 
 fn humanize_duration(seconds: u64) -> String {

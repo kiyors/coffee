@@ -17,9 +17,22 @@ pub(super) fn run() -> Result<ExitCode> {
 
                 let mut ok = true;
                 if run_toolchains {
+                    if run_system && !args.quiet {
+                        let color = std::io::IsTerminal::is_terminal(&std::io::stdout())
+                            && !std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty())
+                            && !std::env::var_os("TERM").is_some_and(|v| v == "dumb");
+                        if color {
+                            println!("\x1b[1;36mcoffee toolchain doctor\x1b[0m");
+                        } else {
+                            println!("coffee toolchain doctor");
+                        }
+                    }
                     ok &= doctor::run_ok()?;
                 }
                 if run_system {
+                    if run_toolchains && !args.quiet {
+                        println!();
+                    }
                     let sys_args = doctor::system::DoctorArgs {
                         reap_candidates: args.reap_candidates,
                         strict: args.strict,

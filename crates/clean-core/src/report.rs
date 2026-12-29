@@ -161,6 +161,30 @@ pub enum ReportMode {
     Json,
 }
 
+/// Resolve whether stdout human reports should include ANSI colors.
+pub fn resolve_color_stdout(no_color: bool, mode: crate::config::DisplayMode) -> bool {
+    resolve_color_stream(ui::ColorStream::Stdout, no_color, mode)
+}
+
+/// Resolve whether interactive prompts/messages on stderr should include ANSI colors.
+pub fn resolve_color_stderr(no_color: bool, mode: crate::config::DisplayMode) -> bool {
+    resolve_color_stream(ui::ColorStream::Stderr, no_color, mode)
+}
+
+fn resolve_color_stream(
+    stream: ui::ColorStream,
+    no_color: bool,
+    mode: crate::config::DisplayMode,
+) -> bool {
+    if no_color || mode == crate::config::DisplayMode::Never {
+        return false;
+    }
+    if mode == crate::config::DisplayMode::Always {
+        return true;
+    }
+    ui::color_enabled(stream, false)
+}
+
 impl ReportMode {
     pub fn from_flags(json: bool, quiet: bool, verbose: bool) -> Self {
         if json {
@@ -179,16 +203,47 @@ impl ReportMode {
         accounting: &AccountingSummary,
         status: RunStatusKind,
     ) {
-        let _ = self.write_to(io::stdout().lock(), plan, outcomes, accounting, status);
+        let use_color = resolve_color_stdout(false, crate::config::DisplayMode::Auto);
+        self.emit_with_color(plan, outcomes, accounting, status, use_color);
+    }
+
+    pub fn emit_with_color(
+        self,
+        plan: &Plan,
+        outcomes: &BTreeMap<crate::plan::ActionId, Outcome>,
+        accounting: &AccountingSummary,
+        status: RunStatusKind,
+        use_color: bool,
+    ) {
+        let _ = self.write_to_with_color(
+            io::stdout().lock(),
+            plan,
+            outcomes,
+            accounting,
+            status,
+            use_color,
+        );
     }
 
     pub fn write_to(
+        self,
+        writer: impl Write,
+        plan: &Plan,
+        outcomes: &BTreeMap<crate::plan::ActionId, Outcome>,
+        accounting: &AccountingSummary,
+        status: RunStatusKind,
+    ) -> io::Result<()> {
+        self.write_to_with_color(writer, plan, outcomes, accounting, status, false)
+    }
+
+    pub fn write_to_with_color(
         self,
         mut writer: impl Write,
         plan: &Plan,
         outcomes: &BTreeMap<crate::plan::ActionId, Outcome>,
         accounting: &AccountingSummary,
         status: RunStatusKind,
+        use_color: bool,
     ) -> io::Result<()> {
         match self {
             Self::Quiet => Ok(()),
@@ -200,7 +255,7 @@ impl ReportMode {
                     build_summary(accounting, status),
                     verbose,
                 );
-                writer.write_all(model.render_human_raw().as_bytes())
+                writer.write_all(model.render_human_colored(use_color).as_bytes())
             }
             Self::Json => {
                 let doc = json::build_json_document(

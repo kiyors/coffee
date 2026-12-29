@@ -74,7 +74,14 @@ pub fn init(directory: &Path, template: Option<&str>) -> Result<()> {
             ref_arg.as_str(),
         ],
     )?;
-    println!("created {}", directory.display());
+    if crate::stdout_color_enabled() {
+        println!(
+            "\x1b[32m✓\x1b[0m created \x1b[1m{}\x1b[0m",
+            directory.display()
+        );
+    } else {
+        println!("created {}", directory.display());
+    }
     Ok(())
 }
 

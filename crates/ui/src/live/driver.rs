@@ -1,4 +1,4 @@
-use super::render::{compose_frame_lines, write_clear_region};
+use super::render::{compose_frame_lines_styled, write_clear_region};
 use super::*;
 
 /// RAII live-region driver that writes synchronized frames to a [`LiveTerminal`].
@@ -116,7 +116,8 @@ impl<T: LiveTerminal> LiveDriver<T> {
             return RenderOutcome::Skipped;
         }
 
-        let frame_lines = compose_frame_lines(model, now, effective_mode, cols, rows);
+        let frame_lines =
+            compose_frame_lines_styled(model, now, effective_mode, cols, rows, !self.no_color);
         if let Err(err) = self.write_frame(&frame_lines) {
             self.retire();
             return RenderOutcome::Retired(err);

@@ -1,6 +1,6 @@
 //! CLI runtime for `coffee uninstall`.
 
-use super::args::{prompt_app_selection, UninstallArgs};
+use super::args::{prompt_app_selection_styled, UninstallArgs};
 use super::cask::SystemCaskRunner;
 use super::engine::{build_uninstall_plan, has_failure, UninstallExecuteInput, UninstallPlanInput};
 use super::inventory::{AppInventoryProvider, InstalledApp, SystemAppInventory};
@@ -63,12 +63,14 @@ fn run_uninstall_inner(args: &UninstallArgs) -> CleanExitCode {
     if args.list {
         let provider = SystemAppInventory::default_for_home(&home);
         let inv = provider.scan();
+        let use_color = ui::color_enabled(ui::ColorStream::Stdout, args.no_color);
         render_app_list(
             &inv.apps,
             inv.incomplete,
             &inv.errors,
             args.json,
             args.quiet,
+            use_color,
         );
         return if inv.incomplete {
             CleanExitCode::Partial
@@ -109,12 +111,18 @@ fn run_uninstall_inner(args: &UninstallArgs) -> CleanExitCode {
     let inv_provider = SystemAppInventory::default_for_home(&home).with_measure_sizes(false);
     let initial_inventory = inv_provider.scan();
 
+    let prompt_color = report::resolve_color_stderr(args.no_color, config_snap.config.ui.color);
     let mut selected_apps = if args.apps.is_empty() {
         // Interactive TTY selector (default cancel).
         let stdin = io::stdin();
         let mut reader = stdin.lock();
         let mut stderr = io::stderr();
-        match prompt_app_selection(&initial_inventory.apps, &mut reader, &mut stderr) {
+        match prompt_app_selection_styled(
+            &initial_inventory.apps,
+            prompt_color,
+            &mut reader,
+            &mut stderr,
+        ) {
             Some(idx) => vec![initial_inventory.apps[idx].clone()],
             None => {
                 emit_status(
@@ -176,11 +184,16 @@ fn run_uninstall_inner(args: &UninstallArgs) -> CleanExitCode {
 
     let _sig_guard = engine::SignalGuard::install();
     let mut progress = progress_for_run();
-    progress.task_started(1, "Checking candidates", 0, 0);
+    progress.task_started(1, "Discovering app data", 0, 0);
     let discovery = if is_tty && !args.yes && !args.dry_run && !args.json && !args.keep_data {
         super::engine::build_with_selection(&plan_input, &mut probe, &mut |row| {
             progress.finish();
-            super::args::prompt_holdback(&row.path, &mut io::stdin().lock(), &mut io::stderr())
+            super::args::prompt_holdback_styled(
+                &row.path,
+                prompt_color,
+                &mut io::stdin().lock(),
+                &mut io::stderr(),
+            )
         })
     } else {
         build_uninstall_plan(&plan_input, &mut probe)
@@ -203,6 +216,7 @@ fn run_uninstall_inner(args: &UninstallArgs) -> CleanExitCode {
     };
 
     let mode = report::ReportMode::from_flags(args.json, args.quiet, args.verbose);
+    let use_color = report::resolve_color_stdout(args.no_color, config_snap.config.ui.color);
     if args.dry_run {
         let empty = BTreeMap::new();
         let acc = accounting::summarize_run(&built.plan.actions, &empty, &[], &[]);
@@ -211,7 +225,7 @@ fn run_uninstall_inner(args: &UninstallArgs) -> CleanExitCode {
         } else {
             (RunStatusKind::Complete, CleanExitCode::Complete)
         };
-        mode.emit(&built.plan, &empty, &acc, status);
+        mode.emit_with_color(&built.plan, &empty, &acc, status, use_color);
         return exit_code;
     }
 
@@ -220,9 +234,22 @@ fn run_uninstall_inner(args: &UninstallArgs) -> CleanExitCode {
         let mut reader = stdin.lock();
         let mut stderr = io::stderr();
         // Irreversible `--permanent` requires typing `yes`; Trash defaults to No (`[y/N]`).
-        if engine::confirm_plan(&built.plan, args.permanent, &mut reader, &mut stderr)
-            != ConfirmDecision::Confirmed
+        if engine::confirm_plan_with_color(
+            &built.plan,
+            args.permanent,
+            prompt_color,
+            &mut reader,
+            &mut stderr,
+        ) != ConfirmDecision::Confirmed
         {
+            if let Some(code) = SignalGuard::received() {
+                emit_status(
+                    "coffee: interrupted during confirmation; nothing was removed",
+                    args.json,
+                    RunStatusKind::Cancelled,
+                );
+                return code;
+            }
             emit_status(
                 "coffee: cancelled by user; nothing was removed",
                 args.json,
@@ -278,7 +305,7 @@ fn run_uninstall_inner(args: &UninstallArgs) -> CleanExitCode {
         RunStatusKind::Complete
     };
 
-    mode.emit(&built.plan, &outcomes, &acc, status);
+    mode.emit_with_color(&built.plan, &outcomes, &acc, status, use_color);
 
     if let Some(code) = interrupted {
         return code;

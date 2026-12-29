@@ -82,12 +82,12 @@ pub fn decide_mode(input: ActivationInput) -> LiveMode {
 
 /// Detect whether `TERM` is set to `dumb`.
 pub fn term_is_dumb_from_env() -> bool {
-    std::env::var_os("TERM").is_some_and(|term| term == "dumb")
+    crate::style::term_is_dumb_from_env()
 }
 
 /// Detect whether `NO_COLOR` is set to a non-empty value.
 pub fn no_color_from_env() -> bool {
-    std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty())
+    crate::style::no_color_from_env()
 }
 
 /// Gather live activation inputs from the current process environment and stderr.

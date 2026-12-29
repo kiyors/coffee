@@ -36,6 +36,19 @@ pub fn discover_purge_candidates(
     roots: &[EffectiveRoot],
     ctx: &DiscoveryContext<'_>,
 ) -> DiscoveryResult {
+    discover_purge_candidates_with_progress(
+        roots,
+        ctx,
+        &mut clean::engine::ProgressSink::disabled(),
+    )
+}
+
+/// Walk each effective root while reporting per-root live progress (`⏸` -> `▸` -> `✓`).
+pub fn discover_purge_candidates_with_progress(
+    roots: &[EffectiveRoot],
+    ctx: &DiscoveryContext<'_>,
+    progress: &mut clean::engine::ProgressSink,
+) -> DiscoveryResult {
     let deny = Denylist::for_home(ctx.home);
     let uid = current_uid();
     let mut result = DiscoveryResult::default();
@@ -44,16 +57,28 @@ pub fn discover_purge_candidates(
     // never emit duplicate actions for the same candidate.
     let mut seen_dirs = BTreeSet::new();
 
-    for root in roots {
+    const ROOT_TASK_BASE: u64 = 100;
+    for (idx, root) in roots.iter().enumerate() {
+        let label = ui::text::sanitize_os_str(root.physical.as_os_str());
+        progress.task_queued_in(None, ROOT_TASK_BASE + idx as u64, &label, 0);
+    }
+
+    for (idx, root) in roots.iter().enumerate() {
+        let task_id = ROOT_TASK_BASE + idx as u64;
         if ctx.cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
             result.cancelled = true;
-            break;
+            progress.task_skipped(task_id, Some("cancelled"));
+            continue;
         }
+        let label = ui::text::sanitize_os_str(root.physical.as_os_str());
+        progress.task_started_in(None, task_id, &label, 0, 0);
+        let before_count = result.actions.len();
 
         let root_fd = match open_root_no_follow(&root.physical) {
             Ok(fd) => fd,
             Err(err) => {
                 result.had_unreadable = true;
+                progress.task_done_with_detail(task_id, true, Some("unreadable"));
                 result.exclusions.push(Exclusion {
                     scope: Scope::Purge,
                     path: root.physical.clone(),
@@ -67,6 +92,7 @@ pub fn discover_purge_candidates(
             Ok(st) => st,
             Err(err) => {
                 result.had_unreadable = true;
+                progress.task_done_with_detail(task_id, true, Some("unreadable"));
                 result.exclusions.push(Exclusion {
                     scope: Scope::Purge,
                     path: root.physical.clone(),
@@ -78,6 +104,7 @@ pub fn discover_purge_candidates(
         };
         let case_sensitive = volume_case_sensitive(root_fd.as_fd());
         if !seen_dirs.insert((root_stat.identity.dev, root_stat.identity.ino)) {
+            progress.task_skipped(task_id, Some("duplicate"));
             continue;
         }
 
@@ -95,6 +122,13 @@ pub fn discover_purge_candidates(
             &mut next_id,
             &mut result,
         );
+        let found = result.actions.len().saturating_sub(before_count);
+        let detail = if found == 0 {
+            "none found".to_string()
+        } else {
+            format!("{found} found")
+        };
+        progress.task_done_with_detail(task_id, false, Some(&detail));
     }
 
     result

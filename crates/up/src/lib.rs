@@ -16,7 +16,7 @@ use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::io::{BufRead as _, IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
-use ui::{self, strip_ansi, Align, Colorize, Printer};
+use ui::{self, strip_ansi, Align, Printer};
 
 const FAKE_SRI_HASH: &str = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
@@ -239,7 +239,7 @@ pub fn run(args: &UpArgs) -> bool {
     let repo_root = match find_repo_root(args.repo.as_deref()) {
         Ok(root) => root,
         Err(err) => {
-            out.fatal(err);
+            out.fatal(format!("coffee: {err}"));
             return false;
         }
     };
@@ -247,7 +247,7 @@ pub fn run(args: &UpArgs) -> bool {
     let specs = match discover_packages(&repo_root, args) {
         Ok(specs) => specs,
         Err(err) => {
-            out.fatal(err);
+            out.fatal(format!("coffee: {err}"));
             return false;
         }
     };
@@ -258,14 +258,14 @@ pub fn run(args: &UpArgs) -> bool {
     }
 
     if !args.dry_run && tool::which("nix").is_none() {
-        out.fatal("`nix` is not on PATH — required to compute or verify hashes.");
+        out.fatal("coffee: `nix` is not on PATH — required to compute or verify hashes.");
         return false;
     }
 
     out.heading(if args.dry_run {
-        "☕ coffee up (dry run)"
+        "coffee up (dry run)"
     } else {
-        "☕ coffee up"
+        "coffee up"
     });
     out.note(format!("Repository: {}", repo_root.display()));
 
@@ -333,11 +333,13 @@ pub fn run(args: &UpArgs) -> bool {
         let selected_positions: HashSet<usize> = if args.yes {
             (0..candidates.len()).collect()
         } else if args.quiet {
-            out.fatal("cannot prompt for package selection in --quiet mode without `--yes`");
+            out.fatal(
+                "coffee: cannot prompt for package selection in --quiet mode without `--yes`",
+            );
             return false;
         } else if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
             out.fatal(
-                "cannot prompt on a non-interactive terminal (pass `--yes` to apply updates)",
+                "coffee: cannot prompt on a non-interactive terminal (pass `--yes` to apply updates)",
             );
             return false;
         } else {
@@ -345,7 +347,7 @@ pub fn run(args: &UpArgs) -> bool {
             match prompt_selection(&items, &out) {
                 Ok(chosen) => chosen.into_iter().collect(),
                 Err(err) => {
-                    out.fatal(err);
+                    out.fatal(format!("coffee: {err}"));
                     return false;
                 }
             }
@@ -1077,12 +1079,13 @@ fn check_package(spec: &NixPackageSpec, out: &Printer) -> CheckStatus {
 }
 
 fn prompt_selection(candidates: &[&UpdateCandidate], out: &Printer) -> Result<Vec<usize>, String> {
+    let pal = out.stdout_palette();
     out.rule();
-    out.line("Available updates:".bold());
+    out.line(pal.bold("Available updates:"));
 
     let name_width = candidates
         .iter()
-        .map(|c| c.spec.stem.len())
+        .map(|c| ui::text::display_width(&ui::text::sanitize_terminal(&c.spec.stem)))
         .max()
         .unwrap_or(0);
     let section_width = candidates
@@ -1098,23 +1101,31 @@ fn prompt_selection(candidates: &[&UpdateCandidate], out: &Printer) -> Result<Ve
         .unwrap_or(0);
     let current_width = candidates
         .iter()
-        .map(|c| c.current_version.len())
+        .map(|c| ui::text::display_width(&ui::text::sanitize_terminal(&c.current_version)))
         .max()
         .unwrap_or(0);
 
     for (idx, cand) in candidates.iter().enumerate() {
-        let num = format!("[{}]", idx + 1).cyan().bold();
+        let num = pal.bold_cyan(&format!("[{}]", idx + 1));
+        let stem =
+            ui::text::pad_to_width(&ui::text::sanitize_terminal(&cand.spec.stem), name_width);
         let section_label = if cand.spec.active {
             cand.spec.section.label().to_string()
         } else {
             format!("{} (inactive)", cand.spec.section.label())
         };
+        let section_padded = ui::text::pad_to_width(&section_label, section_width);
+        let current = ui::text::pad_to_width(
+            &ui::text::sanitize_terminal(&cand.current_version),
+            current_width,
+        );
+        let latest = ui::text::sanitize_terminal(&cand.latest_version);
         out.line(format!(
-            "  {num} {:<name_width$}  {:<section_width$}  {:<current_width$} -> {}",
-            cand.spec.stem.bold(),
-            section_label.dimmed(),
-            cand.current_version.yellow(),
-            cand.latest_version.green().bold(),
+            "  {num} {}  {}  {} -> {}",
+            pal.bold(&stem),
+            pal.dim(&section_padded),
+            pal.yellow(&current),
+            pal.bold_green(&latest),
         ));
     }
 
@@ -1622,6 +1633,7 @@ fn print_summary(results: &[PackageResult], out: &Printer) {
         return;
     }
 
+    let pal = out.stdout_palette();
     out.rule();
     let rows: Vec<Vec<String>> = results
         .iter()
@@ -1632,29 +1644,43 @@ fn print_summary(results: &[PackageResult], out: &Printer) {
                 format!("{} (inactive)", r.section.label())
             };
             let status_col = match &r.outcome {
-                Outcome::UpToDate { version } => {
-                    format!("up to date ({version})").dimmed().to_string()
+                Outcome::UpToDate { version } => pal.dim(&format!(
+                    "up to date ({})",
+                    ui::text::sanitize_terminal(version)
+                )),
+                Outcome::Updated { from, to } => pal.bold_green(&format!(
+                    "{} -> {}",
+                    ui::text::sanitize_terminal(from),
+                    ui::text::sanitize_terminal(to)
+                )),
+                Outcome::WouldUpdate { from, to } => pal.magenta(&format!(
+                    "{} -> {} (dry run)",
+                    ui::text::sanitize_terminal(from),
+                    ui::text::sanitize_terminal(to)
+                )),
+                Outcome::SkippedByUser { from, to } => pal.dim(&format!(
+                    "{} -> {} (skipped)",
+                    ui::text::sanitize_terminal(from),
+                    ui::text::sanitize_terminal(to)
+                )),
+                Outcome::SkippedLocal => pal.dim("local (skipped)"),
+                Outcome::Failed(msg) => {
+                    pal.red(&format!("failed: {}", ui::text::sanitize_terminal(msg)))
                 }
-                Outcome::Updated { from, to } => {
-                    format!("{from} -> {to}").green().bold().to_string()
-                }
-                Outcome::WouldUpdate { from, to } => {
-                    format!("{from} -> {to} (dry run)").magenta().to_string()
-                }
-                Outcome::SkippedByUser { from, to } => {
-                    format!("{from} -> {to} (skipped)").dimmed().to_string()
-                }
-                Outcome::SkippedLocal => "local (skipped)".dimmed().to_string(),
-                Outcome::Failed(msg) => format!("failed: {msg}").red().to_string(),
             };
-            vec![r.name.clone(), section_col, status_col]
+            vec![
+                ui::text::sanitize_terminal(&r.name),
+                section_col,
+                status_col,
+            ]
         })
         .collect();
 
-    ui::table(
+    ui::table_styled(
         &["Package", "Section", "Status"],
         &rows,
         &[Align::Left, Align::Left, Align::Left],
+        pal,
     );
 }
 

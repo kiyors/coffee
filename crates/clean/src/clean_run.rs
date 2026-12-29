@@ -154,8 +154,8 @@ pub(super) fn run_validated(v: &ValidatedCleanPlan) -> CleanExitCode {
 
     let _sig_guard = engine::SignalGuard::install();
     let mut progress = progress_for_run();
-    progress.task_started(1, "Checking candidates", 0, 0);
-    let discovery = engine::discover_and_seal_plan(&build_input, &mut probe);
+    let discovery =
+        engine::discover_and_seal_plan_with_progress(&build_input, &mut probe, &mut progress);
     progress.finish();
     if let Some(code) = engine::SignalGuard::received() {
         emit_status_error(
@@ -186,6 +186,7 @@ pub(super) fn run_validated(v: &ValidatedCleanPlan) -> CleanExitCode {
     };
 
     let mode = report::ReportMode::from_flags(v.json, v.quiet, v.verbose);
+    let use_color = report::resolve_color_stdout(v.no_color, config_snap.config.ui.color);
     // Dry-run stops right after rendering the sealed plan.
     if v.dry_run {
         let empty_outcomes = BTreeMap::new();
@@ -195,7 +196,7 @@ pub(super) fn run_validated(v: &ValidatedCleanPlan) -> CleanExitCode {
         } else {
             (RunStatusKind::Complete, CleanExitCode::Complete)
         };
-        mode.emit(&built.plan, &empty_outcomes, &accounting, status);
+        mode.emit_with_color(&built.plan, &empty_outcomes, &accounting, status, use_color);
         return exit_code;
     }
 
@@ -205,8 +206,14 @@ pub(super) fn run_validated(v: &ValidatedCleanPlan) -> CleanExitCode {
         let mut reader = stdin.lock();
         let mut stderr = io::stderr();
         let need_typed_yes = engine::requires_typed_yes(&v.scopes, v.permanent);
-        if engine::confirm_plan(&built.plan, need_typed_yes, &mut reader, &mut stderr)
-            != engine::ConfirmDecision::Confirmed
+        let prompt_color = report::resolve_color_stderr(v.no_color, config_snap.config.ui.color);
+        if engine::confirm_plan_with_color(
+            &built.plan,
+            need_typed_yes,
+            prompt_color,
+            &mut reader,
+            &mut stderr,
+        ) != engine::ConfirmDecision::Confirmed
         {
             if let Some(code) = engine::SignalGuard::received() {
                 emit_status_error(
@@ -251,11 +258,12 @@ pub(super) fn run_validated(v: &ValidatedCleanPlan) -> CleanExitCode {
         }
     };
 
-    mode.emit(
+    mode.emit_with_color(
         &built.plan,
         &result.outcomes,
         &result.accounting,
         result.status,
+        use_color,
     );
 
     if result.exit_code == CleanExitCode::Complete {

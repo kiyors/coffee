@@ -459,8 +459,13 @@ fn shells(project: &Project) -> Vec<Shell> {
 /// Writes `dir/flake.nix` and prints what to do next.
 pub fn run(dir: &Path, force: bool) -> Result<()> {
     let project = detect(dir)?;
+    let color = stdout_color_enabled();
     for note in &project.notes {
-        println!("note: {note}");
+        if color {
+            println!("\x1b[33m▲\x1b[0m \x1b[2mnote: {note}\x1b[0m");
+        } else {
+            println!("note: {note}");
+        }
     }
     if shells(&project).is_empty() {
         anyhow::bail!(
@@ -489,88 +494,131 @@ pub fn run(dir: &Path, force: bool) -> Result<()> {
     file.write_all(flake.as_bytes())
         .with_context(|| format!("cannot write {}", path.display()))?;
 
-    println!("wrote {}, with a dev shell for", path.display());
-    print!("{}", next_steps(dir, &project));
+    if color {
+        println!(
+            "\x1b[32m✓\x1b[0m wrote \x1b[1m{}\x1b[0m, with a dev shell for",
+            path.display()
+        );
+    } else {
+        println!("wrote {}, with a dev shell for", path.display());
+    }
+    print!("{}", next_steps_styled(dir, &project, color));
     Ok(())
+}
+
+pub(crate) fn stdout_color_enabled() -> bool {
+    use std::io::IsTerminal;
+    let no_color = env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
+    let dumb = env::var_os("TERM").is_some_and(|v| v == "dumb");
+    !no_color && !dumb && std::io::stdout().is_terminal()
 }
 
 /// What the new flake uses, and the commands that take it from a file to a
 /// working shell.
-fn next_steps(dir: &Path, project: &Project) -> String {
+fn next_steps_styled(dir: &Path, project: &Project, color: bool) -> String {
     let mut out = String::new();
     let mut tracked = vec!["flake.nix"];
+    let mut entries = Vec::new();
     if let Some(rust) = &project.rust {
         tracked.push(rust.file);
         match &rust.manifest_url {
             Some(_) => {
-                let _ = writeln!(
-                    out,
-                    "  rust: {} (channel {}, through the rust-manifest input)",
+                entries.push(format!(
+                    "rust: {} (channel {}, through the rust-manifest input)",
                     rust.file, rust.channel
-                );
+                ));
             }
             None => {
-                let _ = writeln!(out, "  rust: {} (channel {})", rust.file, rust.channel);
+                entries.push(format!("rust: {} (channel {})", rust.file, rust.channel));
             }
         }
     }
     if let Some(node) = &project.node {
         tracked.push("package.json");
         tracked.extend(node.version_file);
-        let _ = writeln!(
-            out,
-            "  node: package.json (version from {})",
+        entries.push(format!(
+            "node: package.json (version from {})",
             node.version_from
-        );
+        ));
     }
     if let Some(deno) = &project.deno {
-        let _ = writeln!(
-            out,
-            "  deno: the newest pinned release ({} names no Deno version)",
+        entries.push(format!(
+            "deno: the newest pinned release ({} names no Deno version)",
             deno.file
-        );
+        ));
     }
     if let Some(python) = &project.python {
         tracked.push(python.file);
         tracked.extend(python.version_file);
         if python.file == python.version_from {
-            let _ = writeln!(out, "  python: {}", python.file);
+            entries.push(format!("python: {}", python.file));
         } else {
-            let _ = writeln!(
-                out,
-                "  python: {} (version from {})",
+            entries.push(format!(
+                "python: {} (version from {})",
                 python.file, python.version_from
-            );
+            ));
         }
     }
     if let Some(go) = &project.go {
         tracked.push("go.mod");
-        let _ = writeln!(out, "  go: go.mod ({})", go.directive);
+        entries.push(format!("go: go.mod ({})", go.directive));
     }
     if let Some(zig) = &project.zig {
         match &zig.minimum {
             Some(minimum) => {
                 tracked.push("build.zig.zon");
-                let _ = writeln!(out, "  zig: build.zig.zon (minimum_zig_version {minimum})");
+                entries.push(format!(
+                    "zig: build.zig.zon (minimum_zig_version {minimum})"
+                ));
             }
-            None => out.push_str("  zig: the newest pinned release\n"),
+            None => entries.push("zig: the newest pinned release".to_string()),
         }
     }
     if let Some(elm) = &project.elm {
         tracked.push(elm.file);
-        let _ = writeln!(out, "  elm: {} (elm-version {})", elm.file, elm.version);
+        entries.push(format!("elm: {} (elm-version {})", elm.file, elm.version));
     }
 
-    out.push_str("\nnext steps:\n");
+    for (idx, entry) in entries.iter().enumerate() {
+        if color {
+            let branch = if idx + 1 == entries.len() {
+                "└─"
+            } else {
+                "├─"
+            };
+            let _ = writeln!(out, "  \x1b[2m{branch}\x1b[0m {entry}");
+        } else {
+            let _ = writeln!(out, "  {entry}");
+        }
+    }
+
+    if color {
+        out.push_str("\n\x1b[1;36mnext steps:\x1b[0m\n");
+    } else {
+        out.push_str("\nnext steps:\n");
+    }
     // A flake in a git repository sees only the files git knows about, so an
     // untracked flake.nix or toolchain file reads as a missing one.
     if dir.ancestors().any(|dir| dir.join(".git").exists()) {
-        let _ = writeln!(out, "  git add {}", tracked.join(" "));
+        let cmd = format!("git add {}", tracked.join(" "));
+        if color {
+            let _ = writeln!(out, "  \x1b[2m▸\x1b[0m {cmd}");
+        } else {
+            let _ = writeln!(out, "  {cmd}");
+        }
     }
-    out.push_str("  nix develop\n");
+    if color {
+        out.push_str("  \x1b[2m▸\x1b[0m nix develop\n");
+    } else {
+        out.push_str("  nix develop\n");
+    }
     let envrc = fs::read_to_string(dir.join(".envrc")).unwrap_or_default();
     if on_path("direnv") && !envrc.lines().any(|line| line.trim() == "use flake") {
-        out.push_str("  echo 'use flake' >> .envrc && direnv allow\n");
+        if color {
+            out.push_str("  \x1b[2m▸\x1b[0m echo 'use flake' >> .envrc && direnv allow\n");
+        } else {
+            out.push_str("  echo 'use flake' >> .envrc && direnv allow\n");
+        }
     }
     out
 }

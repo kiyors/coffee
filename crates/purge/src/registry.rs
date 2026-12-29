@@ -119,20 +119,37 @@ pub fn list_targets_info() -> Vec<TargetInfo> {
 
 /// Render `--list-targets` output without touching the filesystem.
 pub fn format_targets_table(json: bool) -> Result<String, String> {
+    format_targets_table_styled(json, false)
+}
+
+/// Render `--list-targets` output, optionally applying ANSI colors to human output.
+pub fn format_targets_table_styled(json: bool, use_color: bool) -> Result<String, String> {
     if json {
         let info = list_targets_info();
         return serde_json::to_string_pretty(&info)
             .map_err(|err| format!("coffee: failed to serialize target registry: {err}"));
     }
 
+    let pal = ui::Palette::new(use_color);
     let mut out = String::new();
     for entry in PURGE_TARGETS {
-        out.push_str(&format!(
-            "{:<22} {:<9} {}\n",
-            entry.name,
-            entry.status.as_str(),
-            entry.proof_summary
-        ));
+        let name = ui::text::pad_to_width(entry.name, 22);
+        let name_styled = if entry.status == TargetStatus::Enabled {
+            pal.bold(&name)
+        } else {
+            pal.dim(&name)
+        };
+        let status_padded = ui::text::pad_to_width(entry.status.as_str(), 9);
+        let status_styled = match entry.status {
+            TargetStatus::Enabled => pal.green(&status_padded),
+            TargetStatus::Deferred => pal.yellow(&status_padded),
+        };
+        let summary = if entry.status == TargetStatus::Deferred {
+            pal.dim(entry.proof_summary)
+        } else {
+            entry.proof_summary.to_owned()
+        };
+        out.push_str(&format!("{name_styled} {status_styled} {summary}\n"));
     }
     Ok(out)
 }

@@ -262,3 +262,42 @@ fn exact_67_hidden_rows_remains_static_without_animation() {
     assert!(!human.contains('\x1b'));
     assert!(human.contains("67 rows hidden (pass --full to show them)"));
 }
+
+#[test]
+fn render_human_colored_toggles_ansi_cleanly() {
+    let mut group = Group::new("caches", "caches");
+    group.rows.push(Row {
+        key: "c1".into(),
+        label: "npm cache".into(),
+        status: RowStatus::Removed,
+        payload: RowPayload::Cleanup {
+            logical: Some(1024),
+            allocated: Some(4096),
+            files: Some(1),
+            shared_links: None,
+            unknown: false,
+            outcome: CleanupOutcome::Removed,
+            reason: None,
+            proof: Some("cache".into()),
+        },
+        details: Vec::new(),
+    });
+    let mut report = ReportModel::new(
+        "coffee clean",
+        Summary {
+            status: "complete".into(),
+            ..Default::default()
+        },
+    );
+    report.groups.push(group);
+
+    let plain = report.render_human_colored(false);
+    assert_eq!(plain, report.render_human_raw());
+    assert!(!plain.contains('\x1b'));
+
+    let colored = report.render_human_colored(true);
+    assert!(colored.contains("\x1b[1;36m[caches]\x1b[0m"));
+    assert!(colored.contains("\x1b[32m[removed]\x1b[0m"));
+    assert!(colored.contains("\x1b[32mcomplete\x1b[0m"));
+    assert_eq!(crate::strip_ansi(&colored), plain);
+}

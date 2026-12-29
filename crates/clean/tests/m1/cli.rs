@@ -169,18 +169,25 @@ fn confirmation_root_and_nontty_guards() {
     )
     .unwrap();
 
-    // Default is No.
+    // Normal scope accepts Enter or `y`; `n` cancels.
     let mut out = Vec::new();
     assert_eq!(
         engine::confirm_plan(&built.plan, false, &mut Cursor::new("\n"), &mut out),
-        ConfirmDecision::Cancelled
+        ConfirmDecision::Confirmed
     );
-    // Normal scope accepts `y`.
     assert_eq!(
         engine::confirm_plan(&built.plan, false, &mut Cursor::new("y\n"), &mut out),
         ConfirmDecision::Confirmed
     );
-    // Irreversible scope rejects `y` and requires `yes`.
+    assert_eq!(
+        engine::confirm_plan(&built.plan, false, &mut Cursor::new("n\n"), &mut out),
+        ConfirmDecision::Cancelled
+    );
+    // Irreversible scope rejects Enter and `y`, requiring typed `yes`.
+    assert_eq!(
+        engine::confirm_plan(&built.plan, true, &mut Cursor::new("\n"), &mut out),
+        ConfirmDecision::Cancelled
+    );
     assert_eq!(
         engine::confirm_plan(&built.plan, true, &mut Cursor::new("y\n"), &mut out),
         ConfirmDecision::Cancelled

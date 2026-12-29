@@ -284,10 +284,26 @@ fn main() -> ExitCode {
     match run() {
         Ok(code) => code,
         Err(err) => {
-            eprintln!("{}", format_error(&err));
+            let msg = format_error(&err);
+            if stderr_color_enabled() {
+                if let Some(rest) = msg.strip_prefix("coffee:") {
+                    eprintln!("\x1b[1;31m✗ coffee:\x1b[0m{rest}");
+                } else {
+                    eprintln!("\x1b[1;31m✗\x1b[0m {msg}");
+                }
+            } else {
+                eprintln!("{msg}");
+            }
             ExitCode::FAILURE
         }
     }
+}
+
+fn stderr_color_enabled() -> bool {
+    use std::io::IsTerminal;
+    let no_color = std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
+    let dumb = std::env::var_os("TERM").is_some_and(|v| v == "dumb");
+    !no_color && !dumb && std::io::stderr().is_terminal()
 }
 
 /// Library errors rarely carry the `coffee:` prefix, so add it once at the

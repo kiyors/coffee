@@ -41,6 +41,9 @@ mod discover;
 mod revalidate;
 mod roots;
 
-pub use discover::{discover_purge_candidates, DiscoveryContext, DiscoveryResult};
+pub use discover::{
+    discover_purge_candidates, discover_purge_candidates_with_progress, DiscoveryContext,
+    DiscoveryResult,
+};
 pub(super) use revalidate::revalidate_candidate;
 pub use roots::{resolve_effective_roots, EffectiveRoot, ResolvedRoots, RootSource};

@@ -173,38 +173,47 @@ pub(super) fn execute_with_progress(
     let total = order.len() as u64;
     for (step, idx) in order.into_iter().enumerate() {
         let action = &plan.actions[idx];
+        let task_id = step as u64 + 1;
 
         if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed))
             || clean::engine::SignalGuard::received().is_some()
         {
-            outcomes.insert(action.id.clone(), Outcome::Cancelled { partial: false });
+            progress.task_started(task_id, &action.display, step as u64 + 1, total);
+            let outcome = Outcome::Cancelled { partial: false };
+            progress.task_finished(task_id, &outcome);
+            outcomes.insert(action.id.clone(), outcome);
             continue;
         }
 
         if let Some(reason) = plan.blocked_by_dependency(action, &outcomes) {
-            outcomes.insert(action.id.clone(), Outcome::Skipped { reason });
+            progress.task_started(task_id, &action.display, step as u64 + 1, total);
+            let outcome = Outcome::Skipped { reason };
+            progress.task_finished(task_id, &outcome);
+            outcomes.insert(action.id.clone(), outcome);
             continue;
         }
 
         if let Some(check) = revalidate {
             if let Err(reason) = check(action) {
-                outcomes.insert(action.id.clone(), Outcome::Skipped { reason });
+                progress.task_started(task_id, &action.display, step as u64 + 1, total);
+                let outcome = Outcome::Skipped { reason };
+                progress.task_finished(task_id, &outcome);
+                outcomes.insert(action.id.clone(), outcome);
                 continue;
             }
         }
 
         if plan.policy.dry_run {
-            outcomes.insert(
-                action.id.clone(),
-                Outcome::Skipped {
-                    reason: "dry-run".to_string(),
-                },
-            );
+            progress.task_started(task_id, &action.display, step as u64 + 1, total);
+            let outcome = Outcome::Skipped {
+                reason: "dry-run".to_string(),
+            };
+            progress.task_finished(task_id, &outcome);
+            outcomes.insert(action.id.clone(), outcome);
             continue;
         }
 
-        let task_id = step as u64 + 1;
-        progress.task_started(task_id, &action.display, step as u64, total);
+        progress.task_started(task_id, &action.display, step as u64 + 1, total);
         let outcome = match sink.delete(action, uid, action.timeout, cancel) {
             Ok(report) => Outcome::Removed {
                 logical: report.estimate.logical,

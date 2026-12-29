@@ -1,4 +1,16 @@
 use super::*;
+use crate::style::Palette;
+
+fn format_delta_styled(delta: SizeDelta, pal: Palette) -> String {
+    let text = delta.format_human();
+    if delta.bytes > 0 {
+        pal.green(&text)
+    } else if delta.bytes < 0 {
+        pal.red(&text)
+    } else {
+        pal.dim(&text)
+    }
+}
 
 impl ReportModel {
     /// Return a filtered view of this model with hidden rows counted and a
@@ -59,22 +71,32 @@ impl ReportModel {
 
     /// Render all rows as sanitized text without cloning or filtering the model.
     pub fn render_human_raw(&self) -> String {
-        let mut out = String::new();
+        self.render_human_colored(false)
+    }
 
-        let _ = writeln!(out, "{}", sanitize_terminal(&self.title));
+    /// Render all rows as sanitized text, optionally applying ANSI styling.
+    ///
+    /// Uses explicit SGR sequences so color output is independent of process-global
+    /// state and callers stay responsible for honoring TTY, `NO_COLOR`, and flags.
+    pub fn render_human_colored(&self, use_color: bool) -> String {
+        let pal = Palette::new(use_color);
+        let mut out = String::new();
+        let title = sanitize_terminal(&self.title);
+        let _ = writeln!(out, "{}", pal.bold(&title));
 
         for group in &self.groups {
             if group.rows.is_empty() && group.hidden_count == 0 {
                 continue;
             }
-            let _ = write!(out, "\n[{}]", sanitize_terminal(&group.label));
+            let header = format!("[{}]", sanitize_terminal(&group.label));
+            let _ = write!(out, "\n{}", pal.bold_cyan(&header));
             if let Some(delta) = group.total_delta {
-                let _ = write!(out, " ({})", delta.format_human());
+                let _ = write!(out, " ({})", format_delta_styled(delta, pal));
             }
             out.push('\n');
 
             for row in &group.rows {
-                render_row_human(&mut out, row);
+                render_row_human(&mut out, row, pal);
             }
 
             if group.hidden_count > 0 {
@@ -83,35 +105,51 @@ impl ReportModel {
                 } else {
                     "rows"
                 };
-                let _ = writeln!(out, "  ... {} {noun} hidden", group.hidden_count);
+                let _ = writeln!(
+                    out,
+                    "  {}",
+                    pal.dim(&format!("... {} {noun} hidden", group.hidden_count))
+                );
             }
         }
 
-        out.push_str("\nSummary:\n");
-        let _ = writeln!(out, "  status: {}", sanitize_terminal(&self.summary.status));
-        let _ = writeln!(
-            out,
-            "  removed_allocated: {}",
-            human_bytes(self.summary.removed_allocated)
-        );
-        let _ = writeln!(
-            out,
-            "  trashed_allocated: {} (not freed)",
-            human_bytes(self.summary.trashed_allocated)
-        );
+        let _ = writeln!(out, "\n{}", pal.bold("Summary:"));
+        let status = sanitize_terminal(&self.summary.status);
+        let status_styled = match self.summary.status.as_str() {
+            "complete" => pal.green(&status),
+            "partial" | "cancelled" => pal.yellow(&status),
+            "refused" | "error" => pal.red(&status),
+            _ => status,
+        };
+        let _ = writeln!(out, "  status: {status_styled}");
+        let removed_text = human_bytes(self.summary.removed_allocated);
+        let removed_styled = if self.summary.removed_allocated > 0 {
+            pal.green(&removed_text)
+        } else {
+            pal.dim(&removed_text)
+        };
+        let _ = writeln!(out, "  removed_allocated: {removed_styled}");
+        let trashed_text = human_bytes(self.summary.trashed_allocated);
+        let trashed_styled = if self.summary.trashed_allocated > 0 {
+            pal.yellow(&trashed_text)
+        } else {
+            pal.dim(&trashed_text)
+        };
+        let _ = writeln!(out, "  trashed_allocated: {trashed_styled} (not freed)");
         if let Some(owner) = self.summary.owner_reported {
             let _ = writeln!(out, "  owner_reported: {}", human_bytes(owner));
         }
         if let Some(delta) = self.summary.observed_free_delta {
-            let formatted = SizeDelta { bytes: delta }.format_human();
+            let formatted = format_delta_styled(SizeDelta { bytes: delta }, pal);
             let _ = writeln!(out, "  observed_free_delta: {formatted}");
         }
         if let Some(delta) = self.summary.total_delta {
-            let _ = writeln!(out, "  total_delta: {}", delta.format_human());
+            let _ = writeln!(out, "  total_delta: {}", format_delta_styled(delta, pal));
         }
 
         for note in &self.notes {
-            let _ = writeln!(out, "Note: {}", sanitize_terminal(note));
+            let note = sanitize_terminal(note);
+            let _ = writeln!(out, "{}", pal.dim(&format!("Note: {note}")));
         }
 
         out
@@ -180,7 +218,7 @@ pub fn should_show_row(row: &Row, opts: &RenderOptions) -> bool {
     }
 }
 
-fn render_row_human(out: &mut String, row: &Row) {
+fn render_row_human(out: &mut String, row: &Row, pal: Palette) {
     let label = sanitize_terminal(&row.label);
     match &row.payload {
         RowPayload::Diff {
@@ -188,18 +226,21 @@ fn render_row_human(out: &mut String, row: &Row) {
             after,
             delta,
         } => {
-            let _ = write!(out, "  [{}] {label}", row.status.tag());
+            let tag = format!("[{}]", row.status.tag());
+            let tag_styled = match row.status {
+                RowStatus::Added => pal.green(&tag),
+                RowStatus::Removed | RowStatus::Failed => pal.red(&tag),
+                RowStatus::Skipped => pal.yellow(&tag),
+                _ => pal.dim(&tag),
+            };
+            let _ = write!(out, "  {tag_styled} {label}");
             if before.version != after.version {
                 let b = before.version.as_deref().unwrap_or("-");
                 let a = after.version.as_deref().unwrap_or("-");
-                let _ = write!(
-                    out,
-                    " ({} -> {})",
-                    sanitize_terminal(b),
-                    sanitize_terminal(a)
-                );
+                let ver = format!("({} -> {})", sanitize_terminal(b), sanitize_terminal(a));
+                let _ = write!(out, " {}", pal.dim(&ver));
             }
-            let _ = writeln!(out, " {}", delta.format_human());
+            let _ = writeln!(out, " {}", format_delta_styled(*delta, pal));
         }
         RowPayload::Cleanup {
             allocated,
@@ -218,14 +259,32 @@ fn render_row_human(out: &mut String, row: &Row) {
             } else {
                 "-".to_owned()
             };
-            let _ = write!(out, "  [{}] {label} ({size})", outcome.as_str());
+            let tag = format!("[{}]", outcome.as_str());
+            let tag_styled = match outcome {
+                CleanupOutcome::Removed
+                | CleanupOutcome::Trashed
+                | CleanupOutcome::Unlinked
+                | CleanupOutcome::OwnerCompleted => pal.green(&tag),
+                CleanupOutcome::Skipped | CleanupOutcome::Cancelled => pal.yellow(&tag),
+                CleanupOutcome::Failed | CleanupOutcome::TimedOut => pal.red(&tag),
+            };
+            let _ = write!(
+                out,
+                "  {tag_styled} {label} {}",
+                pal.dim(&format!("({size})"))
+            );
             if let Some(reason) = reason {
-                let _ = write!(out, ": {}", sanitize_terminal(reason));
+                let _ = write!(
+                    out,
+                    "{}",
+                    pal.dim(&format!(": {}", sanitize_terminal(reason)))
+                );
             }
             out.push('\n');
         }
     }
     for detail in &row.details {
-        let _ = writeln!(out, "    {}", sanitize_terminal(detail));
+        let detail = sanitize_terminal(detail);
+        let _ = writeln!(out, "    {}", pal.dim(&detail));
     }
 }

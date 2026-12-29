@@ -83,6 +83,7 @@ pub(super) fn render_app_list(
     errors: &[String],
     as_json: bool,
     quiet: bool,
+    use_color: bool,
 ) {
     if as_json {
         let doc = ListJsonDoc {
@@ -113,6 +114,7 @@ pub(super) fn render_app_list(
         return;
     }
 
+    let pal = ui::Palette::new(use_color);
     for app in apps {
         let name = sanitize_terminal(&app.display_name);
         let id = app
@@ -121,13 +123,19 @@ pub(super) fn render_app_list(
             .map(sanitize_terminal)
             .unwrap_or_else(|| "-".to_string());
         let size = if app.estimate.unknown {
-            "unmeasured".to_string()
+            pal.dim("unmeasured")
         } else {
             ui::human_bytes(app.estimate.allocated)
         };
-        let protected = if app.protected { " [protected]" } else { "" };
+        let protected = if app.protected {
+            format!(" {}", pal.yellow("[protected]"))
+        } else {
+            String::new()
+        };
+        let name_styled = if app.protected { pal.dim(&name) } else { name };
         println!(
-            "{name}\t{id}\t{size}\t{}{protected}",
+            "{name_styled}\t{}\t{size}\t{}{protected}",
+            pal.dim(&id),
             sanitize_terminal(&app.path.to_string_lossy())
         );
     }

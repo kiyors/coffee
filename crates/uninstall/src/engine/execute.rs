@@ -47,24 +47,37 @@ pub(crate) fn execute_with_progress(
     let total = order.len() as u64;
     for (step, idx) in order.into_iter().enumerate() {
         let action = &built.plan.actions[idx];
+        let task_id = step as u64 + 1;
+        let record_early = |progress: &mut clean::engine::ProgressSink,
+                            outcomes: &mut BTreeMap<ActionId, Outcome>,
+                            outcome: Outcome| {
+            progress.task_started(task_id, &action.display, task_id, total);
+            progress.task_finished(task_id, &outcome);
+            outcomes.insert(action.id.clone(), outcome);
+        };
 
         if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed))
             || SignalGuard::received().is_some()
         {
-            outcomes.insert(action.id.clone(), Outcome::Cancelled { partial: false });
+            record_early(
+                progress,
+                &mut outcomes,
+                Outcome::Cancelled { partial: false },
+            );
             continue;
         }
 
         // Dependencies must succeed first (e.g. app bundle before data / LaunchAgents).
         if let Some(reason) = built.plan.blocked_by_dependency(action, &outcomes) {
-            outcomes.insert(action.id.clone(), Outcome::Skipped { reason });
+            record_early(progress, &mut outcomes, Outcome::Skipped { reason });
             continue;
         }
 
         // Config fingerprint drift check before every action.
         if let Err(err) = input.config.verify_unchanged(input.home) {
-            outcomes.insert(
-                action.id.clone(),
+            record_early(
+                progress,
+                &mut outcomes,
                 Outcome::Skipped {
                     reason: err.message,
                 },
@@ -73,8 +86,9 @@ pub(crate) fn execute_with_progress(
         }
 
         let Some(meta) = built.meta.get(&action.id) else {
-            outcomes.insert(
-                action.id.clone(),
+            record_early(
+                progress,
+                &mut outcomes,
                 Outcome::Failed {
                     error: format!(
                         "coffee: internal error: missing sidecar metadata for `{}`",
@@ -90,8 +104,9 @@ pub(crate) fn execute_with_progress(
         let proc_snap = match process_probe.snapshot(true) {
             Ok(snap) => snap,
             Err(err) => {
-                outcomes.insert(
-                    action.id.clone(),
+                record_early(
+                    progress,
+                    &mut outcomes,
                     Outcome::Skipped {
                         reason: err.message,
                     },
@@ -100,8 +115,9 @@ pub(crate) fn execute_with_progress(
             }
         };
         if !proc_snap.unreadable_pids().is_empty() {
-            outcomes.insert(
-                action.id.clone(),
+            record_early(
+                progress,
+                &mut outcomes,
                 Outcome::Skipped {
                     reason: "process probe incomplete during execution revalidation".to_string(),
                 },
@@ -115,8 +131,9 @@ pub(crate) fn execute_with_progress(
         };
         let running = running_holders_for_app(target_app, &proc_snap);
         if !running.is_empty() {
-            outcomes.insert(
-                action.id.clone(),
+            record_early(
+                progress,
+                &mut outcomes,
                 Outcome::Skipped {
                     reason: format!("app is running: {}", running.join("; ")),
                 },
@@ -126,8 +143,9 @@ pub(crate) fn execute_with_progress(
 
         let full_path = action.target.full_path();
         if !proc_snap.holders_for_path(&full_path).is_empty() {
-            outcomes.insert(
-                action.id.clone(),
+            record_early(
+                progress,
+                &mut outcomes,
                 Outcome::Skipped {
                     reason: "target is in use".into(),
                 },
@@ -169,8 +187,9 @@ pub(crate) fn execute_with_progress(
                 || !capture_identity(&app.path)
                     .is_ok_and(|st| app.identity.matches_exact(&st.identity));
             if changed {
-                outcomes.insert(
-                    action.id.clone(),
+                record_early(
+                    progress,
+                    &mut outcomes,
                     Outcome::Skipped {
                         reason: "app identity or Homebrew ownership changed; rerun discovery"
                             .into(),
@@ -184,8 +203,9 @@ pub(crate) fn execute_with_progress(
             ..DenyContext::default()
         };
         if let Some(hit) = input.denylist.check(&full_path, deny_ctx) {
-            outcomes.insert(
-                action.id.clone(),
+            record_early(
+                progress,
+                &mut outcomes,
                 Outcome::Skipped {
                     reason: hit.to_string(),
                 },
@@ -194,8 +214,9 @@ pub(crate) fn execute_with_progress(
         }
         let case_sensitive = path_case_sensitive(&action.target.root);
         if let Some(hit) = input.config.whitelist.check(&full_path, case_sensitive) {
-            outcomes.insert(
-                action.id.clone(),
+            record_early(
+                progress,
+                &mut outcomes,
                 Outcome::Skipped {
                     reason: hit.to_string(),
                 },
@@ -214,7 +235,7 @@ pub(crate) fn execute_with_progress(
         {
             if let Some(ref snap) = launchd_snapshot {
                 if let Err(reason) = snap.verify_unchanged() {
-                    outcomes.insert(action.id.clone(), Outcome::Skipped { reason });
+                    record_early(progress, &mut outcomes, Outcome::Skipped { reason });
                     continue;
                 }
             }
@@ -229,8 +250,9 @@ pub(crate) fn execute_with_progress(
                             && row.identity == action.target.identity
                     })
             {
-                outcomes.insert(
-                    action.id.clone(),
+                record_early(
+                    progress,
+                    &mut outcomes,
                     Outcome::Skipped {
                         reason: "owned data or its metadata changed since discovery".into(),
                     },
@@ -245,13 +267,12 @@ pub(crate) fn execute_with_progress(
                 false, // app bundle already ran; reappearance is a hold!
                 &[],
             ) {
-                outcomes.insert(action.id.clone(), Outcome::Skipped { reason: detail });
+                record_early(progress, &mut outcomes, Outcome::Skipped { reason: detail });
                 continue;
             }
         }
 
-        let task_id = step as u64 + 1;
-        progress.task_started(task_id, &action.display, step as u64, total);
+        progress.task_started(task_id, &action.display, task_id, total);
         let outcome = match (&action.sink, meta) {
             (
                 Sink::OwnerCommand { .. },

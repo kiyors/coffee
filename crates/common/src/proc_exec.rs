@@ -32,6 +32,44 @@ pub fn received_signal() -> Option<i32> {
     }
 }
 
+/// Read one UTF-8 line without retrying `EINTR` once a [`SignalGuard`] has
+/// observed `SIGINT` or `SIGTERM`. Standard `BufRead::read_line` loops on
+/// `ErrorKind::Interrupted`, which swallows Ctrl-C at interactive prompts.
+pub fn read_line_interruptible<R: std::io::BufRead>(
+    reader: &mut R,
+    out: &mut String,
+) -> io::Result<usize> {
+    let mut bytes = Vec::new();
+    loop {
+        let buf = match reader.fill_buf() {
+            Ok(b) => b,
+            Err(err) if err.kind() == io::ErrorKind::Interrupted => {
+                if received_signal().is_some() {
+                    return Err(err);
+                }
+                continue;
+            }
+            Err(err) => return Err(err),
+        };
+        if buf.is_empty() {
+            break;
+        }
+        if let Some(pos) = buf.iter().position(|&b| b == b'\n') {
+            bytes.extend_from_slice(&buf[..=pos]);
+            reader.consume(pos + 1);
+            break;
+        }
+        let len = buf.len();
+        bytes.extend_from_slice(buf);
+        reader.consume(len);
+    }
+    let text =
+        String::from_utf8(bytes).map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+    let read = text.len();
+    out.push_str(&text);
+    Ok(read)
+}
+
 /// RAII guard installing `SIGINT` and `SIGTERM` handlers and restoring prior
 /// dispositions on drop. Nested guards preserve any signal already delivered.
 #[cfg(unix)]
@@ -516,5 +554,36 @@ mod tests {
         assert!(out.success && out.stdout_truncated && !out.stderr_truncated);
         assert_eq!(out.stdout, vec![42; 4096]);
         assert_eq!(out.stderr, b"done");
+    }
+
+    #[test]
+    fn read_line_interruptible_stops_on_signal_instead_of_retrying_eintr() {
+        struct InterruptOnce;
+        impl io::BufRead for InterruptOnce {
+            fn fill_buf(&mut self) -> io::Result<&[u8]> {
+                Err(io::Error::from(io::ErrorKind::Interrupted))
+            }
+            fn consume(&mut self, _amt: usize) {}
+        }
+        impl io::Read for InterruptOnce {
+            fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::from(io::ErrorKind::Interrupted))
+            }
+        }
+
+        let _guard = SignalGuard::install();
+        SIGNAL_RECEIVED.store(libc::SIGINT, Ordering::Relaxed);
+        let mut line = String::new();
+        let err = read_line_interruptible(&mut InterruptOnce, &mut line).unwrap_err();
+        SIGNAL_RECEIVED.store(0, Ordering::Relaxed);
+        assert_eq!(err.kind(), io::ErrorKind::Interrupted);
+
+        let mut ok_reader = io::Cursor::new(b"yes\nrest");
+        let mut ok_line = String::new();
+        assert_eq!(
+            read_line_interruptible(&mut ok_reader, &mut ok_line).unwrap(),
+            4
+        );
+        assert_eq!(ok_line, "yes\n");
     }
 }

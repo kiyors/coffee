@@ -106,6 +106,35 @@ impl EntryStat {
     pub const fn is_dataless(&self) -> bool {
         false
     }
+
+    /// Whether macOS/BSD file flags (`UF_IMMUTABLE`, `SF_IMMUTABLE`, and on
+    /// macOS `SF_RESTRICTED` / `SF_NOUNLINK`) prevent unlinking this entry.
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd"
+    ))]
+    #[allow(clippy::unnecessary_cast)]
+    pub const fn is_unlink_protected(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        const MACOS_PROTECTED: u32 = 0x0008_0000 | 0x0010_0000; // SF_RESTRICTED | SF_NOUNLINK
+        #[cfg(not(target_os = "macos"))]
+        const MACOS_PROTECTED: u32 = 0;
+        let mask = (libc::SF_IMMUTABLE | libc::UF_IMMUTABLE) as u32 | MACOS_PROTECTED;
+        (self.flags & mask) != 0
+    }
+
+    /// Whether OS file flags prevent unlinking this entry (always false on Linux here).
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd"
+    )))]
+    pub const fn is_unlink_protected(&self) -> bool {
+        false
+    }
 }
 
 /// Errors returned by fd-relative path safety checks and deletions.

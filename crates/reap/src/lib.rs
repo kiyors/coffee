@@ -9,7 +9,7 @@ use clap::Args;
 use common::notify;
 use std::time::Duration;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, Signal, System};
-use ui::Colorize;
+use ui::{self, glyph, Printer};
 
 /// Delay between the two process samples used to compute CPU delta.
 const CPU_SAMPLE_DELAY: Duration = Duration::from_millis(500);
@@ -80,14 +80,14 @@ impl ReapArgs {
 
     pub fn validate(&self) -> Result<(), String> {
         if !self.min_cpu.is_finite() || self.min_cpu < 0.0 {
-            return Err("--min-cpu must be a non-negative number".into());
+            return Err("coffee: --min-cpu must be a non-negative number".into());
         }
         if self.min_age == 0 {
-            return Err("--min-age must be at least 1 second".into());
+            return Err("coffee: --min-age must be at least 1 second".into());
         }
         if self.min_cpu == 0.0 && self.min_memory == 0 {
             return Err(
-                "--min-cpu and --min-memory cannot both be 0: that would match every \
+                "coffee: --min-cpu and --min-memory cannot both be 0: that would match every \
                  process. Raise one of them."
                     .into(),
             );
@@ -359,7 +359,7 @@ impl Candidate {
     }
 }
 
-fn candidate_table(candidates: &[Candidate], out: &ui::Printer) {
+fn candidate_table(candidates: &[Candidate], out: &Printer) {
     if out.is_quiet() {
         return;
     }
@@ -368,17 +368,17 @@ fn candidate_table(candidates: &[Candidate], out: &ui::Printer) {
         .iter()
         .map(|candidate| {
             vec![
-                candidate.label(),
+                ui::text::sanitize_terminal(&candidate.label()),
                 candidate.pid.as_u32().to_string(),
                 format!("{}s", candidate.age),
                 format!("{:.1}%", candidate.cpu_usage),
                 ui::human_bytes(candidate.memory),
-                candidate.exe.clone(),
+                ui::text::sanitize_terminal(&candidate.exe),
             ]
         })
         .collect();
 
-    ui::table(
+    ui::table_styled(
         &["Process", "PID", "Age", "CPU", "Memory", "Executable"],
         &rows,
         &[
@@ -389,39 +389,42 @@ fn candidate_table(candidates: &[Candidate], out: &ui::Printer) {
             ui::Align::Right,
             ui::Align::Left,
         ],
+        out.stdout_palette(),
     );
 }
 
 /// Terminate every candidate: `SIGTERM`, wait, then `SIGKILL` what is left.
 pub fn run(args: &ReapArgs) -> bool {
-    let out = ui::Printer::quiet(args.quiet);
+    let out = Printer::quiet(args.quiet);
+    let pal = out.stdout_palette();
 
     if let Err(error) = args.validate() {
         out.fatal(error);
         return false;
     }
 
-    out.heading("🧟 Scanning for stale orphaned processes...");
+    out.heading("coffee reap-zombies");
+    out.note("Scanning for stale orphaned processes...");
 
     let mut system = sample_processes();
     let candidates = find_candidates(&system, args);
 
     if candidates.is_empty() {
-        out.line(format!(
-            "{} No candidates found (age ≥ {}s, CPU ≥ {:.1}%, memory ≥ {}, targets: {:?})",
-            "💤".blue(),
+        out.info(format!(
+            "No candidates found (age ≥ {}s, CPU ≥ {:.1}%, memory ≥ {}, targets: {})",
             args.min_age,
             args.min_cpu,
             ui::human_bytes(args.min_memory),
-            args.targets
+            args.targets.join(", ")
         ));
         return true;
     }
 
-    out.line(format!("{}", "⚠️  Found orphaned processes:".yellow()));
+    out.warn(format!("Found {} orphaned process(es):", candidates.len()));
     candidate_table(&candidates, &out);
     for candidate in &candidates {
-        out.line(format!("   {}", candidate.command.bright_black()));
+        let cmd = ui::text::sanitize_terminal(&candidate.command);
+        out.line(format!("  {}", pal.dim(&cmd)));
     }
 
     if args.dry_run {
@@ -479,10 +482,14 @@ pub fn run(args: &ReapArgs) -> bool {
     }
 
     out.rule();
+    let marker = if failed > 0 {
+        pal.yellow(glyph::WARN)
+    } else {
+        pal.green(glyph::OK)
+    };
     out.line(format!(
-        "{} Reaped {} orphaned process(es) ({} required SIGKILL).",
-        "✨".green(),
-        reaped.to_string().bold(),
+        "{marker} Reaped {} orphaned process(es) ({} required SIGKILL).",
+        pal.bold(&reaped.to_string()),
         forced
     ));
 
@@ -495,7 +502,7 @@ pub fn run(args: &ReapArgs) -> bool {
     if reaped > 0 && !args.no_notify {
         notify::send(
             "System Maintainer",
-            &format!("Reaped {reaped} stale orphaned process(es) 🧟"),
+            &format!("Reaped {reaped} stale orphaned process(es)"),
         );
     }
 

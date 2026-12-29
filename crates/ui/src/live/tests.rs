@@ -1,3 +1,4 @@
+use super::render::compose_frame_lines_styled;
 use super::*;
 use crate::progress::{ProgressEvent, RunId, TaskId, TaskOutcome};
 use std::cell::RefCell;
@@ -244,6 +245,93 @@ fn write_failure_retires_live_driver_without_aborting() {
         RenderOutcome::Skipped
     ));
     assert!(matches!(driver.finish(), RenderOutcome::Skipped));
+}
+
+#[test]
+fn tree_mode_renders_connectors_bars_and_status_footer() {
+    let mut model = ProgressModel::new(RunId(1), "coffee clean");
+    model.apply(ProgressEvent::RunStarted {
+        run_id: RunId(1),
+        title: "coffee clean".into(),
+        at: at_ms(0),
+    });
+    model.apply(ProgressEvent::TaskStarted {
+        id: TaskId(100),
+        parent: None,
+        label: "caches".into(),
+        progress: Some(Progress::determinate(1, 3, ProgressUnit::Items)),
+        detail: None,
+        at: at_ms(0),
+    });
+    model.apply(ProgressEvent::TaskStarted {
+        id: TaskId(1),
+        parent: Some(TaskId(100)),
+        label: "npm cache".into(),
+        progress: Some(Progress::determinate(2, 4, ProgressUnit::Items)),
+        detail: None,
+        at: at_ms(0),
+    });
+    model.apply(ProgressEvent::TaskFinished {
+        id: TaskId(1),
+        outcome: TaskOutcome::Done,
+        detail: None,
+        at: at_ms(1000),
+    });
+    model.apply(ProgressEvent::TaskStarted {
+        id: TaskId(2),
+        parent: Some(TaskId(100)),
+        label: "cargo cache".into(),
+        progress: Some(Progress::determinate(1, 2, ProgressUnit::Items)),
+        detail: None,
+        at: at_ms(1000),
+    });
+    // A second queued scope stays blue `⏸` until started.
+    model.apply(ProgressEvent::TaskQueued {
+        id: TaskId(101),
+        parent: None,
+        label: "tmp".into(),
+        progress: Some(Progress::determinate(0, 2, ProgressUnit::Items)),
+        detail: None,
+    });
+
+    let plain = compose_frame_lines_styled(&model, at_ms(2000), LiveMode::Tree, 80, 20, false);
+    let plain_joined = plain.join("\n");
+    assert!(plain_joined.contains("└─ ") || plain_joined.contains("├─ "));
+    assert!(plain_joined.contains("━"));
+    assert!(plain_joined.contains("┌ Status"));
+    assert!(plain_joined.contains("│ Tasks"));
+    assert!(plain_joined.contains("└ Elapsed"));
+    assert!(plain_joined.contains("▸ coffee clean"));
+    assert!(plain_joined.contains("⏸ tmp"));
+    assert!(plain_joined.contains("▸ 1"));
+    assert!(plain_joined.contains("✓ 1"));
+    assert!(plain_joined.contains("⏸ 3"));
+    assert!(plain_joined.contains("Σ 5"));
+    assert!(!plain_joined.contains('\x1b'));
+
+    // Progress bars for scope and child rows align on the same display column on wide terminals.
+    let bar_cols: Vec<usize> = plain
+        .iter()
+        .filter(|line| line.contains('%'))
+        .filter_map(|line| {
+            let idx = line
+                .find('━')
+                .or_else(|| line.rfind("  ─").map(|i| i + 2))?;
+            Some(crate::format::display_width(&line[..idx]))
+        })
+        .collect();
+    assert_eq!(bar_cols.len(), 4, "expected 4 bar rows:\n{plain_joined}");
+    assert!(
+        bar_cols.windows(2).all(|w| w[0] == w[1]),
+        "bars misaligned: {bar_cols:?}\n{plain_joined}"
+    );
+
+    let styled = compose_frame_lines_styled(&model, at_ms(2000), LiveMode::Tree, 80, 20, true);
+    let styled_joined = styled.join("\n");
+    assert!(styled_joined.contains("\x1b[33m")); // running yellow
+    assert!(styled_joined.contains("\x1b[32m")); // completed green
+    assert!(styled_joined.contains("\x1b[34m")); // waiting blue
+    assert_eq!(crate::strip_ansi(&styled_joined), plain_joined);
 }
 
 #[test]

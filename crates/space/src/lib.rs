@@ -9,7 +9,7 @@ use std::collections::{BTreeSet, BinaryHeap, HashMap};
 use std::fmt::{self, Display};
 use std::path::{Path, PathBuf};
 use sysinfo::Disks;
-use ui::Colorize;
+use ui::Palette;
 
 /// Hard recursion guard so pathological directory trees cannot overflow the stack.
 const MAX_DIR_DEPTH: usize = 128;
@@ -222,25 +222,31 @@ pub fn usage_rows(roots: &[PathBuf], limit: usize) -> Vec<Usage> {
 
 /// Render a table of `path | size`, right-aligned, descending.
 pub fn render_table(rows: &[Usage]) {
+    render_table_styled(rows, Palette::stdout(false));
+}
+
+/// Render a table of `path | size` using an explicit [`Palette`].
+pub fn render_table_styled(rows: &[Usage], pal: Palette) {
     let table_rows: Vec<Vec<String>> = rows
         .iter()
         .map(|usage| {
             vec![
-                usage.path.display().to_string(),
+                ui::text::sanitize_os_str(usage.path.as_os_str()),
                 ui::human_bytes(usage.bytes),
             ]
         })
         .collect();
 
     if table_rows.is_empty() {
-        println!("{}", "  (nothing above 1 MiB)".dimmed());
+        println!("{}", pal.dim("  (nothing above 1 MiB)"));
         return;
     }
 
-    ui::table(
+    ui::table_styled(
         &["Path", "Size"],
         &table_rows,
         &[ui::Align::Left, ui::Align::Right],
+        pal,
     );
 }
 

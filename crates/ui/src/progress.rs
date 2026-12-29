@@ -298,6 +298,13 @@ pub enum ProgressEvent {
         title: String,
         at: SystemTime,
     },
+    TaskQueued {
+        id: TaskId,
+        parent: Option<TaskId>,
+        label: String,
+        progress: Option<Progress>,
+        detail: Option<String>,
+    },
     TaskStarted {
         id: TaskId,
         parent: Option<TaskId>,
@@ -342,6 +349,7 @@ impl ProgressEvent {
         matches!(
             self,
             Self::RunStarted { .. }
+                | Self::TaskQueued { .. }
                 | Self::TaskStarted { .. }
                 | Self::TaskFinished { .. }
                 | Self::RunFinished { .. }
@@ -355,6 +363,7 @@ impl ProgressEvent {
         matches!(
             self,
             Self::RunStarted { .. }
+                | Self::TaskQueued { .. }
                 | Self::TaskStarted { .. }
                 | Self::TaskFinished { .. }
                 | Self::RunFinished { .. }

@@ -72,6 +72,56 @@ pub fn execute_plan(
         .unwrap_or_default();
     let mut deferred_helper: Vec<(u64, usize)> = Vec::new();
 
+    // Queue every scope as pending (`⏸`) so upcoming scopes show as waiting
+    // and transition to running (`▸`) only when their actions execute.
+    const SCOPE_ID_BASE: u64 = 1_000_000;
+    let mut scope_totals: BTreeMap<Scope, u64> = BTreeMap::new();
+    for &idx in &order {
+        *scope_totals
+            .entry(built.plan.actions[idx].scope)
+            .or_insert(0) += 1;
+    }
+    struct ScopeProgress {
+        id: u64,
+        started: bool,
+        done: u64,
+        total: u64,
+        has_err: bool,
+    }
+    let mut scope_ids: BTreeMap<Scope, ScopeProgress> = BTreeMap::new();
+    for (s_idx, (&scope, &s_total)) in scope_totals.iter().enumerate() {
+        let s_id = SCOPE_ID_BASE + (s_idx as u64);
+        progress.task_queued_in(None, s_id, scope.as_str(), s_total);
+        scope_ids.insert(
+            scope,
+            ScopeProgress {
+                id: s_id,
+                started: false,
+                done: 0,
+                total: s_total,
+                has_err: false,
+            },
+        );
+    }
+
+    let mark_scope_done = |progress: &mut ProgressSink,
+                           scope_ids: &mut BTreeMap<Scope, ScopeProgress>,
+                           scope: Scope,
+                           action_err: bool| {
+        if let Some(sp) = scope_ids.get_mut(&scope) {
+            if !sp.started {
+                progress.task_started_in(None, sp.id, scope.as_str(), sp.done, sp.total);
+                sp.started = true;
+            }
+            sp.done += 1;
+            sp.has_err |= action_err;
+            progress.task_progress(sp.id, sp.done, sp.total);
+            if sp.done >= sp.total {
+                progress.task_done(sp.id, sp.has_err);
+            }
+        }
+    };
+
     for (step, action_idx) in order.into_iter().enumerate() {
         let action = &built.plan.actions[action_idx];
         let task_num = (step + 1) as u64;
@@ -83,17 +133,20 @@ pub fn execute_plan(
 
         if let Some(sig) = SignalGuard::received() {
             interrupted = Some(sig);
+            mark_scope_done(progress, &mut scope_ids, action.scope, true);
             outcomes.insert(action.id.clone(), Outcome::Cancelled { partial: false });
             continue;
         }
 
         if interrupted.is_some() {
+            mark_scope_done(progress, &mut scope_ids, action.scope, true);
             outcomes.insert(action.id.clone(), Outcome::Cancelled { partial: false });
             continue;
         }
 
         // Skip dependents whose dependencies failed/skipped.
         if let Some(failed_dep) = built.plan.blocked_by_dependency(action, &outcomes) {
+            mark_scope_done(progress, &mut scope_ids, action.scope, false);
             outcomes.insert(
                 action.id.clone(),
                 Outcome::Skipped {
@@ -103,7 +156,14 @@ pub fn execute_plan(
             continue;
         }
 
-        progress.task_started(task_num, &action.display, task_num, total);
+        let parent_id = scope_ids.get_mut(&action.scope).map(|sp| {
+            if !sp.started {
+                progress.task_started_in(None, sp.id, action.scope.as_str(), sp.done, sp.total);
+                sp.started = true;
+            }
+            sp.id
+        });
+        progress.task_started_in(parent_id, task_num, &action.display, task_num, total);
 
         let expected_root = built.expected_roots.get(&action.id).copied();
         let blocking_exes = built
@@ -121,14 +181,16 @@ pub fn execute_plan(
             &mut orphan_inventory,
         );
 
-        match &outcome {
-            Outcome::Failed { .. } | Outcome::TimedOut { .. } | Outcome::Cancelled { .. } => {
-                has_error = true;
-            }
-            _ => {}
+        let action_err = matches!(
+            &outcome,
+            Outcome::Failed { .. } | Outcome::TimedOut { .. } | Outcome::Cancelled { .. }
+        );
+        if action_err {
+            has_error = true;
         }
 
         progress.task_finished(task_num, &outcome);
+        mark_scope_done(progress, &mut scope_ids, action.scope, action_err);
         outcomes.insert(action.id.clone(), outcome);
     }
 
@@ -140,10 +202,9 @@ pub fn execute_plan(
         }
         if interrupted.is_some() {
             for (_, action_idx) in &deferred_helper {
-                outcomes.insert(
-                    built.plan.actions[*action_idx].id.clone(),
-                    Outcome::Cancelled { partial: false },
-                );
+                let action = &built.plan.actions[*action_idx];
+                mark_scope_done(progress, &mut scope_ids, action.scope, true);
+                outcomes.insert(action.id.clone(), Outcome::Cancelled { partial: false });
             }
         } else {
             let meta = built
@@ -152,7 +213,20 @@ pub fn execute_plan(
                 .expect("deferred helper actions only exist when helper metadata is present");
             for (task_num, action_idx) in &deferred_helper {
                 let action = &built.plan.actions[*action_idx];
-                progress.task_started(*task_num, &action.display, *task_num, total);
+                let parent_id = scope_ids.get_mut(&action.scope).map(|sp| {
+                    if !sp.started {
+                        progress.task_started_in(
+                            None,
+                            sp.id,
+                            action.scope.as_str(),
+                            sp.done,
+                            sp.total,
+                        );
+                        sp.started = true;
+                    }
+                    sp.id
+                });
+                progress.task_started_in(parent_id, *task_num, &action.display, *task_num, total);
             }
             match execute_helper_batch(built, meta, opts, &outcomes) {
                 Ok(batch) => {
@@ -171,13 +245,17 @@ pub fn execute_plan(
                                     partial: false,
                                 }
                             });
-                        match &outcome {
+                        let action_err = matches!(
+                            &outcome,
                             Outcome::Failed { .. }
-                            | Outcome::TimedOut { .. }
-                            | Outcome::Cancelled { .. } => has_error = true,
-                            _ => {}
+                                | Outcome::TimedOut { .. }
+                                | Outcome::Cancelled { .. }
+                        );
+                        if action_err {
+                            has_error = true;
                         }
                         progress.task_finished(*task_num, &outcome);
+                        mark_scope_done(progress, &mut scope_ids, action.scope, action_err);
                         outcomes.insert(action.id.clone(), outcome);
                     }
                 }
@@ -214,6 +292,7 @@ pub fn execute_plan(
                                 }
                             };
                         progress.task_finished(*task_num, &outcome);
+                        mark_scope_done(progress, &mut scope_ids, action.scope, true);
                         outcomes.insert(action.id.clone(), outcome);
                     }
                 }

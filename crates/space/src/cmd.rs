@@ -1,9 +1,11 @@
 //! `coffee space` CLI handler.
 
-use crate::{render_table, usage_rows, volumes, Volume};
+use crate::{render_table_styled, usage_rows, volumes, Volume};
 use clap::Args;
 use std::path::PathBuf;
-use ui::{self, Colorize, Printer};
+use ui::{self, glyph, Palette, Printer};
+
+const VOLUME_BAR_WIDTH: usize = 12;
 
 /// Arguments for `coffee space`.
 #[derive(Debug, Args)]
@@ -45,15 +47,40 @@ fn default_roots() -> Vec<PathBuf> {
     roots
 }
 
+#[cfg(test)]
 fn volume_line(volume: &Volume) -> String {
-    let status = if volume.is_low() { "⚠️" } else { "✅" };
-    let line = format!("  {status} {}  {volume}", volume.mount_point);
+    volume_line_styled(volume, Palette::stdout(false))
+}
 
-    if volume.is_low() {
-        line.yellow().to_string()
+fn volume_line_styled(volume: &Volume, pal: Palette) -> String {
+    let is_low = volume.is_low();
+    let is_critical = volume.free_fraction() < 0.05 || volume.available < 10 * 1024 * 1024 * 1024;
+    let status = if is_critical {
+        pal.red(glyph::FAIL)
+    } else if is_low {
+        pal.yellow(glyph::WARN)
     } else {
-        line
-    }
+        pal.green(glyph::OK)
+    };
+    let used_fraction = (1.0 - volume.free_fraction()).clamp(0.0, 1.0);
+    let fill_sgr = if is_critical {
+        "31"
+    } else if is_low {
+        "33"
+    } else {
+        "32"
+    };
+    let bar = pal.bar(used_fraction, VOLUME_BAR_WIDTH, fill_sgr);
+    let mount = ui::text::sanitize_terminal(&volume.mount_point);
+    let info = volume.to_string();
+    let info_styled = if is_critical {
+        pal.red(&info)
+    } else if is_low {
+        pal.yellow(&info)
+    } else {
+        pal.dim(&info)
+    };
+    format!("  {status} {mount}  {bar}  {info_styled}")
 }
 
 /// Run `coffee space`.
@@ -78,11 +105,12 @@ pub fn run(args: &SpaceArgs) -> bool {
         }
     }
 
-    out.heading("📊 Disk usage");
+    out.heading("coffee space");
+    let pal = out.stdout_palette();
 
     for volume in volumes() {
         if !args.quiet || volume.is_low() {
-            println!("{}", volume_line(&volume));
+            println!("{}", volume_line_styled(&volume, pal));
         }
     }
 
@@ -94,11 +122,11 @@ pub fn run(args: &SpaceArgs) -> bool {
 
     let rows = usage_rows(&roots, args.top);
     if rows.is_empty() {
-        out.success("✨ Nothing above 1 MiB in the scanned directories");
+        out.success("Nothing above 1 MiB in the scanned directories");
         return true;
     }
 
-    render_table(&rows);
+    render_table_styled(&rows, pal);
 
     let total = rows
         .iter()
@@ -141,13 +169,19 @@ mod tests {
             available: 100 * 1024 * 1024 * 1024,
             total: 100 * 1024 * 1024 * 1024,
         };
-        assert!(volume_line(&healthy).contains('\u{2705}'));
+        assert!(volume_line(&healthy).contains(ui::glyph::OK));
 
         let low = Volume {
+            available: 15 * 1024 * 1024 * 1024,
+            ..healthy.clone()
+        };
+        assert!(volume_line(&low).contains(ui::glyph::WARN));
+
+        let critical = Volume {
             available: 1024 * 1024 * 1024,
             ..healthy.clone()
         };
-        assert!(volume_line(&low).contains('\u{26a0}'));
+        assert!(volume_line(&critical).contains(ui::glyph::FAIL));
     }
 
     #[test]

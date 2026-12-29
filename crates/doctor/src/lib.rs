@@ -114,11 +114,29 @@ impl Checks {
     }
 
     fn line(&mut self, level: &str, message: &str) {
-        let line = format!("{level:<5} {message}");
-        println!("{line}");
+        let plain = format!("{level:<5} {message}");
+        if stdout_color_enabled() {
+            let (sgr, glyph) = match level {
+                "ok" => ("32", "✓"),
+                "warn" => ("33", "▲"),
+                "info" => ("34", "·"),
+                "error" => ("31", "✗"),
+                _ => ("0", " "),
+            };
+            println!("\x1b[{sgr}m{glyph} {level:<5}\x1b[0m {message}");
+        } else {
+            println!("{plain}");
+        }
         #[cfg(test)]
-        self.lines.push(line);
+        self.lines.push(plain);
     }
+}
+
+fn stdout_color_enabled() -> bool {
+    use std::io::IsTerminal;
+    let no_color = env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
+    let dumb = env::var_os("TERM").is_some_and(|v| v == "dumb");
+    !no_color && !dumb && std::io::stdout().is_terminal()
 }
 
 /// PATH and the variables the language checks read. The process's own in

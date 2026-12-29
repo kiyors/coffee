@@ -102,6 +102,42 @@ impl ProgressModel {
                 self.status = RunStatus::Running;
                 Vec::new()
             }
+            ProgressEvent::TaskQueued {
+                id,
+                parent,
+                label,
+                progress,
+                detail,
+            } => {
+                if self.index.contains_key(&id) {
+                    return Vec::new();
+                }
+                let node = TaskNode {
+                    id,
+                    parent,
+                    label,
+                    state: TaskState::Pending,
+                    progress,
+                    detail,
+                    started_at: None,
+                    ended_at: None,
+                    children: Vec::new(),
+                    samples: VecDeque::new(),
+                };
+                let idx = self.tasks.len();
+                self.tasks.push(node);
+                self.index.insert(id, idx);
+                self.counters.record_transition(None, TaskState::Pending);
+
+                let mut changed = vec![id];
+                if let Some(parent_id) = parent {
+                    if let Some(&pidx) = self.index.get(&parent_id) {
+                        self.tasks[pidx].children.push(id);
+                        changed.push(parent_id);
+                    }
+                }
+                changed
+            }
             ProgressEvent::TaskStarted {
                 id,
                 parent,
