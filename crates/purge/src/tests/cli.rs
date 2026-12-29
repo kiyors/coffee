@@ -87,7 +87,7 @@ fn purge_args_validate_bounds_and_parse_subcommands() {
     assert!(parsed.purge.allow_cloud && parsed.purge.json && parsed.purge.verbose);
 
     let defaults = config::PurgeConfig {
-        min_age: "4d".into(),
+        min_age: Some("4d".into()),
         max_depth: 2,
     };
     let inherited = PurgeArgs::default()
@@ -310,4 +310,26 @@ fn roots_command_dispatcher_formats_output_and_handles_missing_remove() {
     let rem_err =
         run_roots_command(&PurgeRootsCommand::Remove { path: work }, &cfg_path, &home).unwrap_err();
     assert!(rem_err.starts_with("coffee:"));
+}
+
+#[test]
+fn recent_artifacts_require_the_picker_or_an_explicit_age() {
+    let args = PurgeArgs::default();
+    let mut defaults = config::PurgeConfig::default();
+    let age = |args: &PurgeArgs, cfg: &config::PurgeConfig, picker| {
+        args.validate_for_run(cfg, picker)
+            .unwrap()
+            .min_age
+            .as_secs()
+    };
+    assert_eq!(age(&args, &defaults, true), 3600);
+    assert_eq!(age(&args, &defaults, false), 7 * ONE_DAY_SECS);
+    defaults.min_age = Some("7d".into());
+    assert_eq!(age(&args, &defaults, true), 7 * ONE_DAY_SECS);
+    let custom = PurgeArgs {
+        min_age: Some("2d".into()),
+        ..args
+    };
+    assert_eq!(age(&custom, &defaults, true), 2 * ONE_DAY_SECS);
+    assert_eq!(age(&custom, &defaults, false), 2 * ONE_DAY_SECS);
 }

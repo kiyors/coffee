@@ -275,3 +275,24 @@ fn gcroots_dead_live_direnv_keep_one_and_whitelist() {
     let res_no_roots = discover_nix(&ctx_no_roots).expect("discover no-gcroots");
     assert!(res_no_roots.actions.is_empty());
 }
+
+#[test]
+fn result_registration_needs_both_a_build_name_and_a_direct_store_target() {
+    let dir = TestDir::new("nix-build-result");
+    let source = dir.path().join("gcroots/auto/registration");
+    for (name, dest, eligible) in [
+        ("result", "/nix/store/example", true),
+        ("result-dev", "/nix/store/example", true),
+        ("current-home", "/nix/store/example", false),
+        ("result-bin", "/nix/store/example/bin", false),
+        ("result-user", "/home/user", false),
+    ] {
+        let link = dir.path().join(name);
+        symlink(dest, &link).unwrap();
+        assert_eq!(gcroots::is_build_result(&source, &link), eligible);
+        assert!(!gcroots::is_build_result(
+            &dir.path().join("gcroots/manual"),
+            &link
+        ));
+    }
+}

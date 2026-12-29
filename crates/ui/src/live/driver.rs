@@ -11,6 +11,7 @@ pub struct LiveDriver<T: LiveTerminal> {
     mode: LiveMode,
     no_color: bool,
     scheduler: FrameScheduler,
+    focus_current: bool,
     cursor_hidden: bool,
     pub(super) rendered_lines: u16,
     retired: bool,
@@ -44,11 +45,17 @@ impl<T: LiveTerminal> LiveDriver<T> {
             mode: if retired { LiveMode::Disabled } else { mode },
             no_color: input.no_color,
             scheduler: FrameScheduler::default(),
+            focus_current: false,
             cursor_hidden,
             rendered_lines: 0,
             retired,
             finished: false,
         }
+    }
+
+    /// Show only the active operation, without queue counts or completed rows.
+    pub fn focus_current_task(&mut self) {
+        self.focus_current = true;
     }
 
     /// Current effective mode (`Disabled` after write-failure retirement).
@@ -116,8 +123,11 @@ impl<T: LiveTerminal> LiveDriver<T> {
             return RenderOutcome::Skipped;
         }
 
-        let frame_lines =
-            compose_frame_lines_styled(model, now, effective_mode, cols, rows, !self.no_color);
+        let frame_lines = if self.focus_current {
+            super::render::current_task_lines(model, now, cols, !self.no_color)
+        } else {
+            compose_frame_lines_styled(model, now, effective_mode, cols, rows, !self.no_color)
+        };
         if let Err(err) = self.write_frame(&frame_lines) {
             self.retire();
             return RenderOutcome::Retired(err);

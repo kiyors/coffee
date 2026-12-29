@@ -339,7 +339,7 @@ pub(crate) fn execute_with_progress(
                 let wl_ref = &input.config.whitelist;
                 let root_ref = &action.target.root;
                 let deadline = std::time::Instant::now().checked_add(action.timeout);
-                let guard = |rel: &Path| -> Option<String> {
+                let guard = |rel: &Path, is_symlink: bool| -> Option<String> {
                     if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed))
                         || SignalGuard::received().is_some()
                     {
@@ -349,7 +349,12 @@ pub(crate) fn execute_with_progress(
                         return Some("uninstall action timed out".into());
                     }
                     let full = root_ref.join(rel);
-                    if let Some(hit) = deny_ref.check(&full, deny_ctx) {
+                    let denied = if is_symlink {
+                        deny_ref.check_link_entry_with_ctx(&full, deny_ctx)
+                    } else {
+                        deny_ref.check(&full, deny_ctx)
+                    };
+                    if let Some(hit) = denied {
                         // A pinned, approved app is removed as a unit. The exception
                         // never permits traversing siblings in /Applications.
                         if !(deny_ctx.allow_app_bundle

@@ -95,14 +95,11 @@ pub struct CleanConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PurgeConfig {
-    #[serde(default = "default_purge_min_age")]
-    pub min_age: String,
+    // An explicit age applies equally to the picker and unattended runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_age: Option<String>,
     #[serde(default = "default_purge_max_depth")]
     pub max_depth: usize,
-}
-
-fn default_purge_min_age() -> String {
-    DEFAULT_PURGE_MIN_AGE.to_string()
 }
 
 const fn default_purge_max_depth() -> usize {
@@ -112,7 +109,7 @@ const fn default_purge_max_depth() -> usize {
 impl Default for PurgeConfig {
     fn default() -> Self {
         Self {
-            min_age: default_purge_min_age(),
+            min_age: None,
             max_depth: default_purge_max_depth(),
         }
     }

@@ -83,11 +83,9 @@ pub fn verify_current_executable(exe_path: &Path) -> Result<PathBuf, String> {
 
 /// Build the fixed `sudo` argv spec invoking the verified executable's hidden helper.
 ///
-/// When `is_tty` is false, passes `-n` (`--non-interactive`) so `sudo` fails
-/// immediately instead of hanging waiting for a password.
+/// The isolated helper process cannot read the foreground terminal.
 pub fn build_sudo_helper_spec(
     verified_exe: &Path,
-    is_tty: bool,
     timeout: Duration,
 ) -> Result<CommandSpec, String> {
     if !verified_exe.is_absolute() {
@@ -102,13 +100,12 @@ pub fn build_sudo_helper_spec(
             verified_exe.display()
         )
     })?;
-    let mut args = Vec::with_capacity(4);
-    if !is_tty {
-        args.push("-n".to_string());
-    }
-    args.push("--".to_string());
-    args.push(exe_str.to_string());
-    args.push(HELPER_SUBCOMMAND.to_string());
+    let args = vec![
+        "-n".into(),
+        "--".into(),
+        exe_str.into(),
+        HELPER_SUBCOMMAND.into(),
+    ];
 
     Ok(CommandSpec {
         program: resolve_sudo_program(),
@@ -166,7 +163,7 @@ pub fn invoke_helper(
 ) -> Result<HelperResponse, String> {
     request.validate()?;
     let verified = verify_current_executable(exe_path)?;
-    let spec = build_sudo_helper_spec(&verified, is_tty, timeout)?;
+    let spec = build_sudo_helper_spec(&verified, timeout)?;
     let payload = serde_json::to_vec(request)
         .map_err(|err| format!("coffee: failed to serialize __nix-helper request JSON: {err}"))?;
 
@@ -216,7 +213,7 @@ pub fn invoke_helper(
 }
 
 /// Injectable client abstraction for the privileged `__nix-helper` boundary.
-pub trait NixHelperClient {
+pub trait NixHelperClient: Sync {
     /// Send a read-only `plan` request to the helper and return its structured response.
     fn plan(&self, request: &HelperRequest) -> Result<HelperResponse, String>;
 
@@ -242,18 +239,29 @@ impl SudoHelperClient {
         }
     }
 
-    /// Resolve the current executable path; verification happens at invocation time.
+    /// Authenticate before the progress renderer starts. Each invocation rechecks the executable.
     pub fn from_current_exe(is_tty: bool, timeout: Duration) -> Result<Self, String> {
         let exe_path = std::env::current_exe().map_err(|err| {
             format!(
                 "coffee: cannot resolve current executable for `{HELPER_SUBCOMMAND}`: {err}; install coffee on PATH and rerun"
             )
         })?;
-        Ok(Self {
-            exe_path,
-            is_tty,
-            timeout,
-        })
+        let exe_path = verify_current_executable(&exe_path)?;
+        if is_tty {
+            // A password prompt in the helper's separate process group can
+            // stop on SIGTTIN. Only sudo itself reads the foreground terminal.
+            let status = Command::new(resolve_sudo_program())
+                .arg("-v")
+                .env_clear()
+                .envs(reduced_nix_env(None))
+                .stdout(std::process::Stdio::null())
+                .status()
+                .map_err(|e| format!("coffee: cannot validate sudo credentials ({e}). Use --user-only to skip system cleanup."))?;
+            if !status.success() {
+                return Err("coffee: sudo validation failed. Retry or use --user-only to skip system cleanup.".into());
+            }
+        }
+        Ok(Self::new(exe_path, is_tty, timeout))
     }
 }
 

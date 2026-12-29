@@ -1,4 +1,5 @@
-//! Cleanup execution engine: validate -> discover -> seal Plan -> confirm -> execute -> report.
+//! Normal cleanup applies sealed batches as discovery proceeds. Dry runs
+//! and scopes requiring confirmation collect a complete plan first.
 //!
 //! Dry-run and real mode share the exact same [`discover_and_seal_plan`] builder.
 //! Execution is sequential in deterministic dependency order, revalidates config,
@@ -108,6 +109,18 @@ pub fn confirm_plan_with_color<R: BufRead, W: Write>(
         return ConfirmDecision::Cancelled;
     }
 
+    for warning in &plan.warnings {
+        if warning.scope == Some(Scope::Nix)
+            && writeln!(
+                writer,
+                "{}",
+                pal.yellow(&ui::text::sanitize_terminal(&warning.message))
+            )
+            .is_err()
+        {
+            return ConfirmDecision::Cancelled;
+        }
+    }
     let mut total_logical = 0u64;
     let mut total_allocated = 0u64;
     let mut any_unknown = false;
@@ -131,9 +144,10 @@ pub fn confirm_plan_with_color<R: BufRead, W: Write>(
 
         // Show the largest items first when a scope has many actions.
         actions.sort_by(|a, b| {
-            b.estimate
-                .allocated
-                .cmp(&a.estimate.allocated)
+            b.owner
+                .is_some()
+                .cmp(&a.owner.is_some())
+                .then_with(|| b.estimate.allocated.cmp(&a.estimate.allocated))
                 .then_with(|| a.display.cmp(&b.display))
         });
 
@@ -158,7 +172,12 @@ pub fn confirm_plan_with_color<R: BufRead, W: Write>(
             return ConfirmDecision::Cancelled;
         }
 
-        let shown = actions.len().min(MAX_ACTIONS_PER_SCOPE);
+        // Review every rollback generation and registration before confirming.
+        let shown = if scope == Scope::Nix {
+            actions.len()
+        } else {
+            actions.len().min(MAX_ACTIONS_PER_SCOPE)
+        };
         let hidden = actions.len().saturating_sub(shown);
         let method_width = actions[..shown]
             .iter()
@@ -323,6 +342,14 @@ pub fn confirm_plan_with_color<R: BufRead, W: Write>(
     }
 }
 
+pub(super) fn scope_count_detail(count: usize) -> String {
+    match count {
+        0 => "nothing to clean".into(),
+        1 => "1 item".into(),
+        n => format!("{n} items"),
+    }
+}
+
 fn sink_label(sink: &Sink) -> &'static str {
     match sink {
         Sink::DirectDelete => "delete",
@@ -364,6 +391,8 @@ impl SignalGuard {
 
 /// Injectable Nix discovery/helper inputs for the `nix` scope.
 pub struct NixPlanInput<'a> {
+    pub automatic: bool,
+    pub user_fallback: bool,
     pub target: NixTarget,
     pub policy: NixPolicy,
     pub roots: NixRoots,
@@ -455,6 +484,8 @@ mod helper;
 mod nix_discovery;
 mod preflight;
 mod progress;
+mod stream;
+pub use stream::clean_as_discovered;
 
 pub use discover::{discover_and_seal_plan, discover_and_seal_plan_with_progress};
 pub use execute::{execute_plan, ExecuteOptions, ExecutionResult};

@@ -213,6 +213,52 @@ fn normalize_lexical_preserves_consecutive_leading_parents() {
 }
 
 #[test]
+fn check_link_entry_ignores_protected_destination_but_checks_parent() {
+    let dir = TestDir::new("deny-link-entry");
+    let link = dir.path().join("hosts-link");
+    std::os::unix::fs::symlink("/etc/hosts", &link).unwrap();
+
+    let d = deny();
+    // Normal checks follow the link and protect its destination.
+    assert!(d.check(&link, DenyContext::default()).is_some());
+    // Unlinking the directory entry only needs the entry and its parent checked.
+    assert!(d.check_link_entry(&link).is_none());
+    // A link entry under a protected parent is still refused.
+    assert!(d
+        .check_link_entry(Path::new("/Users/alice/Documents/link"))
+        .is_some());
+    assert!(d
+        .check_link_entry(Path::new("/Users/alice/.Trash/link"))
+        .is_some());
+}
+
+#[test]
+fn check_link_entry_with_ctx_honors_trash_contents_exception() {
+    let d = deny();
+    let entry = Path::new("/Users/alice/.Trash/old-link");
+    assert!(d.check_link_entry(entry).is_some());
+    assert!(d
+        .check_link_entry_with_ctx(
+            entry,
+            DenyContext {
+                allow_trash_contents: true,
+                ..Default::default()
+            }
+        )
+        .is_none());
+    // The Trash root itself stays protected even for link entries.
+    assert!(d
+        .check_link_entry_with_ctx(
+            Path::new("/Users/alice/.Trash"),
+            DenyContext {
+                allow_trash_contents: true,
+                ..Default::default()
+            }
+        )
+        .is_some());
+}
+
+#[test]
 fn denylist_catches_symlinked_cloud_root() {
     let dir = TestDir::new("deny-cloud-symlink");
     let home = dir.path().join("home");

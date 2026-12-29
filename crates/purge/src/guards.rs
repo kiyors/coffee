@@ -31,7 +31,7 @@ pub const MACOS_SF_DATALESS: u32 = 0x4000_0000;
 /// Safety checks (ownership, mount crossing, nested `.git`, key material, dataless, whitelist)
 /// still recurse into these directories.
 pub const NODE_MODULES_CACHE_EXEMPT_DIRS: &[&str] =
-    &[".cache", ".vite", ".vite-temp", ".vitest-cache"];
+    &[".cache", ".vite", ".vite-temp", ".vitest-cache", ".astro"];
 
 /// Exact top-level file inside `node_modules` exempt from the newer-than-install-record check.
 pub const NODE_MODULES_CACHE_EXEMPT_FILE: &str = ".DS_Store";

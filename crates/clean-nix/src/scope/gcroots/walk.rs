@@ -151,6 +151,14 @@ impl<'a> DiscoveryAccumulator<'a> {
             };
             let resolved_target = resolve_symlink_target(current_dir, &raw_target);
 
+            if let Some(hit) = self.whitelist.check(&resolved_target, None) {
+                self.exclude(
+                    child_full,
+                    ExclusionReason::Whitelisted,
+                    Some(hit.to_string()),
+                );
+                continue;
+            }
             match inspect_gcroot_target(current_dir, &raw_target) {
                 TargetLiveness::Dead { reason } => {
                     let target_ref = TargetRef {
@@ -227,7 +235,9 @@ impl<'a> DiscoveryAccumulator<'a> {
                     self.exclude(child_full, ExclusionReason::UnknownProbe, Some(reason));
                 }
                 TargetLiveness::Live { lstat } => {
-                    if !self.policy.direnv {
+                    let build_result =
+                        self.policy.build_results && is_build_result(&child_full, &resolved_target);
+                    if !self.policy.direnv && !build_result {
                         self.exclude(
                             child_full,
                             ExclusionReason::ProtectedPath,
@@ -238,7 +248,12 @@ impl<'a> DiscoveryAccumulator<'a> {
                         );
                         continue;
                     }
-                    let Some(project_key) = direnv_project_key(&resolved_target) else {
+                    let project = if build_result {
+                        Some(resolved_target.clone())
+                    } else {
+                        direnv_project_key(&resolved_target)
+                    };
+                    let Some(project_key) = project else {
                         self.exclude(
                             child_full,
                             ExclusionReason::ProtectedPath,
@@ -250,6 +265,7 @@ impl<'a> DiscoveryAccumulator<'a> {
                         .entry(project_key)
                         .or_default()
                         .push(DirenvCandidate {
+                            build_result,
                             anchor_root: anchor_root.to_path_buf(),
                             anchor_dev,
                             relative: child_rel,

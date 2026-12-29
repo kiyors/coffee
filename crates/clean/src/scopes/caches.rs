@@ -114,6 +114,19 @@ pub fn discover_with(ctx: &CacheDiscoveryContext<'_>) -> DiscoveryOutput {
             }
         };
 
+        // Nested registry parents must not escape through an intermediate symlink.
+        if !std::fs::canonicalize(ctx.home)
+            .is_ok_and(|home| home.join(spec.allowed_root_rel) == canonical_root)
+        {
+            exclude(
+                &mut out,
+                Scope::Caches,
+                raw_root,
+                ExclusionReason::ProtectedPath,
+                "symlink in cache parent path",
+            );
+            continue;
+        }
         let root_fd = match open_root_no_follow(&canonical_root) {
             Ok(fd) => fd,
             Err(err) => {
@@ -158,6 +171,7 @@ pub fn discover_with(ctx: &CacheDiscoveryContext<'_>) -> DiscoveryOutput {
 
         let relatives = match spec.match_kind {
             CacheMatchKind::Exact => vec![PathBuf::from(spec.target_rel)],
+            CacheMatchKind::NamedChildren(names) => names.iter().map(PathBuf::from).collect(),
             CacheMatchKind::DirectChildren => match read_dir_names_fd(root_fd.as_fd()) {
                 Ok(names) => names
                     .into_iter()

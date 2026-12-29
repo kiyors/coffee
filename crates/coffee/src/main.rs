@@ -184,10 +184,13 @@ enum Command {
     /// Reap stale, CPU-heavy orphaned developer processes
     #[cfg(feature = "maint")]
     ReapZombies(reap::ReapArgs),
-    /// Clean caches, stale temp files and clutter, with optional explicit scopes
+    /// Clean without a review prompt, including old Nix generations. Preview with --dry-run
+    ///
+    /// A full interactive run ends with a project purge picker if artifacts qualify.
+    /// Nothing starts selected. Use --no-purge to skip it. The --yes flag never purges projects.
     #[cfg(feature = "maint")]
     Clean(Box<clean::CleanArgs>),
-    /// Remove regenerable project build artifacts under scan roots
+    /// Select project artifacts interactively and permanently delete only the confirmed selection
     #[cfg(feature = "maint")]
     Purge(purge::PurgeArgs),
     /// Uninstall macOS apps and their owned data, using Trash by default
@@ -212,6 +215,9 @@ enum Command {
     #[cfg(feature = "maint")]
     #[command(name = "__nix-helper", hide = true)]
     NixHelper,
+    #[cfg(all(feature = "maint", target_os = "macos"))]
+    #[command(name = "__system-helper", hide = true)]
+    SystemHelper,
     /// Report which directories are using the most disk space
     #[cfg(feature = "maint")]
     Space(space::SpaceArgs),

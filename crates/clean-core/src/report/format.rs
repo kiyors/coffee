@@ -132,7 +132,11 @@ pub(super) fn map_action_outcome(
             } else {
                 RowStatus::Skipped
             },
-            outcome: CleanupOutcome::Skipped,
+            outcome: if dry_run {
+                CleanupOutcome::Planned
+            } else {
+                CleanupOutcome::Skipped
+            },
             logical: Some(action.estimate.logical),
             allocated: Some(action.estimate.allocated),
             files: Some(action.estimate.files),
@@ -143,6 +147,7 @@ pub(super) fn map_action_outcome(
                         crate::plan::Sink::OwnerCommand { .. } => "would run owner command",
                         crate::plan::Sink::Trash => "would move to Trash",
                         crate::plan::Sink::ReportOnly => "report only",
+                        crate::plan::Sink::NixUnlink => "would unlink",
                         _ => "would remove",
                     }
                 } else {

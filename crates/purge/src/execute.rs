@@ -64,7 +64,7 @@ impl DeleteSink for DirectDeleteSink {
         // Cooperative guard consulted by both preflight and deletion walks: stops
         // between entries on timeout/cancellation and reports partial if deletion
         // had already begun.
-        let guard = |_relative: &std::path::Path| -> Option<String> {
+        let guard = |_relative: &std::path::Path, _is_symlink: bool| -> Option<String> {
             if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
                 return Some("cleanup cancelled".to_string());
             }
@@ -174,11 +174,16 @@ pub(super) fn execute_with_progress(
     for (step, idx) in order.into_iter().enumerate() {
         let action = &plan.actions[idx];
         let task_id = step as u64 + 1;
+        progress.task_started(
+            task_id,
+            &format!("Purging {}", action.display),
+            task_id,
+            total,
+        );
 
         if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed))
             || clean::engine::SignalGuard::received().is_some()
         {
-            progress.task_started(task_id, &action.display, step as u64 + 1, total);
             let outcome = Outcome::Cancelled { partial: false };
             progress.task_finished(task_id, &outcome);
             outcomes.insert(action.id.clone(), outcome);
@@ -186,7 +191,6 @@ pub(super) fn execute_with_progress(
         }
 
         if let Some(reason) = plan.blocked_by_dependency(action, &outcomes) {
-            progress.task_started(task_id, &action.display, step as u64 + 1, total);
             let outcome = Outcome::Skipped { reason };
             progress.task_finished(task_id, &outcome);
             outcomes.insert(action.id.clone(), outcome);
@@ -195,7 +199,6 @@ pub(super) fn execute_with_progress(
 
         if let Some(check) = revalidate {
             if let Err(reason) = check(action) {
-                progress.task_started(task_id, &action.display, step as u64 + 1, total);
                 let outcome = Outcome::Skipped { reason };
                 progress.task_finished(task_id, &outcome);
                 outcomes.insert(action.id.clone(), outcome);
@@ -204,7 +207,6 @@ pub(super) fn execute_with_progress(
         }
 
         if plan.policy.dry_run {
-            progress.task_started(task_id, &action.display, step as u64 + 1, total);
             let outcome = Outcome::Skipped {
                 reason: "dry-run".to_string(),
             };
@@ -213,7 +215,6 @@ pub(super) fn execute_with_progress(
             continue;
         }
 
-        progress.task_started(task_id, &action.display, step as u64 + 1, total);
         let outcome = match sink.delete(action, uid, action.timeout, cancel) {
             Ok(report) => Outcome::Removed {
                 logical: report.estimate.logical,

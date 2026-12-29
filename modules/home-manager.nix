@@ -216,6 +216,22 @@ in
         description = ''
           The coffee CLI package to install. The default includes `coffee clean`,
           `coffee purge`, macOS `coffee uninstall`, and `coffee space`.
+          `co clean` starts cleaning as it scans, without a review prompt.
+          Preview with `co clean -n`. By default it prunes Nix generations
+          (keeping the selected and newest), GC roots and the store, cleans caches,
+          stale temporary files and project clutter, runs eligible package manager
+          cleanup, cleans privileged macOS system caches, logs, diagnostics and old
+          installers (using sudo; previews fall back to a local read-only scan),
+          and moves reviewed macOS leftovers to Trash. Use `--no-nix`, `--no-tools`
+          or `--no-system` to skip those scopes, or `--user-only` to skip system
+          cleanup and privileged Nix changes. Emptying Trash requires `co clean trash`.
+          The animated line shows the current task. A full interactive clean
+          ends with the `co purge` picker when artifacts qualify. Skip it with
+          `--no-purge`. Scoped, unattended, quiet, JSON and dry runs skip the picker.
+          Nothing starts selected. Choose artifacts
+          with Space, press Enter, then Y to delete permanently. The picker defaults
+          to a minimum age of one hour. The default for `purge --yes` and `purge -n`
+          is seven days. Set `--min-age` or `[purge].min_age` to override either.
           Use `coffee space --quiet` for low-space warnings without a directory scan.
           `coffee doctor` limits each external probe to five seconds and
           256 KiB per output stream.

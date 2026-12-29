@@ -18,7 +18,14 @@ pub(super) fn discover_nix_scope(
         nix_store_program: nix_input.nix_store_program.clone(),
         owner_timeout: nix_input.owner_timeout,
     };
-    let native = discover_nix(&ctx).map_err(PlanBuildError::Failed)?;
+    let mut native = discover_nix(&ctx).map_err(PlanBuildError::Failed)?;
+    if nix_input.user_fallback {
+        native.incomplete = true;
+        native.warnings.push(Warning {
+            scope: Some(Scope::Nix), code: "user-only".into(),
+            message: "User-owned build. Only user links and store GC are available. Run nix run .#coffee -- clean for system cleanup without installing.".into(),
+        });
+    }
 
     if !nix_input.target.needs_helper() {
         return Ok((
@@ -131,7 +138,19 @@ pub(super) fn discover_nix_scope(
 
         let full = candidate.root.join(&candidate.relative);
         let case_sensitive = path::path_case_sensitive(&candidate.root);
-        if let Some(hit) = input.config.whitelist.check(&full, case_sensitive) {
+        let protection = input
+            .config
+            .whitelist
+            .check(&full, case_sensitive)
+            .or_else(|| {
+                if candidate.kind != NixLinkKind::GcRoot {
+                    return None;
+                }
+                let dest =
+                    crate::nix::resolve_symlink_target(full.parent()?, &candidate.link_target);
+                input.config.whitelist.check(&dest, None)
+            });
+        if let Some(hit) = protection {
             keep_identities.push(candidate.clone());
             filtered_exclusions.push(Exclusion {
                 scope: Scope::Nix,
@@ -227,7 +246,13 @@ pub(super) fn discover_nix_scope(
         actions.push(action);
     }
 
+    // Do not report a daemon-owned root as both selected and skipped.
     let mut exclusions = native.exclusions;
+    let selected: BTreeSet<_> = helper_owned_keys
+        .iter()
+        .map(|(root, rel, _)| root.join(rel))
+        .collect();
+    exclusions.retain(|e| !selected.contains(&e.path));
     exclusions.extend(resp.exclusions);
     exclusions.extend(filtered_exclusions);
 
@@ -237,6 +262,12 @@ pub(super) fn discover_nix_scope(
         .filter(|warning| warning.code != "nix-helper-required")
         .collect();
     warnings.extend(resp.warnings);
+    if input.dry_run {
+        warnings.push(Warning {
+            scope: Some(Scope::Nix), code: "system-preview".into(),
+            message: "Read-only system preview. Applying system changes requires sudo and a root-owned build (nix run .#coffee -- clean). Use --user-only to skip elevation.".into(),
+        });
+    }
 
     let incomplete = native.incomplete || resp.status == HelperStatus::Partial;
 

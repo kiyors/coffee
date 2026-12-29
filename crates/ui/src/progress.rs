@@ -26,7 +26,7 @@ pub const MAX_RECENT_LOGS: usize = 64;
 /// Maximum number of recent warnings retained in memory.
 pub const MAX_RECENT_WARNINGS: usize = 64;
 
-const SPINNER_FRAMES: [&str; 4] = ["|", "/", "-", "\\"];
+const SPINNER_FRAMES: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 /// Identifier for a run tracked by [`ProgressModel`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]

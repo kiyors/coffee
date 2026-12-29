@@ -49,6 +49,9 @@ pub enum Proof {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "guard", rename_all = "kebab-case")]
 pub enum Guard {
+    Executable {
+        identity: FileIdentity,
+    },
     SharedInodes {
         original: SizeEstimate,
         // (device, inode, logical bytes, allocated bytes)

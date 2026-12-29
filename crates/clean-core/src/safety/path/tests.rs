@@ -220,7 +220,7 @@ fn guard_protecting_descendant_prevents_any_deletion() {
     std::fs::write(target.join("nested/keep.txt"), b"keep").unwrap();
     let target_stat = capture_identity(&target).unwrap();
 
-    let guard = |rel: &Path| {
+    let guard = |rel: &Path, _is_symlink: bool| {
         rel.ends_with("keep.txt")
             .then(|| "whitelisted descendant".to_string())
     };
@@ -244,6 +244,58 @@ fn guard_protecting_descendant_prevents_any_deletion() {
         "preflight must keep siblings"
     );
     assert!(target.join("nested/keep.txt").exists());
+}
+
+#[test]
+fn symlink_descendant_is_unlinked_with_link_entry_guard_semantics() {
+    let dir = TestDir::new("guard-symlink-descendant");
+    let root = dir.path();
+    let victim = root.join("victim");
+    std::fs::create_dir(&victim).unwrap();
+    std::fs::write(victim.join("important"), b"keep").unwrap();
+
+    let target = root.join("cache");
+    std::fs::create_dir(&target).unwrap();
+    std::fs::write(target.join("a.txt"), b"a").unwrap();
+    std::os::unix::fs::symlink(&victim, target.join("link")).unwrap();
+    let target_stat = capture_identity(&target).unwrap();
+
+    let seen = std::cell::RefCell::new(Vec::new());
+    let guard = |rel: &Path, is_symlink: bool| -> Option<String> {
+        seen.borrow_mut().push((rel.to_path_buf(), is_symlink));
+        // Mirrors the denylist link-entry rule: a symlink pointing at a
+        // protected destination may be unlinked, but a regular entry there is
+        // refused. The guard must see `is_symlink == true` for the link.
+        if rel.ends_with("link") && !is_symlink {
+            Some("protected destination".into())
+        } else {
+            None
+        }
+    };
+
+    let report = delete_verified_beneath(
+        root,
+        Path::new("cache"),
+        &DeleteOptions {
+            expected_root: None,
+            expected_target: target_stat.identity,
+            expected_uid: current_uid(),
+            guard: Some(&guard),
+        },
+    )
+    .expect("symlink descendant is unlinked as a link entry");
+
+    assert!(!target.exists());
+    assert_eq!(report.unlinked_symlinks, 1);
+    assert!(
+        victim.join("important").exists(),
+        "symlink destination must survive"
+    );
+
+    let seen = seen.into_inner();
+    assert!(seen.contains(&(PathBuf::from("cache"), false)));
+    assert!(seen.contains(&(PathBuf::from("cache/link"), true)));
+    assert!(!seen.contains(&(PathBuf::from("cache/link"), false)));
 }
 
 #[test]

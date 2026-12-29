@@ -2,7 +2,10 @@
 
 pub mod caches;
 pub mod clutter;
+#[cfg(target_os = "macos")]
+pub mod system;
 pub mod tmp;
+pub(crate) mod tools;
 
 use crate::plan::{Action, Exclusion, ExclusionReason, FileIdentity, Scope, Warning};
 use crate::safety::path::EntryStat;

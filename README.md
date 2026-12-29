@@ -119,16 +119,26 @@ Run `coffee space ~/dev --top 20` to see the largest immediate children by appar
 
 ## Preview cleanup
 
-Both CLI packages include native cleanup. Start with a preview and check the paths before running a command without `--dry-run`.
+**`coffee clean` starts deleting immediately in a terminal.** It cleans each scope while scanning the next one. Use `--dry-run` for a read-only plan first. Privileged Nix cleanup and, on macOS, system cleanup may prompt for sudo. Unattended runs require `--yes`.
 
 ```sh
-coffee clean --dry-run                  # caches, stale temporary files and project clutter
+nix run .#coffee -- clean -n            # try this checkout without installing
+co clean -n                             # preview the same cleanup with the installed CLI
+co clean -n --no-nix --no-tools         # skip profile/store and package manager cleanup
+coffee clean system -n                  # macOS system caches, logs, diagnostics and installers
 coffee clean nix --no-gc --dry-run      # preview generation and GC-root pruning
-coffee purge ~/dev --target target -n   # inspect old project build artifacts
+coffee purge ~/dev --target target -n   # preview unattended purge eligibility
+co purge                                # select project artifacts by hand
 coffee uninstall --list                 # macOS app inventory
 ```
 
-`clean` and `purge` delete files permanently. Nix cleanup and emptying Trash each require an explicit scope. On macOS, `uninstall` and `clean orphans` normally move items to Trash. Homebrew manages its own casks. See the [cleanup guide](docs/cleanup.md) for retention rules, safeguards, configuration and migration from `system-cleanup`.
+`co clean`, `coffee clean all` and `coffee clean --all` cover caches, stale temporary files, project clutter, package manager cleanup, Nix, privileged macOS system caches/logs/diagnostics and reviewed macOS leftovers. **The default prunes rollback generations** for system and user profiles, keeping the selected and newest generation of each. It also prunes eligible direnv and build-result registrations before store GC. Use `--keep 5 --keep-since 14d --no-direnv` for more retention. To clean only the original three scopes, use `coffee clean caches tmp clutter`. Use `--no-system` to skip macOS system cleanup, or `--user-only` to skip both system cleanup and privileged Nix changes. Applying the macOS system scope requires a root-owned Coffee executable (`nix run` or the installed package); previews fall back to a local readable scan.
+
+`clean` and `purge` delete files permanently. Emptying Trash requires `clean trash`. The animated line shows the current task and elapsed time. The report lists the largest cache removals and names caches held open by running apps.
+
+Full interactive cleans end with the `co purge` picker if eligible project artifacts exist. Use `--no-purge` to skip it. Scoped runs, `--yes`, `--quiet`, JSON and dry runs also skip it. Nothing starts selected. Press Space to toggle an artifact, Enter to review the count, then Y to delete. Q skips the purge and leaves earlier cleanup in effect. The picker includes artifacts at least an hour old. Both `purge -n` and `purge --yes` default to seven days. Use `purge --min-age` or configure `[purge].min_age` to change the artifact age. The age flag on `clean` applies only to temporary files.
+
+On macOS, `uninstall` and `clean orphans` normally move items to Trash. Homebrew manages its own casks. See the [cleanup guide](docs/cleanup.md) for retention rules, safeguards, configuration and migration from `system-cleanup`.
 
 ## Flake outputs
 

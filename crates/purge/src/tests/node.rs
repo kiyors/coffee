@@ -69,6 +69,13 @@ fn node_modules_workspace_resolution_and_guards() {
     write_old_file(&pkg.join("package.json"), b"{}", old);
     write_old_file(&pkg_nm.join("foo/index.js"), b"x", old);
     set_mtime(&ws.join("node_modules"), recent); // skip ws root nm via age
+    write_old_file(&pkg_nm.join(".pnpm/lock.yaml"), b"generated", recent);
+    write_old_file(&pkg_nm.join(".pnpm-workspace-state-v1.json"), b"{}", recent);
+    write_old_file(
+        &pkg_nm.join(".astro/vite-sync/deps/x.js"),
+        b"generated",
+        recent,
+    );
     set_mtime(&pkg_nm, old);
 
     // 2. Ancestor lockfile mismatch (no workspace metadata).

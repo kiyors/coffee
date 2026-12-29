@@ -232,13 +232,15 @@ pub(super) fn inspect_candidate(
         )
     };
 
-    if !spec.allows_direct_child(rel.as_os_str(), stat.is_dir()) {
+    if (spec.id == "zsh-completions" && !stat.is_file())
+        || !spec.allows_direct_child(rel.as_os_str(), stat.is_dir())
+    {
         exclude(
             out,
             Scope::Caches,
             full,
             ExclusionReason::ProtectedPath,
-            "unrecognized npm sandbox name",
+            "unexpected cache name or file type",
         );
         return;
     }
@@ -293,7 +295,7 @@ pub(super) fn inspect_candidate(
             Scope::Caches,
             full,
             ExclusionReason::ActiveProcess,
-            format!("held by {summary}"),
+            format!("{} held by {summary}", spec.label),
         );
         return;
     }

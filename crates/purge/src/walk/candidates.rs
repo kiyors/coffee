@@ -66,6 +66,7 @@ pub(super) fn evaluate_candidate(
             whitelist: ctx.whitelist,
             case_sensitive,
             node_modules_record_mtime_ns: manifest_proof.install_record_mtime_ns,
+            pnpm: manifest_proof.manager == "pnpm",
             deadline,
             cancel: ctx.cancel,
         },

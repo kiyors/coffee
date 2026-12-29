@@ -59,18 +59,16 @@ pub fn discover_purge_candidates_with_progress(
 
     const ROOT_TASK_BASE: u64 = 100;
     for (idx, root) in roots.iter().enumerate() {
-        let label = ui::text::sanitize_os_str(root.physical.as_os_str());
-        progress.task_queued_in(None, ROOT_TASK_BASE + idx as u64, &label, 0);
-    }
-
-    for (idx, root) in roots.iter().enumerate() {
         let task_id = ROOT_TASK_BASE + idx as u64;
         if ctx.cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
             result.cancelled = true;
             progress.task_skipped(task_id, Some("cancelled"));
             continue;
         }
-        let label = ui::text::sanitize_os_str(root.physical.as_os_str());
+        let label = format!(
+            "Scanning project artifacts · {}",
+            ui::text::sanitize_os_str(root.physical.as_os_str())
+        );
         progress.task_started_in(None, task_id, &label, 0, 0);
         let before_count = result.actions.len();
 

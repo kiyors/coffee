@@ -40,6 +40,26 @@ pub fn handle_helper_request(req: &HelperRequest, env: &HelperEnv<'_>) -> Helper
         return HelperResponse::error(req.mode, HelperStatus::Error, msg);
     }
 
+    run_validated_request(req, env)
+}
+
+/// Preview readable fixed roots without elevating the checkout.
+pub struct ReadOnlyNixPreview;
+impl NixHelperClient for ReadOnlyNixPreview {
+    fn plan(&self, req: &HelperRequest) -> Result<HelperResponse, String> {
+        req.validate()?;
+        if req.mode != HelperMode::Plan {
+            return Err("coffee: a read-only Nix preview requires a plan request".into());
+        }
+        let env = HelperEnv::production(&SystemCommandRunner, DEFAULT_OWNER_TIMEOUT);
+        Ok(run_validated_request(req, &env))
+    }
+    fn execute(&self, _: &HelperRequest) -> Result<HelperResponse, String> {
+        Err("coffee: a read-only Nix preview cannot execute cleanup".into())
+    }
+}
+
+fn run_validated_request(req: &HelperRequest, env: &HelperEnv<'_>) -> HelperResponse {
     // The helper never reads user config or user whitelists.
     let empty_whitelist = Whitelist::empty();
     let denylist = Denylist::for_home(Path::new("/root"));
@@ -92,6 +112,13 @@ pub fn handle_helper_request(req: &HelperRequest, env: &HelperEnv<'_>) -> Helper
         };
     }
 
+    if env.euid != 0 {
+        return HelperResponse::error(
+            req.mode,
+            HelperStatus::Refused,
+            "coffee: execution requires the verified root helper",
+        );
+    }
     // Execute mode: fail closed on any drift from the sealed plan.
     if acc.incomplete {
         return HelperResponse {

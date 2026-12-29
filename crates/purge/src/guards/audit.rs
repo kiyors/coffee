@@ -36,6 +36,7 @@ pub struct AuditOptions<'a> {
     pub case_sensitive: Option<bool>,
     /// When auditing `node_modules`, enforce that no non-cache file is newer than this mtime (ns).
     pub node_modules_record_mtime_ns: Option<i128>,
+    pub pnpm: bool,
     pub deadline: Option<Instant>,
     pub cancel: Option<&'a AtomicBool>,
 }
@@ -258,7 +259,13 @@ fn walk_audit_dir(
             if let Some(record_mtime_ns) = opts.node_modules_record_mtime_ns {
                 let is_top_ds_store =
                     depth == 0 && child_os == OsStr::new(NODE_MODULES_CACHE_EXEMPT_FILE);
+                // pnpm writes this generated lock copy after .modules.yaml.
+                // Package files anywhere else in the virtual store stay guarded.
+                let pnpm_metadata = opts.pnpm
+                    && ((depth == 1 && child_path.ends_with(".pnpm/lock.yaml"))
+                        || (depth == 0 && child_os == OsStr::new(".pnpm-workspace-state-v1.json")));
                 if stat.is_file()
+                    && !pnpm_metadata
                     && !in_mtime_exempt_cache
                     && !is_top_ds_store
                     && stat.identity.mtime_ns > record_mtime_ns

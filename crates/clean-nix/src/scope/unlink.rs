@@ -239,6 +239,12 @@ pub fn execute_nix_unlink(
                 };
             }
             TargetLiveness::Live { lstat } if !*dangling => {
+                if matches!(&action.proof, Proof::CachePath { target_id, canonical_path } if target_id == "nix-build-result-gcroot" && !super::gcroots::is_build_result(&full, canonical_path))
+                {
+                    return Outcome::Skipped {
+                        reason: "build link changed since planning".into(),
+                    };
+                }
                 if let Some(Guard::Age { min_age_secs, .. }) = action
                     .guards
                     .iter()

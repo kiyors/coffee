@@ -31,12 +31,55 @@ use std::process::ExitCode;
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
-/// Execute `coffee purge` (including `coffee purge roots ...`) and return the exit code.
-pub fn run_purge(args: &PurgeArgs) -> ExitCode {
-    ExitCode::from(run_purge_inner(args).as_u8())
+fn offer_purge(args: &clean::CleanArgs) -> bool {
+    args.subcommand.is_none()
+        && (args.scopes.is_empty() || args.scopes == [clean::CleanScope::All])
+        && !args.no_purge
+        && !args.dry_run
+        && !args.json
+        && !args.quiet
+        && !args.yes
 }
 
-fn run_purge_inner(args: &PurgeArgs) -> CleanExitCode {
+fn picker_available() -> bool {
+    cfg!(feature = "live") && engine::is_interactive_tty() && !ui::style::term_is_dumb_from_env()
+}
+
+/// Keep project deletion a separate, explicitly selected transaction.
+/// Neither clean's --yes nor its temporary-file age applies to artifacts.
+pub fn run_clean(mut args: clean::CleanArgs) -> ExitCode {
+    if !offer_purge(&args) || !picker_available() {
+        return clean::run(&args);
+    }
+    let no_notify = args.no_notify;
+    args.no_notify = true;
+    let status = clean::run(&args);
+    if status != ExitCode::SUCCESS && status != ExitCode::from(CleanExitCode::Partial.as_u8()) {
+        return status;
+    }
+
+    let purge = PurgeArgs {
+        no_progress: args.no_progress,
+        no_color: args.no_color,
+        verbose: args.verbose,
+        ..PurgeArgs::default()
+    };
+    let result = run_purge_inner(&purge, true);
+    if result != CleanExitCode::Complete {
+        return ExitCode::from(result.as_u8());
+    }
+    if status == ExitCode::SUCCESS {
+        notify::maybe_send(false, no_notify, false, "Cleanup complete");
+    }
+    status
+}
+
+/// Execute `coffee purge` (including `coffee purge roots ...`) and return the exit code.
+pub fn run_purge(args: &PurgeArgs) -> ExitCode {
+    ExitCode::from(run_purge_inner(args, false).as_u8())
+}
+
+fn run_purge_inner(args: &PurgeArgs, after_clean: bool) -> CleanExitCode {
     if let Some(PurgeCommand::Roots(ref roots_args)) = args.command {
         return run_roots(roots_args.action.clone(), args);
     }
@@ -97,7 +140,12 @@ fn run_purge_inner(args: &PurgeArgs) -> CleanExitCode {
         }
     };
 
-    let validated = match args.validate_with_config(&config_snap.config.purge) {
+    let picker = picker_available() && !args.dry_run && !args.yes && !args.json;
+    // A detached terminal must never fall through to whole-plan confirmation.
+    if after_clean && !picker {
+        return CleanExitCode::Complete;
+    }
+    let validated = match args.validate_for_run(&config_snap.config.purge, picker) {
         Ok(v) => v,
         Err(msg) => {
             emit_status(&msg, args.json, RunStatusKind::Error);
@@ -184,13 +232,42 @@ fn run_purge_inner(args: &PurgeArgs) -> CleanExitCode {
         keep_generations: None,
         keep_since_secs: None,
     };
-    let plan = match build_purge_plan(
-        policy,
-        discovered.actions,
-        discovered.exclusions,
-        warnings,
-        now,
-    ) {
+    let actions = discovered.actions;
+    if after_clean
+        && actions.is_empty()
+        && !discovered.had_unreadable
+        && warnings.is_empty()
+        && !args.verbose
+    {
+        println!("No eligible project artifacts.");
+        return CleanExitCode::Complete;
+    }
+    #[cfg(feature = "live")]
+    let actions = if picker && !actions.is_empty() {
+        let color = report::resolve_color_stderr(args.no_color, config_snap.config.ui.color);
+        match selector::choose(actions, &home, color) {
+            Ok(Some(selected)) => selected,
+            Ok(None) if after_clean => {
+                println!("Project purge skipped.");
+                return SignalGuard::received().unwrap_or(CleanExitCode::Complete);
+            }
+            Ok(None) => {
+                emit_status(
+                    "coffee: purge cancelled. Nothing was deleted.",
+                    false,
+                    RunStatusKind::Cancelled,
+                );
+                return SignalGuard::received().unwrap_or(CleanExitCode::Cancelled);
+            }
+            Err(err) => {
+                emit_status(&format!("coffee: cannot read the purge selection ({err}). Check your terminal and retry."), false, RunStatusKind::Error);
+                return CleanExitCode::UsageOrConfig;
+            }
+        }
+    } else {
+        actions
+    };
+    let plan = match build_purge_plan(policy, actions, discovered.exclusions, warnings, now) {
         Ok(p) => p,
         Err(err) => {
             emit_status(&err.message, args.json, RunStatusKind::Error);
@@ -212,7 +289,7 @@ fn run_purge_inner(args: &PurgeArgs) -> CleanExitCode {
         return exit_code;
     }
 
-    if !args.yes && is_tty && !plan.actions.is_empty() {
+    if !picker && !args.yes && is_tty && !plan.actions.is_empty() {
         let stdin = io::stdin();
         let mut reader = stdin.lock();
         let mut stderr = io::stderr();
@@ -317,7 +394,9 @@ fn run_purge_inner(args: &PurgeArgs) -> CleanExitCode {
     if failed || discovered.had_unreadable {
         return CleanExitCode::Partial;
     }
-    notify::maybe_send(false, false, args.json, "Purge complete");
+    if !after_clean {
+        notify::maybe_send(false, false, args.json, "Purge complete");
+    }
     CleanExitCode::Complete
 }
 
@@ -359,6 +438,57 @@ fn emit_status(msg: &str, as_json: bool, status: RunStatusKind) {
 }
 
 mod probe;
+#[cfg(feature = "live")]
+mod selector;
 
 pub use probe::LivePurgeProbe;
 use probe::PurgeDeleteSink;
+
+#[cfg(test)]
+mod tests {
+    use super::offer_purge;
+    use clean::{CleanArgs, CleanScope};
+
+    #[test]
+    fn only_interactive_full_cleans_offer_project_purge() {
+        assert!(offer_purge(&CleanArgs::default()));
+        assert!(offer_purge(&CleanArgs {
+            scopes: vec![CleanScope::All],
+            ..Default::default()
+        }));
+        assert!(offer_purge(&CleanArgs {
+            all: true,
+            no_nix: true,
+            no_tools: true,
+            ..Default::default()
+        }));
+        for args in [
+            CleanArgs {
+                yes: true,
+                ..Default::default()
+            },
+            CleanArgs {
+                dry_run: true,
+                ..Default::default()
+            },
+            CleanArgs {
+                no_purge: true,
+                ..Default::default()
+            },
+            CleanArgs {
+                quiet: true,
+                ..Default::default()
+            },
+            CleanArgs {
+                json: true,
+                ..Default::default()
+            },
+            CleanArgs {
+                scopes: vec![CleanScope::Clutter],
+                ..Default::default()
+            },
+        ] {
+            assert!(!offer_purge(&args));
+        }
+    }
+}

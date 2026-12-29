@@ -11,7 +11,7 @@ pub const PURGE_TARGETS: &[PurgeTargetEntry] = &[
         non_targets: &[
             "node_modules without package.json",
             "node_modules with missing/mismatched lockfile or install record",
-            "node_modules with newer non-cache files (only top-level .cache, .vite, .vite-temp, .vitest-cache, .DS_Store exempt)",
+            "node_modules with newer non-cache files (only top-level .cache, .vite, .vite-temp, .vitest-cache, .astro, .DS_Store and pnpm-generated .pnpm/lock.yaml and .pnpm-workspace-state-v1.json exempt)",
             "node_modules belonging to a running Node/project process",
         ],
     },

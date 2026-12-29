@@ -29,11 +29,11 @@ pub struct PurgeArgs {
     #[arg(short = 'n', long, default_value_t = false)]
     pub dry_run: bool,
 
-    /// Skip confirmation (required for non-TTY mutation; never skips safety guards).
+    /// Purge all eligible artifacts without selection (required for non-TTY mutation).
     #[arg(short = 'y', long, default_value_t = false)]
     pub yes: bool,
 
-    /// Minimum artifact age before eligibility (minimum 1h; 0 is rejected).
+    /// Minimum age (1h in the interactive picker, 7d for --yes or --dry-run unless configured).
     #[arg(long)]
     pub min_age: Option<String>,
 
@@ -127,7 +127,23 @@ impl PurgeArgs {
         &self,
         defaults: &config::PurgeConfig,
     ) -> Result<ValidatedPurgeArgs, String> {
-        let age = self.min_age.as_deref().unwrap_or(&defaults.min_age);
+        self.validate_for_run(defaults, false)
+    }
+
+    pub(crate) fn validate_for_run(
+        &self,
+        defaults: &config::PurgeConfig,
+        picker: bool,
+    ) -> Result<ValidatedPurgeArgs, String> {
+        let age = self
+            .min_age
+            .as_deref()
+            .or(defaults.min_age.as_deref())
+            .unwrap_or(if picker {
+                "1h"
+            } else {
+                config::DEFAULT_PURGE_MIN_AGE
+            });
         let max_depth = self.max_depth.unwrap_or(defaults.max_depth);
         let min_age = config::parse_duration(age).map_err(|e| e.message)?;
         if min_age.is_zero() || min_age.as_secs() < MIN_PURGE_AGE_SECS {

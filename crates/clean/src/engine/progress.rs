@@ -9,7 +9,7 @@ pub struct ProgressSink {
 #[cfg(feature = "live")]
 struct LiveProgressState {
     events: ui::live::EventSender,
-    renderer: std::thread::JoinHandle<()>,
+    renderer: Option<std::thread::JoinHandle<()>>,
 }
 
 impl ProgressSink {
@@ -35,6 +35,9 @@ impl ProgressSink {
             }
             let terminal = ui::live::CrosstermTerminal::stderr();
             let mut driver = ui::live::LiveDriver::new(terminal, activation);
+            if matches!(title, "coffee clean" | "coffee purge") {
+                driver.focus_current_task();
+            }
             if driver.is_retired() || driver.mode() == ui::live::LiveMode::Disabled {
                 return Self::disabled();
             }
@@ -65,7 +68,10 @@ impl ProgressSink {
                 let _ = driver.finish();
             });
             Self {
-                inner: Some(LiveProgressState { events, renderer }),
+                inner: Some(LiveProgressState {
+                    events,
+                    renderer: Some(renderer),
+                }),
             }
         }
         #[cfg(not(feature = "live"))]
@@ -217,16 +223,32 @@ impl ProgressSink {
         let _ = (id, outcome);
     }
 
+    // The caller owns the renderer. A scan or batch can finish independently
+    // without clearing the active run or joining the renderer.
+    pub(super) fn worker(&self) -> Self {
+        Self {
+            #[cfg(feature = "live")]
+            inner: self.inner.as_ref().map(|state| LiveProgressState {
+                events: state.events.clone(),
+                renderer: None,
+            }),
+        }
+    }
+
     pub fn finish(&mut self) {
         #[cfg(feature = "live")]
-        if let Some(state) = self.inner.take() {
+        if let Some(LiveProgressState {
+            events,
+            renderer: Some(renderer),
+        }) = self.inner.take()
+        {
             let now = SystemTime::now();
-            state.events.send(ui::progress::ProgressEvent::RunFinished {
+            events.send(ui::progress::ProgressEvent::RunFinished {
                 run_id: ui::progress::RunId(1),
                 status: ui::progress::RunStatus::Completed,
                 at: now,
             });
-            let _ = state.renderer.join();
+            let _ = renderer.join();
         }
     }
 }

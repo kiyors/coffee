@@ -28,16 +28,26 @@ pub fn preview_gc(action: &mut Action, runner: &dyn OwnerCommandRunner) -> Resul
             "coffee: Nix GC preview failed. Check nix store gc --dry-run or use --no-gc.".into(),
         );
     }
-    let output = std::str::from_utf8(&result.stdout)
-        .unwrap_or_default()
-        .trim();
-    let count = [
-        " store paths would be deleted",
-        " store path would be deleted",
-    ]
-    .iter()
-    .find_map(|suffix| output.strip_suffix(suffix)?.parse::<u64>().ok())
-    .ok_or("coffee: unrecognized Nix GC preview. Inspect nix store gc --dry-run or use --no-gc.")?;
+    // Determinate Nix writes its summary alongside progress on stderr.
+    let mut count = None;
+    for stream in [&result.stdout, &result.stderr] {
+        for line in String::from_utf8_lossy(stream).lines().map(str::trim) {
+            let Some(number) = line
+                .strip_suffix(" store paths would be deleted")
+                .or_else(|| line.strip_suffix(" store path would be deleted"))
+            else {
+                continue;
+            };
+            if let Ok(n) = number.parse::<u64>() {
+                if count.replace(n).is_some_and(|previous| previous != n) {
+                    return Err("coffee: conflicting Nix GC counts. Inspect nix store gc --dry-run or use --no-gc.".into());
+                }
+            }
+        }
+    }
+    let count = count.ok_or(
+        "coffee: unrecognized Nix GC preview. Inspect nix store gc --dry-run or use --no-gc.",
+    )?;
     owner.expected_effect.push_str(&format!(
         ". Currently {count} unreachable paths before pruning links."
     ));
@@ -51,6 +61,13 @@ pub fn execute_nix_owner_command(
     runner: &dyn OwnerCommandRunner,
     cancel: Option<&AtomicBool>,
 ) -> Outcome {
+    if action.scope != Scope::Nix {
+        return Outcome::Failed {
+            error: "coffee: refused a non-Nix command in the Nix runner. Rebuild the cleanup plan."
+                .into(),
+            partial: false,
+        };
+    }
     let Some(ref owner) = action.owner else {
         return Outcome::Failed {
             error: format!(

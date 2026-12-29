@@ -86,6 +86,8 @@ pub struct NixPolicy {
     pub gc: bool,
     pub gcroots: bool,
     pub direnv: bool,
+    #[serde(default)]
+    pub build_results: bool,
     pub keep_one: bool,
     pub cross_filesystems: bool,
     pub optimise: bool,
@@ -100,6 +102,7 @@ impl Default for NixPolicy {
             gc: true,
             gcroots: true,
             direnv: false,
+            build_results: false,
             keep_one: false,
             cross_filesystems: false,
             optimise: false,

@@ -67,7 +67,7 @@ pub fn delete_verified_beneath(
     }
 
     if let Some(check) = options.guard {
-        if let Some(reason) = check(relative) {
+        if let Some(reason) = check(relative, target_stat.is_symlink()) {
             return Err(PathSafetyError::new(
                 PathErrorKind::Protected,
                 &target_display,

@@ -56,7 +56,9 @@ impl CommandKind {
 #[serde(rename_all = "kebab-case")]
 pub enum Scope {
     Nix,
+    System,
     Caches,
+    Tools,
     Tmp,
     Clutter,
     Orphans,
@@ -71,21 +73,25 @@ impl Scope {
     pub const fn order_rank(self) -> u8 {
         match self {
             Self::Nix => 0,
-            Self::Caches => 1,
-            Self::Tmp => 2,
-            Self::Clutter => 3,
-            Self::Orphans => 4,
-            Self::Trash => 5,
-            Self::External => 6,
-            Self::Purge => 7,
-            Self::Uninstall => 8,
+            Self::System => 1,
+            Self::Caches => 2,
+            Self::Tmp => 3,
+            Self::Clutter => 4,
+            Self::Orphans => 5,
+            Self::Trash => 6,
+            Self::External => 7,
+            Self::Purge => 8,
+            Self::Uninstall => 9,
+            Self::Tools => 10,
         }
     }
 
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Nix => "nix",
+            Self::System => "system",
             Self::Caches => "caches",
+            Self::Tools => "tools",
             Self::Tmp => "tmp",
             Self::Clutter => "clutter",
             Self::Orphans => "orphans",
@@ -93,6 +99,23 @@ impl Scope {
             Self::External => "external",
             Self::Purge => "purge",
             Self::Uninstall => "uninstall",
+        }
+    }
+
+    /// Human-friendly section label used in live progress and compact reports.
+    pub const fn display_label(self) -> &'static str {
+        match self {
+            Self::Nix => "Nix",
+            Self::System => "macOS system",
+            Self::Caches => "App caches",
+            Self::Tools => "Developer tools",
+            Self::Tmp => "Temporary files",
+            Self::Clutter => "Project clutter",
+            Self::Orphans => "App leftovers",
+            Self::Trash => "Trash",
+            Self::External => "External volume",
+            Self::Purge => "Project artifacts",
+            Self::Uninstall => "Applications",
         }
     }
 }

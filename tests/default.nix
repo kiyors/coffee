@@ -162,6 +162,18 @@ import ./rust { inherit pkgs coffee; }
           if "$cli" space usage/example; then exit 1; fi
           "$cli" clean --help > clean-help
           grep -q -- '--dry-run' clean-help
+          grep -q 'without a review prompt' clean-help
+          grep -q 'project purge picker' clean-help
+          for flag in --all --no-nix --no-system --no-tools --no-purge --user-only --no-direnv; do
+            grep -q -- "$flag" clean-help
+          done
+          grep -q 'system' clean-help
+          "$cli" clean all --no-nix --no-system --no-tools --no-purge --help > /dev/null
+          "$cli" clean tools --help > /dev/null
+          "$cli" clean system --help > /dev/null
+          "$cli" purge --help > purge-help
+          grep -q 'Select project artifacts interactively' purge-help
+          grep -q 'interactive picker' purge-help
           "$cli" purge --list-targets > targets
           grep -q '^node_modules ' targets
           "$cli" uninstall --help > uninstall-help

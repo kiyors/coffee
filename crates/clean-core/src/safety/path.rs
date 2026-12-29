@@ -207,8 +207,10 @@ pub struct DeleteReport {
 }
 
 /// Callback invoked on relative paths under the root during preflight and deletion.
+/// The second argument is true when the entry itself is a symlink; callers must
+/// then only protect the directory entry and its parent, not the link destination.
 /// Returning `Some(reason)` refuses deletion with [`PathErrorKind::Protected`].
-pub type PathGuard<'a> = dyn Fn(&Path) -> Option<String> + 'a;
+pub type PathGuard<'a> = dyn Fn(&Path, bool) -> Option<String> + 'a;
 
 /// Options governing verified deletion beneath an allowed root.
 pub struct DeleteOptions<'a> {

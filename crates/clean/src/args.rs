@@ -6,8 +6,17 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 /// Default scopes exercised when `coffee clean` is invoked with no positional scopes.
-pub const DEFAULT_SCOPES: &[CleanScope] =
-    &[CleanScope::Caches, CleanScope::Tmp, CleanScope::Clutter];
+pub const DEFAULT_SCOPES: &[CleanScope] = &[
+    CleanScope::Nix,
+    #[cfg(target_os = "macos")]
+    CleanScope::System,
+    CleanScope::Caches,
+    CleanScope::Tmp,
+    CleanScope::Clutter,
+    CleanScope::Tools,
+    #[cfg(target_os = "macos")]
+    CleanScope::Orphans,
+];
 
 /// Default Nix generation retention count (carried over from existing coffee defaults).
 pub const DEFAULT_KEEP_GENERATIONS: u32 = 5;
@@ -21,8 +30,14 @@ pub const DEFAULT_TMP_MIN_AGE_STR: &str = "24h";
 /// Valid named scopes accepted by `coffee clean [SCOPE]...`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, ValueEnum)]
 pub enum CleanScope {
+    /// Default maintenance plan, including system and per-user Nix cleanup
+    All,
     /// Validated Nix generation links, GC roots, and owner store GC/optimise
     Nix,
+    /// Stale macOS system caches, logs and diagnostics (requires sudo to apply)
+    System,
+    /// Package manager maintenance (pnpm, uv and Homebrew)
+    Tools,
     /// Exact registry cache paths
     Caches,
     /// Current user's stale `$TMPDIR` entries and known `/tmp` junk
@@ -38,20 +53,26 @@ pub enum CleanScope {
 }
 
 impl CleanScope {
-    pub const fn to_plan_scope(self) -> Scope {
-        match self {
+    pub const fn to_plan_scope(self) -> Option<Scope> {
+        Some(match self {
+            Self::All => return None,
             Self::Nix => Scope::Nix,
+            Self::System => Scope::System,
             Self::Caches => Scope::Caches,
+            Self::Tools => Scope::Tools,
             Self::Tmp => Scope::Tmp,
             Self::Clutter => Scope::Clutter,
             Self::Orphans => Scope::Orphans,
             Self::Trash => Scope::Trash,
             Self::External => Scope::External,
-        }
+        })
     }
 
     pub const fn as_str(self) -> &'static str {
-        self.to_plan_scope().as_str()
+        match self.to_plan_scope() {
+            Some(s) => s.as_str(),
+            None => "all",
+        }
     }
 }
 
@@ -87,7 +108,7 @@ pub struct CleanArgs {
     #[command(subcommand)]
     pub subcommand: Option<CleanSubcommand>,
 
-    /// Scopes to clean (default: caches tmp clutter)
+    /// Scopes to clean (default: all). Explicit scopes replace the default
     #[arg(value_enum)]
     pub scopes: Vec<CleanScope>,
 
@@ -96,7 +117,7 @@ pub struct CleanArgs {
     #[arg(short = 'n', long, default_value_t = false)]
     pub dry_run: bool,
 
-    /// Skip the interactive confirmation prompt (never bypasses safety guards)
+    /// Allow non-interactive cleanup or skip confirmation for Trash and permanent orphan removal
     #[arg(short = 'y', long, default_value_t = false)]
     pub yes: bool,
 
@@ -141,8 +162,36 @@ pub struct CleanArgs {
     #[arg(long, default_value_t = false)]
     pub permanent: bool,
 
+    /// Use the default maintenance plan (same as clean all)
+    #[arg(long)]
+    pub all: bool,
+
+    /// Leave Nix profiles, GC roots and the store alone in the default plan
+    #[arg(long)]
+    pub no_nix: bool,
+
+    /// Skip macOS system cleanup in a full run (Nix has its own --no-nix flag)
+    #[arg(long)]
+    pub no_system: bool,
+
+    /// Skip package manager commands in the default plan
+    #[arg(long)]
+    pub no_tools: bool,
+
+    /// Skip the interactive project purge picker after a full clean
+    #[arg(long)]
+    pub no_purge: bool,
+
+    /// Skip macOS system cleanup and limit Nix pruning to your own links, without sudo
+    #[arg(long, conflicts_with_all = ["system", "all_users"])]
+    pub user_only: bool,
+
+    /// Keep live direnv roots in the default plan
+    #[arg(long, conflicts_with_all = ["direnv", "keep_one"])]
+    pub no_direnv: bool,
+
     // --- Nix options (valid only when `nix` scope is selected) ---
-    /// Keep the newest N Nix generations (minimum: 1; default: 5)
+    /// Keep the newest N Nix generations (minimum: 1; default: 1 for all, 5 for explicit nix)
     #[arg(long, value_name = "N")]
     pub keep: Option<u32>,
 
@@ -150,7 +199,7 @@ pub struct CleanArgs {
     #[arg(long, hide = true, value_name = "N")]
     pub keep_generations: Option<u32>,
 
-    /// Keep Nix generations newer than this duration (`0h` allowed; default: 14d)
+    /// Keep Nix generations newer than this duration (`0h` allowed; default: 0h for all, 14d for explicit nix)
     #[arg(long, value_name = "DURATION")]
     pub keep_since: Option<String>,
 
@@ -214,9 +263,6 @@ pub struct CleanArgs {
     pub purge_projects: bool,
 
     #[arg(long, hide = true, default_value_t = false)]
-    pub all: bool,
-
-    #[arg(long, hide = true, default_value_t = false)]
     pub no_stats: bool,
 
     #[arg(long, hide = true, default_value_t = false)]
@@ -239,6 +285,7 @@ pub struct CleanArgs {
 #[derive(Debug, Clone)]
 pub struct ValidatedCleanPlan {
     pub scopes: Vec<Scope>,
+    pub automatic_nix: bool,
     pub dry_run: bool,
     pub yes: bool,
     pub json: bool,

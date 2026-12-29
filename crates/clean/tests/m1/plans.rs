@@ -89,6 +89,10 @@ fn plan_determinism_dry_run_equality_and_report_agreement() {
     assert_eq!(json.command, "clean");
     assert_eq!(json.status, "complete");
     assert!(human.contains("status: complete"));
+    assert!(human.contains("[planned]"));
+    assert!(human.contains("Planned allocation"));
+    assert!(!human.contains("[skipped]"));
+    assert!(!human.contains("removed_allocated"));
     assert!(human.contains(&p1.plan.id.to_string()));
     assert_eq!(json.summary.removed_allocated, 0);
     assert_eq!(json.summary.trashed_allocated, 0);
@@ -118,26 +122,23 @@ fn hardlinks_across_scopes_are_counted_once_in_plan_and_outcomes() {
         kind: TmpRootKind::UserTmpDir,
     }];
 
-    let built = engine::discover_and_seal_plan(
-        &PlanBuildInput {
-            home: &home,
-            scopes: &[Scope::Caches, Scope::Tmp],
-            dry_run: false,
-            permanent: false,
-            tmp_min_age: Duration::from_secs(86_400),
-            expected_uid: current_uid(),
-            config: &cfg_snap,
-            denylist: &deny,
-            cache_registry: None,
-            tmp_roots: Some(tmp_roots),
-            project_roots: None,
-            now: SystemTime::now(),
-            nix: None,
-            external_path: None,
-        },
-        &mut probe,
-    )
-    .expect("plan built");
+    let input = PlanBuildInput {
+        home: &home,
+        scopes: &[Scope::Caches, Scope::Tmp],
+        dry_run: false,
+        permanent: false,
+        tmp_min_age: Duration::from_secs(86_400),
+        expected_uid: current_uid(),
+        config: &cfg_snap,
+        denylist: &deny,
+        cache_registry: None,
+        tmp_roots: Some(tmp_roots),
+        project_roots: None,
+        now: SystemTime::now(),
+        nix: None,
+        external_path: None,
+    };
+    let built = engine::discover_and_seal_plan(&input, &mut probe).expect("plan built");
 
     assert_eq!(built.plan.actions.len(), 2, "both scope actions planned");
     let planned_allocated: u64 = built
@@ -150,8 +151,10 @@ fn hardlinks_across_scopes_are_counted_once_in_plan_and_outcomes() {
     assert_eq!(planned_allocated, single_alloc);
     assert_eq!(planned_logical, payload.len() as u64);
 
-    let res = engine::execute_plan(
-        &built,
+    let (applied, res) = engine::clean_as_discovered(
+        &input,
+        &mut probe.clone(),
+        &mut probe,
         &ExecuteOptions {
             home: &home,
             expected_uid: current_uid(),
@@ -160,11 +163,245 @@ fn hardlinks_across_scopes_are_counted_once_in_plan_and_outcomes() {
             sample_volumes: false,
             helper_client: None,
         },
-        &mut probe,
         &mut ProgressSink::disabled(),
     )
     .expect("execute");
+    assert_eq!(applied.actions.len(), 2);
+    assert_eq!(res.accounting.planned.allocated, single_alloc);
     assert_eq!(res.exit_code, CleanExitCode::Complete);
     assert_eq!(res.accounting.removed_allocated, single_alloc);
     assert_eq!(res.accounting.removed_logical, payload.len() as u64);
+}
+
+#[test]
+fn full_cleanup_executes_only_fixture_links_and_caches_and_runs_the_planned_tool() {
+    use clean::scopes::nix::{NixPolicy, NixRoots, NixTarget};
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let sb = TempSandbox::new("full-sweep");
+    let home = sb.mkdir("home");
+    let cfg = default_config_snap(&home);
+    let deny = Denylist::for_home(&home);
+    let profiles = sb.mkdir("profiles");
+    let store = sb.mkdir("store");
+    for n in 1..=2 {
+        symlink(&store, profiles.join(format!("test-{n}-link"))).unwrap();
+    }
+    symlink("test-2-link", profiles.join("test")).unwrap();
+    let cache = sb.write("home/.cache/pip/wheels/x", b"cache");
+    let keep = sb.write("home/.cache/unknown/work", b"keep");
+    let nix = sb.write(
+        "nix",
+        br#"#!/bin/sh
+dir=${0%/*}
+echo "$*" >> "$dir/calls"
+if [ "$3" = --dry-run ]; then
+    echo '1 store path would be deleted'
+else
+    test ! -L "$dir/profiles/test-1-link" || exit 1
+    echo '1 store path deleted, 8 KiB freed'
+fi
+"#,
+    );
+    std::fs::set_permissions(&nix, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let pnpm = sb.write(
+        "home/.local/bin/pnpm",
+        b"#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$HOME/args\"\n",
+    );
+    std::fs::set_permissions(&pnpm, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let package = sb.write(
+        "home/.local/share/pnpm/store/v11/files/package",
+        b"owner only",
+    );
+    let mut probe = StaticProcessProbe::with_snapshot(ProcessSnapshot::from_records(vec![]));
+    let mut input = PlanBuildInput {
+        home: &home,
+        scopes: &[Scope::Nix, Scope::Caches, Scope::Tools],
+        dry_run: true,
+        permanent: false,
+        tmp_min_age: Duration::from_secs(86400),
+        expected_uid: current_uid(),
+        config: &cfg,
+        denylist: &deny,
+        cache_registry: None,
+        tmp_roots: None,
+        project_roots: None,
+        now: SystemTime::now(),
+        external_path: None,
+        nix: Some(engine::NixPlanInput {
+            automatic: true,
+            user_fallback: false,
+            target: NixTarget::Default {
+                system: false,
+                all_users: false,
+            },
+            policy: NixPolicy {
+                keep: 1,
+                keep_since_secs: 0,
+                gc: true,
+                ..NixPolicy::default()
+            },
+            roots: NixRoots {
+                user_xdg_profiles: Some(profiles.clone()),
+                user_per_user_profiles: None,
+                user_gcroots: vec![],
+                store_root: store.clone(),
+            },
+            current_user: None,
+            nix_program: nix,
+            nix_store_program: sb.path().join("never"),
+            owner_timeout: Duration::from_secs(1),
+            helper_client: None,
+        }),
+    };
+    let preview = engine::discover_and_seal_plan(&input, &mut probe).unwrap();
+    assert_eq!(
+        preview.plan.actions.len(),
+        4,
+        "{:?}",
+        preview.plan.exclusions
+    );
+    assert!(cache.exists() && profiles.join("test-1-link").exists() && !home.join("args").exists());
+    input.dry_run = false;
+    let (plan, result) = engine::clean_as_discovered(
+        &input,
+        &mut probe.clone(),
+        &mut probe,
+        &ExecuteOptions {
+            home: &home,
+            expected_uid: current_uid(),
+            config: &cfg,
+            denylist: &deny,
+            sample_volumes: false,
+            helper_client: None,
+        },
+        &mut ProgressSink::disabled(),
+    )
+    .unwrap();
+    plan.validate().unwrap();
+    assert_eq!(plan.actions.len(), 4);
+    assert_eq!(result.outcomes.len(), 4);
+    let mut bytes = Vec::new();
+    report::ReportMode::Human { verbose: false }
+        .write_to(
+            &mut bytes,
+            &plan,
+            &result.outcomes,
+            &result.accounting,
+            result.status,
+        )
+        .unwrap();
+    let text = String::from_utf8(bytes).unwrap();
+    for expected in [
+        "Unlinked 1 generation",
+        "8.0 KiB reported by tools",
+        "pnpm store prune",
+        "App caches",
+        "pip downloads",
+    ] {
+        assert!(text.contains(expected), "{text}");
+    }
+    for noisy in [
+        "owner_completed",
+        "removed_allocated",
+        "observed free delta",
+        "trashed_allocated",
+        "--store-dir",
+    ] {
+        assert!(!text.contains(noisy), "{text}");
+    }
+    assert_eq!(
+        std::fs::read_to_string(sb.path().join("calls")).unwrap(),
+        "store gc --dry-run
+store gc
+"
+    );
+    for action in &plan.actions {
+        let outcome = &result.outcomes[&action.id];
+        assert!(matches!(
+            (action.scope, outcome),
+            (Scope::Tools, Outcome::OwnerCompleted { .. })
+                | (Scope::Caches, Outcome::Removed { .. })
+                | (Scope::Nix, Outcome::Unlinked)
+                | (
+                    Scope::Nix,
+                    Outcome::OwnerCompleted {
+                        reported_bytes: Some(8192),
+                        ..
+                    }
+                )
+        ));
+    }
+    assert!(
+        result.outcomes.values().all(Outcome::succeeded),
+        "{:?}",
+        result.outcomes
+    );
+    assert!(!cache.exists() && !profiles.join("test-1-link").exists());
+    assert!(profiles.join("test").exists() && store.exists() && keep.exists() && package.exists());
+    assert_eq!(
+        std::fs::read_to_string(home.join("args")).unwrap(),
+        format!(
+            "store\nprune\n--store-dir\n{}/.local/share/pnpm/store\n",
+            home.display()
+        )
+    );
+}
+
+#[test]
+fn streaming_keeps_earlier_results_on_late_refusal_and_never_executes_dry_runs() {
+    let sb = TempSandbox::new("stream-refusal");
+    let home = sb.mkdir("home");
+    let cache = sb.write("home/.cache/pip/wheels/test", b"cache");
+    let cfg = default_config_snap(&home);
+    let deny = Denylist::for_home(&home);
+    let mut probe = StaticProcessProbe::with_snapshot(ProcessSnapshot::from_records(vec![]));
+    let opts = ExecuteOptions {
+        home: &home,
+        expected_uid: current_uid(),
+        config: &cfg,
+        denylist: &deny,
+        sample_volumes: false,
+        helper_client: None,
+    };
+    // An invalid later scope would prevent all work in a plan-first run.
+    let mut input = PlanBuildInput {
+        home: &home,
+        scopes: &[Scope::Caches, Scope::Purge],
+        dry_run: true,
+        permanent: false,
+        tmp_min_age: Duration::from_secs(86400),
+        expected_uid: current_uid(),
+        config: &cfg,
+        denylist: &deny,
+        cache_registry: None,
+        tmp_roots: None,
+        project_roots: None,
+        now: SystemTime::now(),
+        external_path: None,
+        nix: None,
+    };
+    assert!(engine::clean_as_discovered(
+        &input,
+        &mut probe.clone(),
+        &mut probe,
+        &opts,
+        &mut ProgressSink::disabled()
+    )
+    .is_err());
+    assert!(cache.exists());
+    input.dry_run = false;
+    let (plan, result) = engine::clean_as_discovered(
+        &input,
+        &mut probe.clone(),
+        &mut probe,
+        &opts,
+        &mut ProgressSink::disabled(),
+    )
+    .unwrap();
+    assert!(!cache.exists());
+    assert_eq!(result.exit_code, CleanExitCode::Partial);
+    assert_eq!(result.status, RunStatusKind::Partial);
+    assert_eq!(result.outcomes.len(), 1);
+    assert!(plan.warnings.iter().any(|w| w.code == "stopped"));
+    plan.validate().unwrap();
 }

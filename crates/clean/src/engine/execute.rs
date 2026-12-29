@@ -38,6 +38,16 @@ pub fn execute_plan(
     probe: &mut dyn ProcessProbe,
     progress: &mut ProgressSink,
 ) -> Result<ExecutionResult, (CleanExitCode, String)> {
+    execute_batch(built, opts, probe, progress, 0)
+}
+
+pub(super) fn execute_batch(
+    built: &BuiltPlan,
+    opts: &ExecuteOptions<'_>,
+    probe: &mut dyn ProcessProbe,
+    progress: &mut ProgressSink,
+    offset: u64,
+) -> Result<ExecutionResult, (CleanExitCode, String)> {
     if built.plan.policy.dry_run {
         return Err((
             CleanExitCode::Refused,
@@ -70,172 +80,131 @@ pub fn execute_plan(
         .as_ref()
         .map(|meta| super::helper::helper_target_ids(meta).into_iter().collect())
         .unwrap_or_default();
-    let mut deferred_helper: Vec<(u64, usize)> = Vec::new();
+    let mut deferred_helper = Vec::new();
+    let action_base = 1000 + offset;
 
-    // Queue every scope as pending (`⏸`) so upcoming scopes show as waiting
-    // and transition to running (`▸`) only when their actions execute.
-    const SCOPE_ID_BASE: u64 = 1_000_000;
-    let mut scope_totals: BTreeMap<Scope, u64> = BTreeMap::new();
-    for &idx in &order {
-        *scope_totals
-            .entry(built.plan.actions[idx].scope)
-            .or_insert(0) += 1;
-    }
-    struct ScopeProgress {
-        id: u64,
-        started: bool,
-        done: u64,
-        total: u64,
-        has_err: bool,
-    }
-    let mut scope_ids: BTreeMap<Scope, ScopeProgress> = BTreeMap::new();
-    for (s_idx, (&scope, &s_total)) in scope_totals.iter().enumerate() {
-        let s_id = SCOPE_ID_BASE + (s_idx as u64);
-        progress.task_queued_in(None, s_id, scope.as_str(), s_total);
-        scope_ids.insert(
-            scope,
-            ScopeProgress {
-                id: s_id,
-                started: false,
-                done: 0,
-                total: s_total,
-                has_err: false,
-            },
-        );
-    }
+    // Removing caches or clutter first could turn a live registration into
+    // a dead root and invalidate the helper's sealed identity set.
+    let split = order.partition_point(|&idx| built.plan.actions[idx].scope == Scope::Nix);
+    for phase in [0..split, split..order.len()] {
+        for step in phase {
+            let action_idx = order[step];
+            let action = &built.plan.actions[action_idx];
+            let task_num = action_base + step as u64;
 
-    let mark_scope_done = |progress: &mut ProgressSink,
-                           scope_ids: &mut BTreeMap<Scope, ScopeProgress>,
-                           scope: Scope,
-                           action_err: bool| {
-        if let Some(sp) = scope_ids.get_mut(&scope) {
-            if !sp.started {
-                progress.task_started_in(None, sp.id, scope.as_str(), sp.done, sp.total);
-                sp.started = true;
+            if helper_targets.contains(&action.id) {
+                deferred_helper.push(action_idx);
+                continue;
             }
-            sp.done += 1;
-            sp.has_err |= action_err;
-            progress.task_progress(sp.id, sp.done, sp.total);
-            if sp.done >= sp.total {
-                progress.task_done(sp.id, sp.has_err);
-            }
-        }
-    };
 
-    for (step, action_idx) in order.into_iter().enumerate() {
-        let action = &built.plan.actions[action_idx];
-        let task_num = (step + 1) as u64;
-
-        if helper_targets.contains(&action.id) {
-            deferred_helper.push((task_num, action_idx));
-            continue;
-        }
-
-        if let Some(sig) = SignalGuard::received() {
-            interrupted = Some(sig);
-            mark_scope_done(progress, &mut scope_ids, action.scope, true);
-            outcomes.insert(action.id.clone(), Outcome::Cancelled { partial: false });
-            continue;
-        }
-
-        if interrupted.is_some() {
-            mark_scope_done(progress, &mut scope_ids, action.scope, true);
-            outcomes.insert(action.id.clone(), Outcome::Cancelled { partial: false });
-            continue;
-        }
-
-        // Skip dependents whose dependencies failed/skipped.
-        if let Some(failed_dep) = built.plan.blocked_by_dependency(action, &outcomes) {
-            mark_scope_done(progress, &mut scope_ids, action.scope, false);
-            outcomes.insert(
-                action.id.clone(),
-                Outcome::Skipped {
-                    reason: format!("dependency `{failed_dep}` did not succeed"),
-                },
-            );
-            continue;
-        }
-
-        let parent_id = scope_ids.get_mut(&action.scope).map(|sp| {
-            if !sp.started {
-                progress.task_started_in(None, sp.id, action.scope.as_str(), sp.done, sp.total);
-                sp.started = true;
-            }
-            sp.id
-        });
-        progress.task_started_in(parent_id, task_num, &action.display, task_num, total);
-
-        let expected_root = built.expected_roots.get(&action.id).copied();
-        let blocking_exes = built
-            .blocking_exe_names
-            .get(&action.id)
-            .map(Vec::as_slice)
-            .unwrap_or(&[]);
-
-        let outcome = execute_single_action(
-            action,
-            expected_root,
-            blocking_exes,
-            opts,
-            probe,
-            &mut orphan_inventory,
-        );
-
-        let action_err = matches!(
-            &outcome,
-            Outcome::Failed { .. } | Outcome::TimedOut { .. } | Outcome::Cancelled { .. }
-        );
-        if action_err {
-            has_error = true;
-        }
-
-        progress.task_finished(task_num, &outcome);
-        mark_scope_done(progress, &mut scope_ids, action.scope, action_err);
-        outcomes.insert(action.id.clone(), outcome);
-    }
-
-    if !deferred_helper.is_empty() {
-        if interrupted.is_none() {
             if let Some(sig) = SignalGuard::received() {
                 interrupted = Some(sig);
-            }
-        }
-        if interrupted.is_some() {
-            for (_, action_idx) in &deferred_helper {
-                let action = &built.plan.actions[*action_idx];
-                mark_scope_done(progress, &mut scope_ids, action.scope, true);
                 outcomes.insert(action.id.clone(), Outcome::Cancelled { partial: false });
+                continue;
             }
-        } else {
-            let meta = built
-                .helper_meta
-                .as_ref()
-                .expect("deferred helper actions only exist when helper metadata is present");
-            for (task_num, action_idx) in &deferred_helper {
-                let action = &built.plan.actions[*action_idx];
-                let parent_id = scope_ids.get_mut(&action.scope).map(|sp| {
-                    if !sp.started {
-                        progress.task_started_in(
-                            None,
-                            sp.id,
-                            action.scope.as_str(),
-                            sp.done,
-                            sp.total,
-                        );
-                        sp.started = true;
-                    }
-                    sp.id
-                });
-                progress.task_started_in(parent_id, *task_num, &action.display, *task_num, total);
+
+            if interrupted.is_some() {
+                outcomes.insert(action.id.clone(), Outcome::Cancelled { partial: false });
+                continue;
             }
-            match execute_helper_batch(built, meta, opts, &outcomes) {
-                Ok(batch) => {
-                    if batch.status == HelperStatus::Partial {
-                        has_error = true;
-                    }
-                    for (task_num, action_idx) in &deferred_helper {
-                        let action = &built.plan.actions[*action_idx];
-                        let outcome =
+
+            #[cfg(target_os = "macos")]
+            if action.scope == Scope::System {
+                if !outcomes.contains_key(&action.id) {
+                    progress.task_started(task_num, "Cleaning macOS system files", 1, 1);
+                    let results = scopes::system::execute(&built.plan, opts);
+                    let failed = results.values().any(|outcome| !outcome.succeeded());
+                    has_error |= failed;
+                    progress.task_done(task_num, failed);
+                    outcomes.extend(results);
+                }
+                continue;
+            }
+
+            // Skip dependents whose dependencies failed/skipped.
+            if let Some(failed_dep) = built.plan.blocked_by_dependency(action, &outcomes) {
+                outcomes.insert(
+                    action.id.clone(),
+                    Outcome::Skipped {
+                        reason: format!("dependency `{failed_dep}` did not succeed"),
+                    },
+                );
+                continue;
+            }
+
+            let name = if action.scope == Scope::Caches {
+                action
+                    .display
+                    .rsplit_once(" (/")
+                    .map_or(action.display.as_str(), |(name, _)| name)
+            } else {
+                &action.display
+            };
+            let label = format!("{} · {name}", action.scope.display_label());
+            progress.task_started(task_num, &label, step as u64 + 1, total);
+
+            let expected_root = built.expected_roots.get(&action.id).copied();
+            let blocking_exes = built
+                .blocking_exe_names
+                .get(&action.id)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+
+            let outcome = execute_single_action(
+                action,
+                expected_root,
+                blocking_exes,
+                opts,
+                probe,
+                &mut orphan_inventory,
+            );
+
+            let action_err = matches!(
+                &outcome,
+                Outcome::Failed { .. } | Outcome::TimedOut { .. } | Outcome::Cancelled { .. }
+            );
+            if action_err {
+                has_error = true;
+            }
+
+            progress.task_finished(task_num, &outcome);
+            outcomes.insert(action.id.clone(), outcome);
+        }
+
+        if !deferred_helper.is_empty() {
+            if interrupted.is_none() {
+                if let Some(sig) = SignalGuard::received() {
+                    interrupted = Some(sig);
+                }
+            }
+            if interrupted.is_some() {
+                for action_idx in &deferred_helper {
+                    let action = &built.plan.actions[*action_idx];
+                    outcomes.insert(action.id.clone(), Outcome::Cancelled { partial: false });
+                }
+            } else {
+                let meta = built
+                    .helper_meta
+                    .as_ref()
+                    .expect("deferred helper actions only exist when helper metadata is present");
+                // The helper reports results only after the entire transaction.
+                let task = (1u64 << 60) + offset;
+                progress.task_started(task, "Cleaning Nix", 1, 1);
+                let batch = execute_helper_batch(built, meta, opts, &outcomes);
+                progress.task_done(
+                    task,
+                    !batch
+                        .as_ref()
+                        .is_ok_and(|b| b.status != HelperStatus::Partial),
+                );
+                match batch {
+                    Ok(batch) => {
+                        if batch.status == HelperStatus::Partial {
+                            has_error = true;
+                        }
+                        for action_idx in &deferred_helper {
+                            let action = &built.plan.actions[*action_idx];
+                            let outcome =
                             batch.outcomes.get(&action.id).cloned().unwrap_or_else(|| {
                                 Outcome::Failed {
                                     error: format!(
@@ -245,58 +214,56 @@ pub fn execute_plan(
                                     partial: false,
                                 }
                             });
-                        let action_err = matches!(
-                            &outcome,
-                            Outcome::Failed { .. }
-                                | Outcome::TimedOut { .. }
-                                | Outcome::Cancelled { .. }
-                        );
-                        if action_err {
-                            has_error = true;
+                            let action_err = matches!(
+                                &outcome,
+                                Outcome::Failed { .. }
+                                    | Outcome::TimedOut { .. }
+                                    | Outcome::Cancelled { .. }
+                            );
+                            if action_err {
+                                has_error = true;
+                            }
+                            outcomes.insert(action.id.clone(), outcome);
                         }
-                        progress.task_finished(*task_num, &outcome);
-                        mark_scope_done(progress, &mut scope_ids, action.scope, action_err);
-                        outcomes.insert(action.id.clone(), outcome);
                     }
-                }
-                Err((code, msg)) => {
-                    let has_prior_mutation = outcomes.values().any(|o| {
-                        matches!(
-                            o,
-                            Outcome::Removed { .. }
-                                | Outcome::Trashed { .. }
-                                | Outcome::Unlinked
-                                | Outcome::OwnerCompleted { .. }
-                                | Outcome::Failed { partial: true, .. }
-                                | Outcome::TimedOut { partial: true, .. }
-                                | Outcome::Cancelled { partial: true }
-                        )
-                    });
-                    if !has_prior_mutation {
-                        progress.finish();
-                        return Err((code, msg));
-                    }
-                    has_error = true;
-                    if matches!(code, CleanExitCode::SigInt | CleanExitCode::SigTerm) {
-                        interrupted = Some(code);
-                    }
-                    for (task_num, action_idx) in &deferred_helper {
-                        let action = &built.plan.actions[*action_idx];
-                        let outcome =
-                            if matches!(code, CleanExitCode::SigInt | CleanExitCode::SigTerm) {
-                                Outcome::Cancelled { partial: false }
-                            } else {
-                                Outcome::Failed {
-                                    error: msg.clone(),
-                                    partial: false,
-                                }
-                            };
-                        progress.task_finished(*task_num, &outcome);
-                        mark_scope_done(progress, &mut scope_ids, action.scope, true);
-                        outcomes.insert(action.id.clone(), outcome);
+                    Err((code, msg)) => {
+                        let has_prior_mutation = outcomes.values().any(|o| {
+                            matches!(
+                                o,
+                                Outcome::Removed { .. }
+                                    | Outcome::Trashed { .. }
+                                    | Outcome::Unlinked
+                                    | Outcome::OwnerCompleted { .. }
+                                    | Outcome::Failed { partial: true, .. }
+                                    | Outcome::TimedOut { partial: true, .. }
+                                    | Outcome::Cancelled { partial: true }
+                            )
+                        });
+                        if !has_prior_mutation {
+                            progress.finish();
+                            return Err((code, msg));
+                        }
+                        has_error = true;
+                        if matches!(code, CleanExitCode::SigInt | CleanExitCode::SigTerm) {
+                            interrupted = Some(code);
+                        }
+                        for action_idx in &deferred_helper {
+                            let action = &built.plan.actions[*action_idx];
+                            let outcome =
+                                if matches!(code, CleanExitCode::SigInt | CleanExitCode::SigTerm) {
+                                    Outcome::Cancelled { partial: false }
+                                } else {
+                                    Outcome::Failed {
+                                        error: msg.clone(),
+                                        partial: false,
+                                    }
+                                };
+                            outcomes.insert(action.id.clone(), outcome);
+                        }
                     }
                 }
             }
+            deferred_helper.clear();
         }
     }
 

@@ -13,14 +13,46 @@ impl CleanArgs {
         let mut deprecation_warnings = Vec::new();
 
         // Resolve effective scopes.
-        let mut raw_scopes: Vec<CleanScope> = if self.scopes.is_empty() {
-            DEFAULT_SCOPES.to_vec()
+        let full = self.scopes.is_empty() || self.scopes == [CleanScope::All];
+        if !full
+            && (self.all
+                || self.scopes.contains(&CleanScope::All)
+                || self.no_nix
+                || self.no_system
+                || self.no_tools
+                || self.no_purge)
+        {
+            return Err(
+                "coffee: use all, --all, --no-tools, --no-system, --no-purge or --no-nix without other scopes"
+                    .into(),
+            );
+        }
+        if full && self.permanent {
+            return Err("coffee: use clean orphans --permanent separately".into());
+        }
+        let automatic_nix =
+            full && !self.no_nix && !self.system && !self.all_users && self.profile.is_none();
+        let mut raw_scopes: Vec<CleanScope> = if full {
+            DEFAULT_SCOPES
+                .iter()
+                .copied()
+                .filter(|s| {
+                    (!self.no_nix || *s != CleanScope::Nix)
+                        && (!(self.no_system || self.user_only) || *s != CleanScope::System)
+                        && (!self.no_tools || *s != CleanScope::Tools)
+                })
+                .collect()
         } else {
             self.scopes.clone()
         };
         raw_scopes.sort();
         raw_scopes.dedup();
 
+        if raw_scopes.contains(&CleanScope::System)
+            && (!cfg!(target_os = "macos") || self.user_only)
+        {
+            return Err("coffee: clean system requires macOS and administrator access. Omit system for user-only cleanup.".into());
+        }
         let has_nix = raw_scopes.contains(&CleanScope::Nix);
         let has_tmp = raw_scopes.contains(&CleanScope::Tmp);
         let has_orphans = raw_scopes.contains(&CleanScope::Orphans);
@@ -59,7 +91,9 @@ impl CleanArgs {
         }
 
         // Check Nix options.
-        let any_nix_option = self.keep.is_some()
+        let any_nix_option = (self.user_only && !full)
+            || self.no_direnv
+            || self.keep.is_some()
             || self.keep_generations.is_some()
             || self.keep_since.is_some()
             || self.profile.is_some()
@@ -87,7 +121,7 @@ impl CleanArgs {
                 );
             }
             return Err(
-                "coffee: Nix options (`--keep`, `--keep-since`, `--profile`, `--system`, `--all-users`, `--no-gc`, `--no-gcroots`, `--direnv`, `--keep-one`, `--cross-filesystems`, `--optimise`, `--max`) require the `nix` scope; run `coffee clean nix ...`"
+                "coffee: Nix options (`--keep`, `--keep-since`, `--profile`, `--system`, `--all-users`, `--user-only`, `--no-gc`, `--no-gcroots`, `--direnv`, `--keep-one`, `--cross-filesystems`, `--optimise`, `--max`) require the `nix` scope; run `coffee clean nix ...`"
                     .into(),
             );
         }
@@ -104,10 +138,11 @@ impl CleanArgs {
                     "`--keep-generations {n}` is deprecated; use `--keep {n}` instead"
                 ));
             }
-            let keep = self
-                .keep
-                .or(self.keep_generations)
-                .unwrap_or(DEFAULT_KEEP_GENERATIONS);
+            let keep = self.keep.or(self.keep_generations).unwrap_or(if full {
+                1
+            } else {
+                DEFAULT_KEEP_GENERATIONS
+            });
             if keep < 1 {
                 return Err(
                     "coffee: `--keep` must be at least 1; retaining zero generations is not permitted"
@@ -115,7 +150,10 @@ impl CleanArgs {
                 );
             }
 
-            let keep_since_raw = self.keep_since.as_deref().unwrap_or(DEFAULT_KEEP_SINCE);
+            let keep_since_raw =
+                self.keep_since
+                    .as_deref()
+                    .unwrap_or(if full { "0h" } else { DEFAULT_KEEP_SINCE });
             let keep_since = parse_duration(keep_since_raw).map_err(|e| e.message)?;
 
             if self.profile.is_some() && (self.system || self.all_users) {
@@ -124,7 +162,8 @@ impl CleanArgs {
                         .into(),
                 );
             }
-            if self.keep_one && !self.direnv {
+            let direnv = self.direnv || (full && !self.no_direnv);
+            if self.keep_one && !direnv {
                 return Err(
                     "coffee: `--keep-one` requires `--direnv`; add `--direnv` to enable age-based direnv root pruning"
                         .into(),
@@ -149,11 +188,11 @@ impl CleanArgs {
                 keep,
                 keep_since,
                 profile: self.profile.clone(),
-                system: self.system,
-                all_users: self.all_users,
+                system: self.system || (automatic_nix && !self.user_only),
+                all_users: self.all_users || (automatic_nix && !self.user_only),
                 no_gc: self.no_gc,
                 no_gcroots: self.no_gcroots,
-                direnv: self.direnv,
+                direnv,
                 keep_one: self.keep_one,
                 cross_filesystems: self.cross_filesystems,
                 optimise: self.optimise,
@@ -188,13 +227,14 @@ impl CleanArgs {
 
         let mut scopes: Vec<Scope> = raw_scopes
             .into_iter()
-            .map(CleanScope::to_plan_scope)
+            .filter_map(CleanScope::to_plan_scope)
             .collect();
         scopes.sort_by_key(|s| s.order_rank());
         scopes.dedup();
 
         Ok(ValidatedCleanPlan {
             scopes,
+            automatic_nix,
             dry_run: self.dry_run,
             yes: self.yes,
             json: self.json,
@@ -250,12 +290,6 @@ impl CleanArgs {
         if self.purge_projects {
             return Err(
                 "coffee: `--purge-projects` has been removed; use `coffee purge` instead".into(),
-            );
-        }
-        if self.all {
-            return Err(
-                "coffee: `--all` has been removed; there is no catch-all scope — choose explicit scopes such as `coffee clean caches tmp clutter` or `coffee clean nix`"
-                    .into(),
             );
         }
         if self.no_stats {

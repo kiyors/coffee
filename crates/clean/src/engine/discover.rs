@@ -15,6 +15,15 @@ pub fn discover_and_seal_plan_with_progress(
     probe: &mut dyn ProcessProbe,
     progress: &mut ProgressSink,
 ) -> Result<BuiltPlan, PlanBuildError> {
+    discover_batches(input, probe, progress, None)
+}
+
+pub(super) fn discover_batches(
+    input: &PlanBuildInput<'_>,
+    probe: &mut dyn ProcessProbe,
+    progress: &mut ProgressSink,
+    stream: Option<&super::stream::BatchSender>,
+) -> Result<BuiltPlan, PlanBuildError> {
     let mut combined = DiscoveryOutput::default();
     let mut pending_helper: Option<PendingHelper> = None;
 
@@ -27,14 +36,6 @@ pub fn discover_and_seal_plan_with_progress(
             .scopes
             .iter()
             .all(|&s| matches!(s, Scope::Nix | Scope::Trash));
-
-    // Queue all scopes upfront so the live tree shows upcoming work as waiting.
-    if has_non_nix {
-        progress.task_queued_in(None, PROC_TASK_ID, "processes", 0);
-    }
-    for (idx, &scope) in input.scopes.iter().enumerate() {
-        progress.task_queued_in(None, SCOPE_TASK_BASE + idx as u64, scope.as_str(), 0);
-    }
 
     // Preflight Trash before probing processes so TCC refusal (EPERM on ~/.Trash)
     // or an empty/missing Trash skips the expensive live process snapshot.
@@ -49,7 +50,7 @@ pub fn discover_and_seal_plan_with_progress(
         has_non_nix
     };
     let process_snapshot = if needs_process_snapshot {
-        progress.task_started_in(None, PROC_TASK_ID, "processes", 0, 0);
+        progress.task_started_in(None, PROC_TASK_ID, "Checking running processes", 0, 0);
         match probe.snapshot(false) {
             Ok(snap) if !snap.unreadable_pids().is_empty() => {
                 progress.task_done_with_detail(PROC_TASK_ID, true, Some("incomplete"));
@@ -117,46 +118,34 @@ pub fn discover_and_seal_plan_with_progress(
             }
         }
     } else {
-        if has_non_nix {
-            progress.task_skipped(PROC_TASK_ID, Some("skipped"));
-        }
         None
     };
 
     for (idx, &scope) in input.scopes.iter().enumerate() {
+        if SignalGuard::received().is_some() {
+            break;
+        }
         let task_id = SCOPE_TASK_BASE + idx as u64;
-        if scope == Scope::Trash && only_trash_needs_processes && prepared_trash.is_none() {
-            progress.task_skipped(task_id, Some("empty"));
-            continue;
-        }
-        if scope != Scope::Nix && process_snapshot.is_none() {
-            progress.task_skipped(task_id, Some("no process snapshot"));
-            continue;
-        }
-        progress.task_started_in(None, task_id, scope.as_str(), 0, 0);
-        let scope_out = match scope {
-            Scope::External => {
-                let snap = process_snapshot.as_ref().expect("checked above");
-                let Some(volume) = input.external_path else {
-                    progress.task_done_with_detail(task_id, true, Some("missing --path"));
-                    return Err(PlanBuildError::Failed(
-                        "coffee: external requires --path <VOLUME>".into(),
-                    ));
-                };
-                match scopes::external::discover(input, snap, volume) {
-                    Ok(out) => out,
-                    Err(msg) => {
-                        progress.task_done_with_detail(task_id, true, Some("refused"));
-                        return Err(PlanBuildError::Refused(msg));
-                    }
-                }
-            }
-            Scope::Trash => {
-                let snap = process_snapshot.as_ref().expect("checked above");
-                if let Some(ref prepared) = prepared_trash {
-                    scopes::trash::discover_prepared(prepared, input, snap)
-                } else {
-                    match scopes::trash::discover(input, snap) {
+        let label = format!("Scanning {}", scope.display_label());
+        progress.task_started_in(None, task_id, &label, 0, 0);
+
+        let mut skipped = false;
+        // An empty or inaccessible Trash also leaves the snapshot absent
+        // when no other user scope needs it.
+        let mut scope_out = if scope != Scope::Nix && process_snapshot.is_none() {
+            skipped = true;
+            DiscoveryOutput::default()
+        } else {
+            match scope {
+                Scope::External => {
+                    let snap = process_snapshot.as_ref().expect("checked above");
+                    let Some(volume) = input.external_path else {
+                        progress.task_done_with_detail(task_id, true, Some("missing --path"));
+                        return Err(PlanBuildError::Failed(
+                            "coffee: external requires --path <VOLUME>".into(),
+                        ));
+                    };
+                    match scopes::external::discover(input, snap, volume) {
                         Ok(out) => out,
                         Err(msg) => {
                             progress.task_done_with_detail(task_id, true, Some("refused"));
@@ -164,24 +153,94 @@ pub fn discover_and_seal_plan_with_progress(
                         }
                     }
                 }
-            }
-            Scope::Caches => {
-                let snap = process_snapshot.as_ref().expect("checked above");
-                if let Some(reg) = input.cache_registry {
-                    let ctx = scopes::caches::CacheDiscoveryContext {
-                        home: input.home,
-                        registry: reg,
-                        expected_uid: input.expected_uid,
-                        config_fingerprint: &input.config.fingerprint,
-                        denylist: input.denylist,
-                        whitelist: &input.config.whitelist,
-                        processes: snap,
-                        timeout: scopes::caches::DEFAULT_CACHE_TIMEOUT,
-                    };
-                    scopes::caches::discover_with(&ctx)
-                } else {
-                    scopes::caches::discover(
-                        input.home,
+                Scope::Trash => {
+                    let snap = process_snapshot.as_ref().expect("checked above");
+                    if let Some(ref prepared) = prepared_trash {
+                        scopes::trash::discover_prepared(prepared, input, snap)
+                    } else {
+                        match scopes::trash::discover(input, snap) {
+                            Ok(out) => out,
+                            Err(msg) => {
+                                progress.task_done_with_detail(task_id, true, Some("refused"));
+                                return Err(PlanBuildError::Refused(msg));
+                            }
+                        }
+                    }
+                }
+                #[cfg(target_os = "macos")]
+                Scope::System => scopes::system::discover(
+                    input,
+                    process_snapshot.as_ref().expect("checked above"),
+                ),
+                #[cfg(not(target_os = "macos"))]
+                Scope::System => {
+                    return Err(PlanBuildError::Refused(
+                        "coffee: system cleanup requires macOS. Omit the system scope.".into(),
+                    ))
+                }
+                Scope::Tools => scopes::tools::discover(
+                    input,
+                    process_snapshot.as_ref().expect("checked above"),
+                ),
+                Scope::Caches => {
+                    let snap = process_snapshot.as_ref().expect("checked above");
+                    if let Some(reg) = input.cache_registry {
+                        let ctx = scopes::caches::CacheDiscoveryContext {
+                            home: input.home,
+                            registry: reg,
+                            expected_uid: input.expected_uid,
+                            config_fingerprint: &input.config.fingerprint,
+                            denylist: input.denylist,
+                            whitelist: &input.config.whitelist,
+                            processes: snap,
+                            timeout: scopes::caches::DEFAULT_CACHE_TIMEOUT,
+                        };
+                        scopes::caches::discover_with(&ctx)
+                    } else {
+                        scopes::caches::discover(
+                            input.home,
+                            input.expected_uid,
+                            &input.config.fingerprint,
+                            input.denylist,
+                            &input.config.whitelist,
+                            snap,
+                        )
+                    }
+                }
+                Scope::Tmp => {
+                    let snap = process_snapshot.as_ref().expect("checked above");
+                    if let Some(ref roots) = input.tmp_roots {
+                        let ctx = scopes::tmp::TmpDiscoveryContext {
+                            roots: roots.clone(),
+                            min_age: input.tmp_min_age,
+                            now: input.now,
+                            expected_uid: input.expected_uid,
+                            config_fingerprint: &input.config.fingerprint,
+                            denylist: input.denylist,
+                            whitelist: &input.config.whitelist,
+                            processes: snap,
+                            timeout: scopes::tmp::DEFAULT_TMP_TIMEOUT,
+                        };
+                        scopes::tmp::discover_with(&ctx)
+                    } else {
+                        scopes::tmp::discover(
+                            input.tmp_min_age,
+                            input.expected_uid,
+                            &input.config.fingerprint,
+                            input.denylist,
+                            &input.config.whitelist,
+                            snap,
+                        )
+                    }
+                }
+                Scope::Clutter => {
+                    let snap = process_snapshot.as_ref().expect("checked above");
+                    let roots = input
+                        .project_roots
+                        .clone()
+                        .unwrap_or_else(|| input.config.config.effective_project_roots(input.home));
+                    scopes::clutter::discover(
+                        &roots,
                         input.expected_uid,
                         &input.config.fingerprint,
                         input.denylist,
@@ -189,102 +248,136 @@ pub fn discover_and_seal_plan_with_progress(
                         snap,
                     )
                 }
-            }
-            Scope::Tmp => {
-                let snap = process_snapshot.as_ref().expect("checked above");
-                if let Some(ref roots) = input.tmp_roots {
-                    let ctx = scopes::tmp::TmpDiscoveryContext {
-                        roots: roots.clone(),
-                        min_age: input.tmp_min_age,
-                        now: input.now,
-                        expected_uid: input.expected_uid,
-                        config_fingerprint: &input.config.fingerprint,
-                        denylist: input.denylist,
-                        whitelist: &input.config.whitelist,
-                        processes: snap,
-                        timeout: scopes::tmp::DEFAULT_TMP_TIMEOUT,
+                Scope::Nix => {
+                    let Some(nix_input) = input.nix.as_ref() else {
+                        progress.task_done_with_detail(task_id, true, Some("missing options"));
+                        return Err(PlanBuildError::Failed(
+                            "coffee: internal error: `nix` scope selected without Nix options; rerun `coffee clean nix ...`".into(),
+                        ));
                     };
-                    scopes::tmp::discover_with(&ctx)
-                } else {
-                    scopes::tmp::discover(
-                        input.tmp_min_age,
-                        input.expected_uid,
-                        &input.config.fingerprint,
-                        input.denylist,
-                        &input.config.whitelist,
-                        snap,
-                    )
+                    if nix_input.automatic && !nix_input.roots.store_root.exists() {
+                        skipped = true;
+                        combined.warnings.push(Warning {
+                            scope: Some(Scope::Nix),
+                            code: "no-store".into(),
+                            message: "No local Nix store found. Skipped Nix cleanup.".into(),
+                        });
+                        DiscoveryOutput::default()
+                    } else {
+                        let discovery =
+                            discover_nix_scope(input, nix_input).and_then(|(mut out, pending)| {
+                                if input.dry_run {
+                                    for action in &mut out.actions {
+                                        scopes::nix::preview_gc(
+                                            action,
+                                            &crate::nix::runner::SystemCommandRunner,
+                                        )
+                                        .map_err(PlanBuildError::OwnerPreview)?;
+                                    }
+                                }
+                                Ok((out, pending))
+                            });
+                        match discovery {
+                            Ok((out, pending)) => {
+                                if pending.is_some() {
+                                    pending_helper = pending;
+                                }
+                                out
+                            }
+                            Err(err)
+                                if nix_input.automatic
+                                    && matches!(
+                                        err,
+                                        PlanBuildError::Refused(_)
+                                            | PlanBuildError::OwnerPreview(_)
+                                    ) =>
+                            {
+                                // Never prune links after a failed preview. Keep independent scopes usable.
+                                combined.incomplete = true;
+                                combined.warnings.push(Warning {
+                                    scope: Some(Scope::Nix),
+                                    code: "nix-skipped".into(),
+                                    message: format!("Skipped Nix cleanup. {}", err.message()),
+                                });
+                                skipped = true;
+                                DiscoveryOutput::default()
+                            }
+                            Err(err) => {
+                                progress.task_done_with_detail(task_id, true, Some("error"));
+                                return Err(err);
+                            }
+                        }
+                    }
                 }
-            }
-            Scope::Clutter => {
-                let snap = process_snapshot.as_ref().expect("checked above");
-                let roots = input
-                    .project_roots
-                    .clone()
-                    .unwrap_or_else(|| input.config.config.effective_project_roots(input.home));
-                scopes::clutter::discover(
-                    &roots,
-                    input.expected_uid,
-                    &input.config.fingerprint,
-                    input.denylist,
-                    &input.config.whitelist,
-                    snap,
-                )
-            }
-            Scope::Nix => {
-                let Some(nix_input) = input.nix.as_ref() else {
-                    progress.task_done_with_detail(task_id, true, Some("missing options"));
+                Scope::Orphans => {
+                    let snap = process_snapshot.as_ref().expect("checked above");
+                    match scopes::orphans::discover(input, snap) {
+                        Ok(out) => out,
+                        Err(msg) => {
+                            progress.task_done_with_detail(task_id, true, Some("refused"));
+                            return Err(PlanBuildError::Refused(msg));
+                        }
+                    }
+                }
+                Scope::Purge | Scope::Uninstall => {
+                    progress.task_done_with_detail(task_id, true, Some("invalid scope"));
                     return Err(PlanBuildError::Failed(
-                        "coffee: internal error: `nix` scope selected without Nix options; rerun `coffee clean nix ...`".into(),
+                        "coffee: use the separate purge or uninstall command".into(),
                     ));
-                };
-                let (mut out, pending) = match discover_nix_scope(input, nix_input) {
-                    Ok(res) => res,
-                    Err(err) => {
-                        progress.task_done_with_detail(task_id, true, Some("error"));
-                        return Err(err);
-                    }
-                };
-                for action in &mut out.actions {
-                    if let Err(err) =
-                        scopes::nix::preview_gc(action, &crate::nix::runner::SystemCommandRunner)
-                    {
-                        progress.task_done_with_detail(task_id, true, Some("preview failed"));
-                        return Err(PlanBuildError::OwnerPreview(err));
-                    }
                 }
-                if pending.is_some() {
-                    pending_helper = pending;
-                }
-                out
-            }
-            Scope::Orphans => {
-                let snap = process_snapshot.as_ref().expect("checked above");
-                match scopes::orphans::discover(input, snap) {
-                    Ok(out) => out,
-                    Err(msg) => {
-                        progress.task_done_with_detail(task_id, true, Some("refused"));
-                        return Err(PlanBuildError::Refused(msg));
-                    }
-                }
-            }
-            Scope::Purge | Scope::Uninstall => {
-                progress.task_done_with_detail(task_id, true, Some("invalid scope"));
-                return Err(PlanBuildError::Failed(
-                    "coffee: use the separate purge or uninstall command".into(),
-                ));
             }
         };
+
         let found = scope_out.actions.len();
-        let detail = if found == 0 {
-            "none found".to_string()
+        let detail = scope_count_detail(found);
+        if skipped {
+            progress.task_skipped(task_id, Some(&detail));
         } else {
-            format!("{found} found")
-        };
-        progress.task_done_with_detail(task_id, scope_out.incomplete, Some(&detail));
+            progress.task_done_with_detail(task_id, scope_out.incomplete, Some(&detail));
+        }
+
+        if let Some(sender) = stream {
+            // Shared files must be measured together before either link is
+            // removed. Keep every dependency graph (Nix, Trash) in one batch.
+            if matches!(
+                scope,
+                Scope::Caches | Scope::Tmp | Scope::Clutter | Scope::Orphans
+            ) {
+                scope_out.actions.retain(|action| {
+                    if action.estimate.shared_links == 0 {
+                        return true;
+                    }
+                    combined.actions.push(action.clone());
+                    if let Some(id) = scope_out.expected_roots.remove(action.id.as_str()) {
+                        combined.expected_roots.insert(action.id.to_string(), id);
+                    }
+                    if let Some(exes) = scope_out.blocking_exe_names.remove(action.id.as_str()) {
+                        combined
+                            .blocking_exe_names
+                            .insert(action.id.to_string(), exes);
+                    }
+                    false
+                });
+            }
+            // Finish shared file cleanup before the package managers prune
+            // their own stores. No later scope can contribute a hardlink.
+            if scope != Scope::Tools && (!scope_out.actions.is_empty() || pending_helper.is_some())
+            {
+                let batch = seal(input, scope_out, pending_helper.take())?;
+                sender.send(batch)?;
+                continue;
+            }
+        }
         combined.extend(scope_out);
     }
+    seal(input, combined, pending_helper)
+}
 
+fn seal(
+    input: &PlanBuildInput<'_>,
+    mut combined: DiscoveryOutput,
+    pending_helper: Option<PendingHelper>,
+) -> Result<BuiltPlan, PlanBuildError> {
     // Track original temp ID -> (root, relative, kind) so we can remap sidecar metadata
     // after `Plan::seal` sorts and assigns canonical `a1..an` action IDs.
     type SidecarKey = (Scope, PathBuf, PathBuf);

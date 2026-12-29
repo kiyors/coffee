@@ -22,6 +22,14 @@ fn gc_preview_never_executes_gc_and_respects_max() {
         runner.calls.lock().unwrap()[0].args,
         ["store", "gc", "--dry-run"]
     );
+    let mut noisy = FakeRunner::ok(b"");
+    noisy.response.stderr =
+        b"finding garbage collector roots...\n1 store path would be deleted\n".to_vec();
+    let mut one = build(None);
+    preview_gc(&mut one, &noisy).unwrap();
+    assert!(one.owner.unwrap().expected_effect.contains("1 unreachable"));
+    noisy.response.stdout = b"2 store paths would be deleted\n".to_vec();
+    assert!(preview_gc(&mut build(None), &noisy).is_err());
     preview_gc(&mut build(Some("1G")), &runner).unwrap();
     assert_eq!(runner.calls.lock().unwrap().len(), 1);
     assert!(preview_gc(&mut build(None), &FakeRunner::ok(b"unexpected")).is_err());

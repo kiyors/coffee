@@ -272,7 +272,12 @@ impl Denylist {
     /// Only the directory entry is unlinked. Protect the physical parent,
     /// but never give permission to operate on the link destination.
     pub fn check_link_entry(&self, path: &Path) -> Option<DenyMatch> {
-        let ctx = DenyContext::default();
+        self.check_link_entry_with_ctx(path, DenyContext::default())
+    }
+
+    /// Like [`Self::check_link_entry`], but honors contextual exceptions such
+    /// as `allow_trash_contents`. Never resolves or checks the link destination.
+    pub fn check_link_entry_with_ctx(&self, path: &Path, ctx: DenyContext) -> Option<DenyMatch> {
         let lex = normalize_lexical(path);
         self.check_one(&lex, ctx, false).or_else(|| {
             let parent = resolve_physical_best_effort(lex.parent()?);

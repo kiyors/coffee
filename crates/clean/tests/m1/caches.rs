@@ -51,6 +51,36 @@ fn caches_scope_per_target_process_browser_symlink_and_whitelist() {
     let sb = TempSandbox::new("caches-scope");
     let home = sb.mkdir("home");
 
+    sb.write("home/.cache/nvim/luac/foo", b"cache");
+    sb.write("home/.cache/nvim/snacks/image/thumb", b"cache");
+    sb.write("home/.cache/nvim/snacks/history", b"keep");
+    sb.write("home/.cache/vicinae/clipboard-example", b"keep");
+    sb.write("home/.cache/vicinae/images/icon", b"cache");
+    sb.write("home/.zcompdump/work", b"keep");
+    #[cfg(target_os = "macos")]
+    {
+        sb.write(
+            "home/Library/Application Support/obsidian/DawnGraphiteCache/data",
+            b"cache",
+        );
+        sb.write(
+            "home/Library/Application Support/obsidian/Local Storage/data",
+            b"keep",
+        );
+        sb.write(
+            "home/Library/Caches/com.apple.parsecd/spotlight_stopword.map",
+            b"cache",
+        );
+        sb.write(
+            "home/Library/Caches/com.apple.parsecd/CustomFeedback/note",
+            b"keep",
+        );
+        sb.write(
+            "home/Library/Caches/t3code-updater/pending/update.zip",
+            b"keep",
+        );
+    }
+
     // Populate exact targets + forbidden siblings.
     sb.write("home/.cargo/registry/cache/crate.tar.gz", b"tarball");
     sb.write("home/.cargo/registry/src/lib.rs", b"source");
@@ -206,4 +236,158 @@ fn caches_scope_per_target_process_browser_symlink_and_whitelist() {
     assert!(home.join(".npm/_npx/abcdef0123456789/pkg.json").exists());
     assert!(home.join(".t3/userdata/db.sqlite").exists());
     assert!(outside.exists());
+    assert!(!home.join(".cache/nvim/luac").exists());
+    assert!(!home.join(".cache/nvim/snacks/image").exists());
+    assert!(home.join(".cache/nvim/snacks/history").exists());
+    assert!(home.join(".cache/vicinae/clipboard-example").exists());
+    assert!(!home.join(".cache/vicinae/images").exists());
+    assert!(home.join(".zcompdump/work").exists());
+    #[cfg(target_os = "macos")]
+    {
+        assert!(!home
+            .join("Library/Application Support/obsidian/DawnGraphiteCache")
+            .exists());
+        assert!(home
+            .join("Library/Application Support/obsidian/Local Storage/data")
+            .exists());
+        assert!(!home
+            .join("Library/Caches/com.apple.parsecd/spotlight_stopword.map")
+            .exists());
+        assert!(home
+            .join("Library/Caches/com.apple.parsecd/CustomFeedback/note")
+            .exists());
+        assert!(home
+            .join("Library/Caches/t3code-updater/pending/update.zip")
+            .exists());
+    }
+    let mut bytes = Vec::new();
+    report::ReportMode::Human { verbose: false }
+        .write_to(
+            &mut bytes,
+            &built.plan,
+            &res.outcomes,
+            &res.accounting,
+            res.status,
+        )
+        .unwrap();
+    let text = String::from_utf8(bytes).unwrap();
+    assert!(
+        text.contains("Google Chrome cache") && text.contains("in use"),
+        "{text}"
+    );
+}
+
+#[test]
+fn cache_tree_unlinks_symlinks_to_protected_paths_without_deleting_targets() {
+    let sb = TempSandbox::new("caches-symlink-inside");
+    let home = sb.mkdir("home");
+    let docs = sb.mkdir("home/Documents");
+    let notes = sb.write("home/Documents/notes.md", b"keep notes");
+    let cache = sb.mkdir("home/.npm/_cacache");
+    sb.write("home/.npm/_cacache/content", b"cache data");
+
+    std::os::unix::fs::symlink(&docs, cache.join("link-docs")).expect("create docs symlink");
+    std::os::unix::fs::symlink("/etc/hosts", cache.join("link-hosts")).expect("create etc symlink");
+
+    let cfg_snap = default_config_snap(&home);
+    let deny = Denylist::for_home(&home);
+    let mut probe = StaticProcessProbe::with_snapshot(ProcessSnapshot::from_records(Vec::new()));
+    let built = engine::discover_and_seal_plan(
+        &PlanBuildInput {
+            home: &home,
+            scopes: &[Scope::Caches],
+            dry_run: false,
+            permanent: false,
+            tmp_min_age: Duration::from_secs(86_400),
+            expected_uid: current_uid(),
+            config: &cfg_snap,
+            denylist: &deny,
+            cache_registry: None,
+            tmp_roots: None,
+            project_roots: None,
+            now: SystemTime::now(),
+            nix: None,
+            external_path: None,
+        },
+        &mut probe,
+    )
+    .expect("plan built");
+    assert!(built
+        .plan
+        .actions
+        .iter()
+        .any(|a| a.target.full_path().ends_with(".npm/_cacache")));
+
+    let res = engine::execute_plan(
+        &built,
+        &ExecuteOptions {
+            home: &home,
+            expected_uid: current_uid(),
+            config: &cfg_snap,
+            denylist: &deny,
+            sample_volumes: false,
+            helper_client: None,
+        },
+        &mut probe,
+        &mut ProgressSink::disabled(),
+    )
+    .expect("execute");
+    assert_eq!(res.exit_code, CleanExitCode::Complete);
+    assert!(!cache.exists());
+    assert!(notes.exists(), "symlinked Documents directory must survive");
+    assert!(std::fs::symlink_metadata(&docs).is_ok());
+    assert!(Path::new("/etc/hosts").exists());
+}
+
+#[test]
+fn cache_tree_with_regular_whitelisted_descendant_is_not_planned() {
+    let sb = TempSandbox::new("caches-protected-descendant");
+    let home = sb.mkdir("home");
+    let cache = sb.mkdir("home/.npm/_cacache");
+    let keep = sb.write("home/.npm/_cacache/keep.txt", b"keep");
+
+    let mut cfg = Config::default();
+    cfg.add_whitelist_pattern("~/.npm/_cacache/keep.txt", &home)
+        .expect("add whitelist");
+    let wl = cfg.validate(&home).expect("validate");
+    let cfg_snap = ConfigSnapshot {
+        fingerprint: cfg.fingerprint(),
+        config: cfg,
+        whitelist: wl,
+        source_path: None,
+        loaded_from_disk: false,
+    };
+    let deny = Denylist::for_home(&home);
+    let mut probe = StaticProcessProbe::with_snapshot(ProcessSnapshot::from_records(Vec::new()));
+    let built = engine::discover_and_seal_plan(
+        &PlanBuildInput {
+            home: &home,
+            scopes: &[Scope::Caches],
+            dry_run: false,
+            permanent: false,
+            tmp_min_age: Duration::from_secs(86_400),
+            expected_uid: current_uid(),
+            config: &cfg_snap,
+            denylist: &deny,
+            cache_registry: None,
+            tmp_roots: None,
+            project_roots: None,
+            now: SystemTime::now(),
+            nix: None,
+            external_path: None,
+        },
+        &mut probe,
+    )
+    .expect("plan built");
+
+    assert!(!built
+        .plan
+        .actions
+        .iter()
+        .any(|a| a.target.full_path().ends_with(".npm/_cacache")));
+    assert!(built.plan.exclusions.iter().any(|e| {
+        e.path.ends_with(".npm/_cacache") && e.reason == ExclusionReason::Whitelisted
+    }));
+    assert!(keep.exists());
+    assert!(cache.join("keep.txt").exists());
 }

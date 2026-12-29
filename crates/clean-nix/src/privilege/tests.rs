@@ -222,6 +222,7 @@ fn helper_plan_and_execute_stale_check_and_mutation() {
     // 1. Read-only plan mode discovers `profile-1-link` and does not mutate.
     let plan_req = HelperRequest::plan(policy.clone(), selectors);
     let plan_resp = handle_helper_request(&plan_req, &env);
+    let plan_resp = parse_helper_response(&serde_json::to_vec(&plan_resp).unwrap()).unwrap();
     assert_eq!(plan_resp.status, HelperStatus::Ok);
     assert_eq!(plan_resp.candidates.len(), 1);
     assert_eq!(plan_resp.proposed_actions.len(), 1);
@@ -244,7 +245,9 @@ fn helper_plan_and_execute_stale_check_and_mutation() {
 
     // 3. Execute with matching sealed identities -> unlinks symlink, runs GC then optimise once.
     let exec_req = HelperRequest::execute(policy, selectors, plan_resp.candidates);
+    let exec_req = parse_helper_request(&serde_json::to_vec(&exec_req).unwrap()).unwrap();
     let exec_resp = handle_helper_request(&exec_req, &env);
+    let exec_resp = parse_helper_response(&serde_json::to_vec(&exec_resp).unwrap()).unwrap();
     assert_eq!(exec_resp.status, HelperStatus::Ok);
     assert!(g1.symlink_metadata().is_err());
     assert!(g2.symlink_metadata().is_ok());
@@ -416,9 +419,9 @@ fn executable_verification_and_sudo_client_spec() {
     )
     .is_err());
 
-    // Sudo argv: non-TTY adds `-n`, TTY omits `-n`, never passes user flags.
-    let nontty = build_sudo_helper_spec(exe, false, Duration::from_secs(10)).unwrap();
-    assert_eq!(nontty.program, Path::new(SUDO_PROGRAM));
+    // Only the foreground validation step can prompt for credentials.
+    let nontty = build_sudo_helper_spec(exe, Duration::from_secs(10)).unwrap();
+    assert_eq!(nontty.program, resolve_sudo_program());
     assert_eq!(
         nontty.args,
         vec![
@@ -427,12 +430,6 @@ fn executable_verification_and_sudo_client_spec() {
             "/nix/store/abc-coffee/bin/coffee",
             "__nix-helper"
         ]
-    );
-
-    let tty = build_sudo_helper_spec(exe, true, Duration::from_secs(10)).unwrap();
-    assert_eq!(
-        tty.args,
-        vec!["--", "/nix/store/abc-coffee/bin/coffee", "__nix-helper"]
     );
 
     // Non-TTY password failure wording

@@ -84,7 +84,7 @@ fn preflight_dir_inner(
     seen_dirs: &mut BTreeSet<(u64, u64)>,
 ) -> Result<(), PathSafetyError> {
     if let Some(check) = guard {
-        if let Some(reason) = check(rel_path) {
+        if let Some(reason) = check(rel_path, false) {
             return Err(PathSafetyError::new(
                 PathErrorKind::Protected,
                 display_path,
@@ -102,8 +102,9 @@ fn preflight_dir_inner(
         let child_rel = rel_path.join(child_os);
         let child_display = display_path.join(child_os);
 
+        let stat = fstatat_nofollow(dir_fd, &name, &child_display)?;
         if let Some(check) = guard {
-            if let Some(reason) = check(&child_rel) {
+            if let Some(reason) = check(&child_rel, stat.is_symlink()) {
                 return Err(PathSafetyError::new(
                     PathErrorKind::Protected,
                     &child_display,
@@ -114,8 +115,6 @@ fn preflight_dir_inner(
                 ));
             }
         }
-
-        let stat = fstatat_nofollow(dir_fd, &name, &child_display)?;
         require_local(&stat, &child_display, false)?;
         verify_same_filesystem(expected_dev, stat.identity.dev, &child_display, false)?;
         if stat.uid != expected_uid {
@@ -237,8 +236,10 @@ pub(super) fn delete_dir_contents(
         let child_rel = rel_path.join(child_os);
         let child_display = display_path.join(child_os);
 
+        let stat = fstatat_nofollow(dir_fd, &name, &child_display)
+            .map_err(|e| e.with_partial(*any_unlinked))?;
         if let Some(check) = guard {
-            if let Some(reason) = check(&child_rel) {
+            if let Some(reason) = check(&child_rel, stat.is_symlink()) {
                 return Err(PathSafetyError::new(
                     PathErrorKind::Protected,
                     &child_display,
@@ -250,9 +251,6 @@ pub(super) fn delete_dir_contents(
                 .with_partial(*any_unlinked));
             }
         }
-
-        let stat = fstatat_nofollow(dir_fd, &name, &child_display)
-            .map_err(|e| e.with_partial(*any_unlinked))?;
         require_local(&stat, &child_display, *any_unlinked)?;
         verify_same_filesystem(
             expected_dev,

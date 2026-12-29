@@ -7,8 +7,37 @@ pub struct FileIdentity {
     pub ino: u64,
     pub mode: u32,
     pub size: u64,
+    #[serde(with = "timestamp")]
     pub mtime_ns: i128,
+    #[serde(with = "timestamp")]
     pub ctime_ns: i128,
+}
+
+// Serde buffers internally tagged variants (including NixGeneration) in
+// a format without i128 support. Preserve the numeric wire representation
+// for normal timestamps and encode out-of-range nanoseconds losslessly.
+mod timestamp {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(value: &i128, s: S) -> Result<S::Ok, S::Error> {
+        match i64::try_from(*value) {
+            Ok(n) => s.serialize_i64(n),
+            Err(_) => s.collect_str(value),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<i128, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Timestamp {
+            Number(i64),
+            Decimal(String),
+        }
+        match Timestamp::deserialize(d)? {
+            Timestamp::Number(n) => Ok(n.into()),
+            Timestamp::Decimal(s) => s.parse().map_err(serde::de::Error::custom),
+        }
+    }
 }
 
 impl FileIdentity {

@@ -57,6 +57,7 @@ pub(super) fn run_validated(v: &ValidatedCleanPlan) -> CleanExitCode {
         crate::scopes::nix::NixRoots,
         Option<String>,
     )> = None;
+    let mut user_fallback = false;
     if v.scopes.contains(&Scope::Nix) {
         let Some(nix_opts) = v.nix.as_ref() else {
             emit_error(
@@ -66,7 +67,7 @@ pub(super) fn run_validated(v: &ValidatedCleanPlan) -> CleanExitCode {
             );
             return CleanExitCode::UsageOrConfig;
         };
-        let target = match crate::scopes::nix::NixTarget::from_flags(
+        let mut target = match crate::scopes::nix::NixTarget::from_flags(
             nix_opts.profile.clone(),
             nix_opts.system,
             nix_opts.all_users,
@@ -83,6 +84,7 @@ pub(super) fn run_validated(v: &ValidatedCleanPlan) -> CleanExitCode {
             gc: !nix_opts.no_gc,
             gcroots: !nix_opts.no_gcroots,
             direnv: nix_opts.direnv,
+            build_results: v.automatic_nix,
             keep_one: nix_opts.keep_one,
             cross_filesystems: nix_opts.cross_filesystems,
             optimise: nix_opts.optimise,
@@ -96,7 +98,20 @@ pub(super) fn run_validated(v: &ValidatedCleanPlan) -> CleanExitCode {
         let user = std::env::var("USER").ok();
         let roots =
             crate::scopes::nix::NixRoots::for_user(&home, xdg_state.as_deref(), user.as_deref());
-        if target.needs_helper() {
+        if target.needs_helper() && v.dry_run {
+            nix_helper_client = Some(Box::new(privilege::ReadOnlyNixPreview));
+        } else if target.needs_helper()
+            && v.automatic_nix
+            && !std::env::current_exe()
+                .is_ok_and(|exe| privilege::verify_current_executable(&exe).is_ok())
+        {
+            // Never elevate a writable Cargo build. Still offer the user-owned plan.
+            user_fallback = true;
+            target = crate::scopes::nix::NixTarget::Default {
+                system: false,
+                all_users: false,
+            };
+        } else if target.needs_helper() && (!v.automatic_nix || roots.store_root.exists()) {
             match privilege::SudoHelperClient::from_current_exe(
                 is_tty,
                 crate::scopes::nix::DEFAULT_OWNER_TIMEOUT,
@@ -111,10 +126,30 @@ pub(super) fn run_validated(v: &ValidatedCleanPlan) -> CleanExitCode {
         nix_owned = Some((target, policy, roots, user));
     }
 
+    // Share sudo's foreground authentication with Nix. Never prompt in a
+    // worker thread, during a preview, or for a user-writable Cargo build.
+    #[cfg(target_os = "macos")]
+    if v.scopes.contains(&Scope::System)
+        && !v.dry_run
+        && nix_helper_client.is_none()
+        && std::env::current_exe()
+            .is_ok_and(|exe| privilege::verify_current_executable(&exe).is_ok())
+    {
+        if let Err(msg) = privilege::SudoHelperClient::from_current_exe(
+            is_tty,
+            crate::scopes::nix::DEFAULT_OWNER_TIMEOUT,
+        ) {
+            emit_status_error(&msg, v.json, &v.scopes, RunStatusKind::Refused);
+            return CleanExitCode::Refused;
+        }
+    }
+
     let nix_plan_input =
         nix_owned
             .as_ref()
             .map(|(target, policy, roots, user)| engine::NixPlanInput {
+                automatic: v.automatic_nix,
+                user_fallback,
                 target: target.clone(),
                 policy: policy.clone(),
                 roots: roots.clone(),
@@ -153,89 +188,8 @@ pub(super) fn run_validated(v: &ValidatedCleanPlan) -> CleanExitCode {
     };
 
     let _sig_guard = engine::SignalGuard::install();
-    let mut progress = progress_for_run();
-    let discovery =
-        engine::discover_and_seal_plan_with_progress(&build_input, &mut probe, &mut progress);
-    progress.finish();
-    if let Some(code) = engine::SignalGuard::received() {
-        emit_status_error(
-            "coffee: discovery interrupted",
-            v.json,
-            &v.scopes,
-            RunStatusKind::Cancelled,
-        );
-        return code;
-    }
-    let built = match discovery {
-        Ok(b) => b,
-        Err(err) => {
-            let (code, status) = match err {
-                engine::PlanBuildError::Refused(_) => {
-                    (CleanExitCode::Refused, RunStatusKind::Refused)
-                }
-                engine::PlanBuildError::OwnerPreview(_) => {
-                    (CleanExitCode::Partial, RunStatusKind::Partial)
-                }
-                engine::PlanBuildError::Failed(_) => {
-                    (CleanExitCode::UsageOrConfig, RunStatusKind::Error)
-                }
-            };
-            emit_status_error(err.message(), v.json, &v.scopes, status);
-            return code;
-        }
-    };
-
     let mode = report::ReportMode::from_flags(v.json, v.quiet, v.verbose);
     let use_color = report::resolve_color_stdout(v.no_color, config_snap.config.ui.color);
-    // Dry-run stops right after rendering the sealed plan.
-    if v.dry_run {
-        let empty_outcomes = BTreeMap::new();
-        let accounting = accounting::summarize_run(&built.plan.actions, &empty_outcomes, &[], &[]);
-        let (status, exit_code) = if built.discovery_incomplete {
-            (RunStatusKind::Partial, CleanExitCode::Partial)
-        } else {
-            (RunStatusKind::Complete, CleanExitCode::Complete)
-        };
-        mode.emit_with_color(&built.plan, &empty_outcomes, &accounting, status, use_color);
-        return exit_code;
-    }
-
-    // Confirmation on a TTY (default No; irreversible scopes require typing `yes`).
-    if !v.yes && is_tty && !built.plan.actions.is_empty() {
-        let stdin = io::stdin();
-        let mut reader = stdin.lock();
-        let mut stderr = io::stderr();
-        let need_typed_yes = engine::requires_typed_yes(&v.scopes, v.permanent);
-        let prompt_color = report::resolve_color_stderr(v.no_color, config_snap.config.ui.color);
-        if engine::confirm_plan_with_color(
-            &built.plan,
-            need_typed_yes,
-            prompt_color,
-            &mut reader,
-            &mut stderr,
-        ) != engine::ConfirmDecision::Confirmed
-        {
-            if let Some(code) = engine::SignalGuard::received() {
-                emit_status_error(
-                    "coffee: interrupted during confirmation; nothing was deleted",
-                    v.json,
-                    &v.scopes,
-                    RunStatusKind::Cancelled,
-                );
-                return code;
-            }
-            emit_status_error(
-                "coffee: cancelled by user; nothing was deleted",
-                v.json,
-                &v.scopes,
-                RunStatusKind::Cancelled,
-            );
-            return CleanExitCode::Cancelled;
-        }
-    }
-
-    let mut progress = progress_for_run();
-
     let exec_opts = engine::ExecuteOptions {
         home: &home,
         expected_uid: euid,
@@ -245,11 +199,105 @@ pub(super) fn run_validated(v: &ValidatedCleanPlan) -> CleanExitCode {
         helper_client: nix_helper_client.as_deref(),
     };
 
-    let result = match engine::execute_plan(&built, &exec_opts, &mut probe, &mut progress) {
+    let review = engine::requires_typed_yes(&v.scopes, v.permanent) && !v.yes;
+    let run = if !v.dry_run && !review {
+        engine::clean_as_discovered(
+            &build_input,
+            &mut probe,
+            &mut LiveProcessProbe::default(),
+            &exec_opts,
+            &mut progress_for_run(),
+        )
+    } else {
+        let mut progress = progress_for_run();
+        let discovery =
+            engine::discover_and_seal_plan_with_progress(&build_input, &mut probe, &mut progress);
+        progress.finish();
+        if let Some(code) = engine::SignalGuard::received() {
+            emit_status_error(
+                "coffee: discovery interrupted",
+                v.json,
+                &v.scopes,
+                RunStatusKind::Cancelled,
+            );
+            return code;
+        }
+        let built = match discovery {
+            Ok(b) => b,
+            Err(err) => {
+                let (code, status) = match err {
+                    engine::PlanBuildError::Refused(_) => {
+                        (CleanExitCode::Refused, RunStatusKind::Refused)
+                    }
+                    engine::PlanBuildError::OwnerPreview(_) => {
+                        (CleanExitCode::Partial, RunStatusKind::Partial)
+                    }
+                    engine::PlanBuildError::Failed(_) => {
+                        (CleanExitCode::UsageOrConfig, RunStatusKind::Error)
+                    }
+                };
+                emit_status_error(err.message(), v.json, &v.scopes, status);
+                return code;
+            }
+        };
+
+        // Dry-run stops right after rendering the sealed plan.
+        if v.dry_run {
+            let empty_outcomes = BTreeMap::new();
+            let accounting =
+                accounting::summarize_run(&built.plan.actions, &empty_outcomes, &[], &[]);
+            let (status, exit_code) = if built.discovery_incomplete {
+                (RunStatusKind::Partial, CleanExitCode::Partial)
+            } else {
+                (RunStatusKind::Complete, CleanExitCode::Complete)
+            };
+            mode.emit_with_color(&built.plan, &empty_outcomes, &accounting, status, use_color);
+            return exit_code;
+        }
+
+        // Only explicitly destructive scopes still need a review.
+        if !v.yes && is_tty && !built.plan.actions.is_empty() {
+            let stdin = io::stdin();
+            let mut reader = stdin.lock();
+            let mut stderr = io::stderr();
+            let prompt_color =
+                report::resolve_color_stderr(v.no_color, config_snap.config.ui.color);
+            if engine::confirm_plan_with_color(
+                &built.plan,
+                true,
+                prompt_color,
+                &mut reader,
+                &mut stderr,
+            ) != engine::ConfirmDecision::Confirmed
+            {
+                if let Some(code) = engine::SignalGuard::received() {
+                    emit_status_error(
+                        "coffee: interrupted during confirmation; nothing was deleted",
+                        v.json,
+                        &v.scopes,
+                        RunStatusKind::Cancelled,
+                    );
+                    return code;
+                }
+                emit_status_error(
+                    "coffee: cancelled by user; nothing was deleted",
+                    v.json,
+                    &v.scopes,
+                    RunStatusKind::Cancelled,
+                );
+                return CleanExitCode::Cancelled;
+            }
+        }
+
+        engine::execute_plan(&built, &exec_opts, &mut probe, &mut progress_for_run())
+            .map(|result| (built.plan, result))
+    };
+    let (plan, result) = match run {
         Ok(res) => res,
         Err((code, msg)) => {
             let status = match code {
                 CleanExitCode::Refused => RunStatusKind::Refused,
+                CleanExitCode::Partial => RunStatusKind::Partial,
                 CleanExitCode::SigInt | CleanExitCode::SigTerm => RunStatusKind::Cancelled,
                 _ => RunStatusKind::Error,
             };
@@ -259,7 +307,7 @@ pub(super) fn run_validated(v: &ValidatedCleanPlan) -> CleanExitCode {
     };
 
     mode.emit_with_color(
-        &built.plan,
+        &plan,
         &result.outcomes,
         &result.accounting,
         result.status,

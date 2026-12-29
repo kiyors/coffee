@@ -433,8 +433,8 @@ The workspace contains fifteen crates split by capability:
   - `crates/reap`: `coffee reap-zombies`, `ReapArgs` (including `background_agent_policy()`), and `any_process_matches`.
   - `crates/clean-core`: shared cleanup safety primitives (`safety`, including fd-relative traversal, denylist, whitelist, process probe, Trash sink, bounded subprocess execution, and Git protection), sealed `plan` model, `accounting`, `config`, `report`, `notify`, `fs_util`, and macOS app metadata (`apps`, including `plist` and `launchd`).
   - `crates/clean-nix`: Nix generation/GC-root cleanup scope (`scope`), safe owner command runner (`nix`), and the privileged `__nix-helper` protocol/client/handler (`privilege`).
-  - `crates/clean` builds and executes sealed plans for `coffee clean` (`caches`, `clutter`, `tmp`, `trash`, `orphans`, `external`, and re-exported `nix`), re-exporting `clean-core` and `clean-nix` modules so callers use a single facade. Discovery records target identities, evidence and dependencies. Execution rechecks configured protections and uses descriptor-relative traversal for direct deletion. Human and JSON reports share the same outcomes and accounting. See [cleanup](docs/cleanup.md).
-  - `crates/purge` implements `coffee purge` (and `coffee purge roots`) on top of `clean-core`'s sealed plan, safety/git guards, LaunchAgent snapshot, and fd-relative deletion (via `clean`).
+  - `crates/clean` builds and executes sealed plans for `coffee clean` (`caches`, `clutter`, `tmp`, `tools`, `trash`, `orphans`, `external`, and re-exported `nix`), re-exporting `clean-core` and `clean-nix` modules so callers use a single facade. Normal runs use a scanner and a single executor. A bounded channel hands off validated batches so the scanner can inspect the next scope while the executor prunes Nix links and runs GC. Shared files stay together for hardlink accounting. Dry runs collect the entire plan without mutation. The `tools` scope delegates store pruning to pnpm, uv and Homebrew. Discovery records target identities, evidence and dependencies. Execution rechecks configured protections and uses descriptor-relative traversal for direct deletion. Human and JSON reports share the same outcomes and accounting. See [cleanup](docs/cleanup.md).
+  - `crates/purge` implements `coffee purge` (and `coffee purge roots`) on top of `clean-core`'s sealed plan, safety/git guards, LaunchAgent snapshot, and fd-relative deletion (via `clean`). The CLI dispatches full interactive cleans through this crate so that the optional picker runs after regular cleanup and retains its own confirmation and age policy. Its terminal picker groups verified artifacts by project and maps selections back to original action indices before sealing. Discovery and execution use the same age policy and guards.
   - `crates/uninstall` implements `coffee uninstall` and `co uninstall` on top of `clean-core`'s sealed plan, safety guards, Trash/fd-relative deletion, and `apps` metadata (via `clean`).
   - `crates/up` keeps Nix tokenization and byte spans in `lexer.rs` and release ordering in `version.rs`. `coffee up` updates `pkgs/` and `overlays/` using `serde_json` and `common::sri`. With the optional `http` feature (`net`), it uses `upstream::http` for the HTTP fallback. `coffee up --pins` delegates to `pins::update`.
 
@@ -453,11 +453,11 @@ selects `ReportMode` before building rows. The human renderer and JSON document
 share one summary calculation and take dry-run state from the sealed plan.
 Quiet mode skips both renderers unless JSON was requested.
 
-The cleanup dependency review covers the nine additions to `Cargo.lock`. `crossterm`
+The cleanup dependency review covers the additions to `Cargo.lock`. `crossterm`
 0.29.0 and `redox_syscall` 0.5.18 use MIT. `document-features` 0.2.12, `litrs` 1.1.0,
 `lock_api` 0.4.14, `parking_lot` 0.12.5, `parking_lot_core` 0.9.12, `scopeguard` 1.2.0
 and `unicode-width` 0.2.3 offer MIT or Apache-2.0. The existing `libc` and
-`unicode-segmentation` dependencies offer the same choice. The CLI has no runtime
+`unicode-segmentation` dependencies offer the same choice. The purge picker enables crossterm events through `mio` and the `signal-hook` crates. The CLI has no runtime
 dependency on nh, Mole, dix or rom.
 
 Everything is a library, so the trimming and parsing rules are tested without a network or a
@@ -697,11 +697,15 @@ permissive MIT or Apache-2.0 dependencies:
 
 | Crate                         | Licence           | Used by                          |
 | ----------------------------- | ----------------- | -------------------------------- |
-| `crossterm 0.29.0`            | MIT               | `ui` (`live` feature only)       |
+| `crossterm 0.29.0`            | MIT               | `ui`, `purge` (live only)        |
 | `document-features 0.2.12`    | MIT OR Apache-2.0 | transitive (`crossterm`)         |
 | `libc 0.2.191`                | MIT OR Apache-2.0 | `clean` (POSIX fd-relative ops)  |
 | `litrs 1.1.0`                 | MIT OR Apache-2.0 | transitive (`document-features`) |
 | `lock_api 0.4.14`             | MIT OR Apache-2.0 | transitive (`parking_lot`)       |
+| `mio 1.2.6`                   | MIT               | transitive (`crossterm`)         |
+| `signal-hook 0.3.18`          | MIT OR Apache-2.0 | transitive (`crossterm`)         |
+| `signal-hook-mio 0.2.5`       | MIT OR Apache-2.0 | transitive (`crossterm`)         |
+| `signal-hook-registry 1.4.9`  | MIT OR Apache-2.0 | transitive (`signal-hook`)       |
 | `parking_lot 0.12.5`          | MIT OR Apache-2.0 | transitive (`crossterm`)         |
 | `parking_lot_core 0.9.12`     | MIT OR Apache-2.0 | transitive (`parking_lot`)       |
 | `redox_syscall 0.5.18`        | MIT               | transitive (`parking_lot_core`)  |

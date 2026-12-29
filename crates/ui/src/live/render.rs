@@ -376,3 +376,48 @@ fn format_duration(duration: Duration) -> String {
         format!("{secs}s")
     }
 }
+
+pub(super) fn current_task_lines(
+    model: &ProgressModel,
+    now: SystemTime,
+    cols: u16,
+    color: bool,
+) -> Vec<String> {
+    // A scanner may start a later scope while a numbered batch is running.
+    // Prefer the most recent numbered action, then the scan if waiting.
+    let Some(active) = model
+        .tasks()
+        .iter()
+        .filter(|t| t.state == TaskState::Running)
+        .max_by_key(|t| t.progress.is_some())
+    else {
+        return Vec::new();
+    };
+    let pal = Palette::new(color);
+    let spinner = pal.cyan(model.spinner_frame(now).unwrap_or(glyph::RUN));
+    let elapsed = model.elapsed(now).unwrap_or_default();
+    let mut suffix = String::new();
+    if cols >= 54 {
+        // An action is in progress, so its ordinal is not a completion percentage.
+        let tick = elapsed.as_millis() / FRAME_INTERVAL.as_millis();
+        let pos = (tick % 18).abs_diff(9) as usize;
+        let bar = format!("{}━━━{}", "─".repeat(pos), "─".repeat(9 - pos));
+        suffix.push_str(&format!("  {bar}"));
+    }
+    if cols >= 38 {
+        if let Some(Progress {
+            current,
+            total: Some(total),
+            ..
+        }) = active.progress
+        {
+            if total > 1 && current > 0 {
+                suffix.push_str(&format!("  {current}/{total}"));
+            }
+        }
+    }
+    suffix.push_str(&format!("  {}", format_duration(elapsed)));
+    let width = usize::from(cols).saturating_sub(3 + crate::format::display_width(&suffix));
+    let label = truncate_to_width(&sanitize_terminal(&active.label), width);
+    vec![format!("{spinner} {label}{}", pal.cyan(&suffix))]
+}

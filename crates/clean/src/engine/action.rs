@@ -16,6 +16,9 @@ pub(super) fn execute_single_action(
     // Owner commands and Nix symlink unlinks have their own strict safety
     // contracts; dispatch them before generic containment/process checks
     // (owner commands legitimately use an empty relative path at their root).
+    if action.scope == Scope::Tools {
+        return scopes::tools::execute(action, opts, probe);
+    }
     if matches!(action.sink, Sink::OwnerCommand { .. }) {
         let runner = crate::nix::runner::SystemCommandRunner;
         return execute_nix_owner_command(action, &runner, None);
@@ -59,10 +62,8 @@ pub(super) fn execute_single_action(
         allow_trash_contents: action.scope == Scope::Trash,
         ..DenyContext::default()
     };
-    let denied = if action.scope == Scope::Clutter
-        && matches!(action.target.kind, TargetKind::Symlink { .. })
-    {
-        opts.denylist.check_link_entry(&full)
+    let denied = if action.target.identity.is_symlink() {
+        opts.denylist.check_link_entry_with_ctx(&full, deny_ctx)
     } else {
         opts.denylist.check(&full, deny_ctx)
     };
@@ -213,7 +214,7 @@ pub(super) fn execute_single_action(
     let wl = &opts.config.whitelist;
     let deny = opts.denylist;
     let path_buf = std::cell::RefCell::new(PathBuf::with_capacity(root_ref.as_os_str().len() + 64));
-    let guard = |rel: &Path| -> Option<String> {
+    let guard = |rel: &Path, is_symlink: bool| -> Option<String> {
         if SignalGuard::received().is_some() {
             cancelled.set(true);
             return Some("cancelled by signal".into());
@@ -229,7 +230,12 @@ pub(super) fn execute_single_action(
         if crate::scopes::sensitive_entry(&child_full).is_some() {
             return Some("repository or credential entry".into());
         }
-        if let Some(hit) = deny.check(&child_full, deny_ctx) {
+        let denied = if is_symlink {
+            deny.check_link_entry_with_ctx(&child_full, deny_ctx)
+        } else {
+            deny.check(&child_full, deny_ctx)
+        };
+        if let Some(hit) = denied {
             return Some(hit.to_string());
         }
         if let Some(hit) = wl.check(&child_full, case_sensitive) {

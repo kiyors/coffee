@@ -3,7 +3,77 @@ use super::*;
 #[test]
 fn cli_defaults_and_scope_constraints() {
     let def = parse_clean(&[]).validate().expect("default clean valid");
-    assert_eq!(def.scopes, vec![Scope::Caches, Scope::Tmp, Scope::Clutter]);
+    let mut scopes = vec![Scope::Nix, Scope::Caches, Scope::Tmp, Scope::Clutter];
+    if cfg!(target_os = "macos") {
+        scopes.insert(1, Scope::System);
+        scopes.push(Scope::Orphans);
+    }
+    scopes.push(Scope::Tools);
+    assert_eq!(def.scopes, scopes);
+    for args in [vec![], vec!["all"], vec!["--all"]] {
+        let full = parse_clean(&args).validate().unwrap();
+        assert_eq!(full.scopes, scopes);
+        let nix = full.nix.unwrap();
+        assert!(nix.system && nix.all_users && nix.direnv && !nix.no_gc);
+        assert_eq!((nix.keep, nix.keep_since.as_secs()), (1, 0));
+    }
+    for args in [
+        vec!["--user-only"],
+        vec!["--no-system"],
+        vec!["--no-nix", "--user-only"],
+    ] {
+        assert!(!parse_clean(&args)
+            .validate()
+            .unwrap()
+            .scopes
+            .contains(&Scope::System));
+    }
+    assert_eq!(
+        parse_clean(&["system"]).validate().is_ok(),
+        cfg!(target_os = "macos")
+    );
+    if !cfg!(target_os = "macos") {
+        let err = parse_clean(&["system"]).validate().unwrap_err();
+        assert!(err.contains("macOS"), "{err}");
+    }
+    let user_only_system = parse_clean(&["system", "--user-only"])
+        .validate()
+        .unwrap_err();
+    assert!(user_only_system.contains("macOS"), "{user_only_system}");
+    assert!(!parse_clean(&["all", "--no-system"])
+        .validate()
+        .unwrap()
+        .scopes
+        .contains(&Scope::System));
+    assert_eq!(
+        parse_clean(&["--no-nix"])
+            .validate()
+            .unwrap()
+            .scopes
+            .contains(&Scope::System),
+        cfg!(target_os = "macos")
+    );
+    let user = parse_clean(&["--user-only", "--no-direnv"])
+        .validate()
+        .unwrap()
+        .nix
+        .unwrap();
+    assert!(!user.system && !user.all_users && !user.direnv);
+    assert!(parse_clean(&["--no-nix"]).validate().unwrap().nix.is_none());
+    assert!(!parse_clean(&["--no-tools"])
+        .validate()
+        .unwrap()
+        .scopes
+        .contains(&Scope::Tools));
+    assert_eq!(
+        parse_clean(&["tools"]).validate().unwrap().scopes,
+        vec![Scope::Tools]
+    );
+    let explicit = parse_clean(&["nix"]).validate().unwrap().nix.unwrap();
+    assert_eq!(
+        (explicit.keep, explicit.keep_since.as_secs()),
+        (5, 14 * 86400)
+    );
     assert_eq!(def.tmp_min_age, Duration::from_secs(86_400));
 
     // Invalid combinations rejected with coffee: errors.
@@ -25,6 +95,9 @@ fn cli_defaults_and_scope_constraints() {
         (&["caches", "--keep", "3"], "nix"),
         (&["caches", "--optimise"], "--optimise"),
         (&["caches", "--keep-generations", "3"], "deprecated"),
+        (&["caches", "--user-only"], "--user-only"),
+        (&["system", "--no-system"], "without other scopes"),
+        (&["caches", "--no-system"], "without other scopes"),
         (&["tmp", "--min-age", "0"], "0"),
         (&["tmp", "--min-age", "30m"], "1h"),
         (&["caches", "--min-age", "2h"], "tmp"),
@@ -112,7 +185,7 @@ fn legacy_migration_flags_produce_actionable_errors() {
         (&["--clean-files"], "coffee clean clutter"),
         (&["--deep"], "coffee purge"),
         (&["--purge-projects"], "coffee purge"),
-        (&["--all"], "no catch-all"),
+        (&["all", "trash"], "without other scopes"),
         (&["--no-stats"], "--quiet"),
         (&["--delete-current"], "switch the profile"),
         (&["--select", "caches"], "Mole removed"),

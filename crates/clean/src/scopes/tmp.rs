@@ -44,6 +44,7 @@ const PROTECTED_PREFIXES: &[&str] = &[
     "aerospace",
     "zsh-fzf-tab",
     ".com.apple",
+    "com.apple.",
     "zombie-reaper",
     "system-cleanup",
     "coffee",

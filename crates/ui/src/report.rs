@@ -138,6 +138,7 @@ impl RowStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CleanupOutcome {
+    Planned,
     Removed,
     Trashed,
     Unlinked,
@@ -152,6 +153,7 @@ impl CleanupOutcome {
     fn as_str(self) -> &'static str {
         match self {
             Self::Removed => "removed",
+            Self::Planned => "planned",
             Self::Trashed => "trashed",
             Self::Unlinked => "unlinked",
             Self::OwnerCompleted => "owner_completed",

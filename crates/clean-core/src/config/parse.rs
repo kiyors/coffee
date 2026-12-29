@@ -22,11 +22,15 @@ impl Config {
             )));
         }
 
-        let min_age = parse_duration(&self.purge.min_age)?;
-        if min_age.as_secs() < MIN_PURGE_AGE_SECS {
+        let age = self
+            .purge
+            .min_age
+            .as_deref()
+            .unwrap_or(DEFAULT_PURGE_MIN_AGE);
+        if parse_duration(age)?.as_secs() < MIN_PURGE_AGE_SECS {
             return Err(ConfigError::new(format!(
                 "coffee: [purge].min_age `{}` is below the 1h minimum; set min_age to `1h` or longer",
-                self.purge.min_age
+                age
             )));
         }
 

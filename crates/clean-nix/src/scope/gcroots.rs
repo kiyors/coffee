@@ -93,7 +93,7 @@ impl<'a> DiscoveryAccumulator<'a> {
 
             let keep_first = self.policy.keep_one;
             for (idx, item) in group.into_iter().enumerate() {
-                if keep_first && idx == 0 {
+                if keep_first && !item.build_result && idx == 0 {
                     self.exclude(
                         item.full_path,
                         ExclusionReason::Other {
@@ -130,7 +130,12 @@ impl<'a> DiscoveryAccumulator<'a> {
                     continue;
                 }
 
-                let action_id = self.alloc_id("nix-gcroot-direnv");
+                let label = if item.build_result {
+                    "build-result"
+                } else {
+                    "direnv"
+                };
+                let action_id = self.alloc_id("nix-gcroot-live");
                 let target_ref = TargetRef {
                     root: item.anchor_root.clone(),
                     relative: item.relative.clone(),
@@ -154,7 +159,7 @@ impl<'a> DiscoveryAccumulator<'a> {
                     scope: Scope::Nix,
                     kind: ActionKind::Unlink,
                     target: target_ref,
-                    display: format!("{} (direnv)", item.full_path.display()),
+                    display: format!("{} ({label} registration)", item.resolved_target.display()),
                     estimate: SizeEstimate {
                         logical: item.link_stat.identity.size,
                         allocated: item.link_stat.allocated_bytes(),
@@ -163,7 +168,7 @@ impl<'a> DiscoveryAccumulator<'a> {
                         unknown: false,
                     },
                     proof: Proof::CachePath {
-                        target_id: "nix-direnv-gcroot".into(),
+                        target_id: format!("nix-{label}-gcroot"),
                         canonical_path: item.resolved_target,
                     },
                     guards: vec![
@@ -186,9 +191,9 @@ impl<'a> DiscoveryAccumulator<'a> {
                             denylist_version: DENYLIST_VERSION,
                         },
                         Guard::TargetSpecific {
-                            name: "direnv-gcroot".into(),
+                            name: format!("{label}-gcroot"),
                             evidence: format!(
-                                "live direnv root for project `{}`; keep_one={}",
+                                "live {label} root for project `{}`; keep_one={}",
                                 project_key.display(),
                                 self.policy.keep_one
                             ),
@@ -220,7 +225,19 @@ impl<'a> DiscoveryAccumulator<'a> {
 
 mod walk;
 
+// Auto registrations also point at active profiles and application links.
+// Only a conventional build link to a direct store child is disposable.
+pub(super) fn is_build_result(source: &Path, target: &Path) -> bool {
+    source.parent().is_some_and(|p| p.ends_with("gcroots/auto"))
+        && target
+            .file_name()
+            .is_some_and(|s| s == "result" || s.as_bytes().starts_with(b"result-"))
+        && std::fs::read_link(target)
+            .is_ok_and(|dest| dest.parent() == Some(Path::new(NIX_STORE_DIR)))
+}
+
 struct DirenvCandidate {
+    build_result: bool,
     anchor_root: PathBuf,
     anchor_dev: u64,
     relative: PathBuf,

@@ -294,6 +294,32 @@ fn tree_mode_renders_connectors_bars_and_status_footer() {
         detail: None,
     });
 
+    let focused = super::render::current_task_lines(&model, at_ms(2000), 80, false);
+    assert_eq!(focused.len(), 1);
+    assert!(focused[0].contains("cargo cache"));
+    assert!(focused[0].contains("1/2"));
+    assert!(focused[0].contains("━━━"));
+    let mut concurrent = model.clone();
+    concurrent.apply(ProgressEvent::TaskStarted {
+        id: TaskId(102),
+        parent: None,
+        label: "Scanning a later scope".into(),
+        progress: None,
+        detail: None,
+        at: at_ms(1900),
+    });
+    assert_eq!(
+        focused,
+        super::render::current_task_lines(&concurrent, at_ms(2000), 80, false)
+    );
+    for hidden in ["tmp", "Waiting", "npm cache", "Tasks"] {
+        assert!(!focused[0].contains(hidden));
+    }
+    assert_ne!(
+        focused,
+        super::render::current_task_lines(&model, at_ms(2100), 80, false)
+    );
+
     let plain = compose_frame_lines_styled(&model, at_ms(2000), LiveMode::Tree, 80, 20, false);
     let plain_joined = plain.join("\n");
     assert!(plain_joined.contains("└─ ") || plain_joined.contains("├─ "));

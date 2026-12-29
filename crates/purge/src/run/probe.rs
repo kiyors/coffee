@@ -111,7 +111,7 @@ impl DeleteSink for PurgeDeleteSink<'_> {
 
         let root_phys = clean::safety::deny::resolve_physical_best_effort(root_ref);
         let wl_empty = self.whitelist.is_empty();
-        let guard = |rel: &Path| -> Option<String> {
+        let guard = |rel: &Path, _is_symlink: bool| -> Option<String> {
             if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
                 cancelled.set(true);
                 return Some("cleanup cancelled".to_string());

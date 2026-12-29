@@ -79,6 +79,11 @@ impl ReportModel {
     /// Uses explicit SGR sequences so color output is independent of process-global
     /// state and callers stay responsible for honoring TTY, `NO_COLOR`, and flags.
     pub fn render_human_colored(&self, use_color: bool) -> String {
+        self.render_with_preview(use_color, None)
+    }
+
+    /// Dry runs have a measured plan and no execution outcomes.
+    pub fn render_with_preview(&self, use_color: bool, planned: Option<(u64, bool)>) -> String {
         let pal = Palette::new(use_color);
         let mut out = String::new();
         let title = sanitize_terminal(&self.title);
@@ -122,20 +127,29 @@ impl ReportModel {
             _ => status,
         };
         let _ = writeln!(out, "  status: {status_styled}");
-        let removed_text = human_bytes(self.summary.removed_allocated);
-        let removed_styled = if self.summary.removed_allocated > 0 {
-            pal.green(&removed_text)
+        if let Some((bytes, unknown)) = planned {
+            let size = match (bytes, unknown) {
+                (0, true) => "unmeasured".to_owned(),
+                (_, true) => format!("{} + unmeasured actions", human_bytes(bytes)),
+                _ => human_bytes(bytes),
+            };
+            let _ = writeln!(out, "  Planned allocation: {}", pal.bold_cyan(&size));
         } else {
-            pal.dim(&removed_text)
-        };
-        let _ = writeln!(out, "  removed_allocated: {removed_styled}");
-        let trashed_text = human_bytes(self.summary.trashed_allocated);
-        let trashed_styled = if self.summary.trashed_allocated > 0 {
-            pal.yellow(&trashed_text)
-        } else {
-            pal.dim(&trashed_text)
-        };
-        let _ = writeln!(out, "  trashed_allocated: {trashed_styled} (not freed)");
+            let removed_text = human_bytes(self.summary.removed_allocated);
+            let removed_styled = if self.summary.removed_allocated > 0 {
+                pal.green(&removed_text)
+            } else {
+                pal.dim(&removed_text)
+            };
+            let _ = writeln!(out, "  removed_allocated: {removed_styled}");
+            let trashed_text = human_bytes(self.summary.trashed_allocated);
+            let trashed_styled = if self.summary.trashed_allocated > 0 {
+                pal.yellow(&trashed_text)
+            } else {
+                pal.dim(&trashed_text)
+            };
+            let _ = writeln!(out, "  trashed_allocated: {trashed_styled} (not freed)");
+        }
         if let Some(owner) = self.summary.owner_reported {
             let _ = writeln!(out, "  owner_reported: {}", human_bytes(owner));
         }
@@ -251,7 +265,7 @@ fn render_row_human(out: &mut String, row: &Row, pal: Palette) {
             ..
         } => {
             let size = if *unknown {
-                "unknown".to_owned()
+                "size unknown".to_owned()
             } else if let Some(alloc) = allocated {
                 human_bytes(*alloc)
             } else if let Some(log) = logical {
@@ -261,6 +275,7 @@ fn render_row_human(out: &mut String, row: &Row, pal: Palette) {
             };
             let tag = format!("[{}]", outcome.as_str());
             let tag_styled = match outcome {
+                CleanupOutcome::Planned => pal.cyan(&tag),
                 CleanupOutcome::Removed
                 | CleanupOutcome::Trashed
                 | CleanupOutcome::Unlinked
@@ -268,11 +283,10 @@ fn render_row_human(out: &mut String, row: &Row, pal: Palette) {
                 CleanupOutcome::Skipped | CleanupOutcome::Cancelled => pal.yellow(&tag),
                 CleanupOutcome::Failed | CleanupOutcome::TimedOut => pal.red(&tag),
             };
-            let _ = write!(
-                out,
-                "  {tag_styled} {label} {}",
-                pal.dim(&format!("({size})"))
-            );
+            let _ = write!(out, "  {tag_styled} {label}");
+            if size != "-" {
+                let _ = write!(out, " {}", pal.dim(&format!("({size})")));
+            }
             if let Some(reason) = reason {
                 let _ = write!(
                     out,

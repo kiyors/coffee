@@ -64,15 +64,34 @@ pub(super) fn validate_owner_command(
         )));
     }
 
-    if program_name.eq_ignore_ascii_case("brew") && owner.args.iter().any(|arg| arg == "cleanup") {
+    // Only the fixed, non-privileged maintenance contracts are allowed.
+    let managed =
+        owner.program.is_absolute() && !owner.requires_root && owner.parse == OutputParser::None;
+    if program_name.eq_ignore_ascii_case("brew")
+        && owner.args.iter().any(|arg| arg == "cleanup")
+        && !(managed && owner.args == ["cleanup", "--prune=30"] && owner.roots.len() == 3)
+    {
         return Err(PlanError::new(format!(
-            "coffee: action `{action_id}` invokes `brew cleanup`, which is deferred in v1; remove it from the plan"
+            "coffee: action `{action_id}` invokes `brew cleanup`, without the fixed 30-day policy or declared roots"
         )));
     }
     if program_name.eq_ignore_ascii_case("nb") && owner.args.iter().any(|arg| arg == "cleanup") {
         return Err(PlanError::new(format!(
             "coffee: action `{action_id}` invokes `nb cleanup`, which is deferred in v1; remove it from the plan"
         )));
+    }
+    if program_name.eq_ignore_ascii_case("uv")
+        && !(managed
+            && owner.roots.len() == 1
+            && owner.args
+                == [
+                    "cache",
+                    "prune",
+                    "--cache-dir",
+                    owner.roots[0].to_str().unwrap_or_default(),
+                ])
+    {
+        return Err(PlanError::new(format!("coffee: action `{action_id}` must use uv cache prune with the declared cache directory")));
     }
     if program_name.eq_ignore_ascii_case("pnpm") {
         let mut saw_store = false;
@@ -84,9 +103,19 @@ pub(super) fn validate_owner_command(
                 saw_store && arg == "prune"
             }
         });
-        if is_store_prune {
+        if is_store_prune
+            && !(managed
+                && owner.roots.len() == 1
+                && owner.args
+                    == [
+                        "store",
+                        "prune",
+                        "--store-dir",
+                        owner.roots[0].to_str().unwrap_or_default(),
+                    ])
+        {
             return Err(PlanError::new(format!(
-                "coffee: action `{action_id}` invokes `pnpm store prune`, which is deferred in v1; remove it from the plan"
+                "coffee: action `{action_id}` invokes `pnpm store prune` without an explicit store directory"
             )));
         }
     }

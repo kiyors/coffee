@@ -215,6 +215,19 @@ impl ReportMode {
         status: RunStatusKind,
         use_color: bool,
     ) {
+        if self == Self::Quiet
+            && status == RunStatusKind::Partial
+            && plan.command == CommandKind::Clean
+        {
+            let detail = plan
+                .warnings
+                .iter()
+                .find(|w| w.code != "process-probe-system-restricted")
+                .map(|w| sanitize_terminal(&format::format_warning(w)))
+                .unwrap_or_default();
+            eprintln!("coffee: cleanup incomplete. {detail} Run `coffee clean -n --verbose` to inspect remaining candidates.");
+            return;
+        }
         let _ = self.write_to_with_color(
             io::stdout().lock(),
             plan,
@@ -255,7 +268,20 @@ impl ReportMode {
                     build_summary(accounting, status),
                     verbose,
                 );
-                writer.write_all(model.render_human_colored(use_color).as_bytes())
+                if human::use_compact_report(plan, verbose) {
+                    return writer.write_all(human::render_compact(&model, use_color).as_bytes());
+                }
+                writer.write_all(
+                    model
+                        .render_with_preview(
+                            use_color,
+                            plan.policy.dry_run.then_some((
+                                accounting.planned.allocated,
+                                accounting.planned.unknown,
+                            )),
+                        )
+                        .as_bytes(),
+                )
             }
             Self::Json => {
                 let doc = json::build_json_document(
