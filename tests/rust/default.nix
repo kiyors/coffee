@@ -139,7 +139,9 @@ in
     # blaze is opt-in and boolean: off by default, rejected when non-bool,
     # included on arm64 systems and skipped cleanly on x86_64-linux.
     assert rust.stable.blaze == null;
+    assert rust.stable.forge == null;
     assert rejected (rust.toolchain { blaze = "latest"; });
+    assert rejected (rust.toolchain { forge = "latest"; });
     assert (
       let
         withBlaze = rust.toolchain { blaze = true; };
@@ -152,6 +154,17 @@ in
         withBlaze.blaze.version == blazePins.latest && fileWithBlaze.blaze.version == blazePins.latest
       else
         withBlaze.blaze == null && fileWithBlaze.blaze == null
+    );
+    assert (
+      let
+        withForge = rust.toolchain { forge = true; };
+        nightlyWithForge = rust.toolchain {
+          channel = "nightly";
+          forge = true;
+        };
+      in
+      nightlyWithForge.forge == null
+      && (if hasForge then withForge.forge.version == expectedForge.version else withForge.forge == null)
     );
     pkgs.runCommand "coffee-check-rust-exclude-errors" { } "touch $out";
 
@@ -242,6 +255,8 @@ in
         # so grep closing the pipe early would fail the build with SIGPIPE.
         forge --version > forge-version.txt
         grep -qF "forge v${expectedForge.version}" forge-version.txt
+        rforge --version > rforge-version.txt
+        diff -u forge-version.txt rforge-version.txt
         # The wrapped rustc and the backend's marker must agree.
         forge doctor
         cp -r ${./hello} hello
@@ -259,6 +274,8 @@ in
     assert rust.forgeSupports rust.stable;
     assert (rust.forge { }).drvPath == (rust.forge { toolchain = rust.stable; }).drvPath;
     assert (rust.forge { inherit (expectedForge) version; }).drvPath == (rust.forge { }).drvPath;
+    assert (rust.toolchain { forge = true; }).forge.drvPath == (rust.forge { }).drvPath;
+    assert !((rust.toolchain { forge = true; }).stock ? forge);
     # The window keeps a project on the release it named before the pins moved,
     # and rejects one built for an older rustc than the default stable.
     assert (

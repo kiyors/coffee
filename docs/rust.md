@@ -13,6 +13,7 @@ Coffee builds Rust toolchains straight from official `static.rust-lang.org` chan
 | `.rust-analyzer` | Channel's `rust-analyzer` built for its `rustc` (`null` if missing or excluded)       |
 | `.rustSrcPath`   | Path for `RUST_SRC_PATH` (`null` without `rust-src`); also exported by the setup hook |
 | `.blaze`         | Pinned `blaze` when `blaze = true` on `aarch64-linux`/`aarch64-darwin`, or `null`     |
+| `.forge`         | Pinned `forge` when `forge = true` and the window backs this `rustc`, or `null`       |
 
 > [!NOTE]
 >
@@ -32,6 +33,7 @@ coffee.lib.${system}.rust.toolchain {
   targets ? [ ];        # e.g. [ "wasm32-unknown-unknown" "aarch64-unknown-linux-musl" ]
   exclude ? [ ];        # components to leave out (see below)
   blaze ? false;        # include pinned blaze on arm64 systems (skipped on x86_64-linux)
+  forge ? false;        # include pinned forge when a pinned release backs this rustc
   manifest ? null;      # channel-rust-<channel>.toml as a file
   sha256 ? null;        # or that file's hash, fetched at evaluation time
 }
@@ -42,7 +44,7 @@ coffee.lib.${system}.rust.toolchain {
 
 ### `fromToolchainFile`
 
-Reads `channel`, `profile`, `components`, and `targets` from `rust-toolchain.toml` (or legacy one-line `rust-toolchain`). Also accepts `exclude` and `blaze` (kept out of `.stock` and `.rustPlatform`).
+Reads `channel`, `profile`, `components`, and `targets` from `rust-toolchain.toml` (or legacy one-line `rust-toolchain`). Also accepts `exclude`, `blaze`, and `forge` (kept out of `.stock` and `.rustPlatform`).
 
 For a numbered channel, lock its manifest as a `flake = false` input so `nix flake update` tracks patch releases in that series with no hash to paste:
 
@@ -190,6 +192,8 @@ programs.coffee.blaze = {
 
 - **Platforms:** all coffee systems (`x86_64-linux`, `aarch64-linux`, `aarch64-darwin`).
 - **One backend per rustc release:** forge's backend is a plugin for one exact `rustc`. `data/rust/forge.json` records the releases each forge release backs; the wrapper installs the matching backend and rejects any other toolchain at evaluation time.
+- **Aliases:** installs both `forge` and `rforge` (matching upstream `v0.2.3+`, useful when Foundry's `forge` is on `PATH`).
+- **Opt-in inside a toolchain:** pass `forge = true` to `rust.toolchain` or `rust.fromToolchainFile` (skipped cleanly as `null` when no pinned release backs the toolchain's `rustc`, and kept out of `.stock` and `.rustPlatform`).
 - **Standalone:**
 
 ```nix
@@ -205,11 +209,29 @@ coffee.lib.${system}.rust.forge {
 `forge` compiles with the toolchain's `.stock` cargo and rustc, passed as `FORGE_CARGO`, `FORGE_RUSTC`, and `FORGE_BACKEND`. The fork's `cargo` is not used, because it redirects target directories. `latest` and a line pick the newest window release that backs the toolchain's rustc, so a toolchain is not left without a backend as soon as the stable rustc pin moves; an exact version is taken as written and fails at evaluation if it does not cover the toolchain, listing the releases that do. `rust.forgeSupports toolchain` lets a flake leave the package out instead.
 
 ```sh
-forge build        # cargo build through the forge backend
+forge build        # cargo build through the forge backend (or `rforge build`)
 forge check
-forge nextest run  # or `forge test`
+forge test --fast  # parallel per-process test runner (or `forge nextest run`)
+forge cache doctor # inspect workspace incremental storage and disk budgets
 forge doctor       # verify the backend, rustc, and store
 ```
 
+### Home Manager (`forge`)
+
+```nix
+programs.coffee.forge = {
+  enable = true;
+  turbo = true;              # sets FORGE_TURBO=1 (fast no-op, CGU cache, auto linker)
+  store.maxSize = "20G";     # [store] max_size background GC threshold
+  store.incrMaxSize = "512M"; # [store] incr_max_size incremental session LRU budget
+  # settings.build.linker = "auto";
+  # extraPackages = [ pkgs.mold ];
+};
+```
+
+Because forge opens `$FORGE_HOME/config.toml` with `O_NOFOLLOW` and requires a regular `0600` file (`nlink == 1`) inside a `0700` directory, Home Manager writes it atomically during activation instead of symlinking it through `home.file`. When both `programs.coffee.rust.gc` and `programs.coffee.forge` are enabled, Home Manager warns that forge (wrapping `.stock` cargo) prints `warning: unused config key build.gc` and manages its own budget in `$FORGE_HOME/config.toml`.
+
 > [!NOTE]
-> `data/rust/forge.json` keeps a window of recent releases, each with the rustc releases its archive backs. `coffee-full update forge [--version <x.y.z>]` refreshes it, and it is part of `update all` so the window moves with the stable rustc. Forge keeps its store under `$HOME/.forge`, so a sandboxed build needs a writable `HOME`. There is no Home Manager option for forge; wire `rust.forge` into a dev shell instead.
+> `data/rust/forge.json` keeps a window of recent releases, each with the rustc releases its archive backs. `coffee-full update forge [--version <x.y.z>]` refreshes it (verifying `manifest.json.sig` and `SHA256SUMS.txt.sig` against the OpenSSH key vendored in `data/rust/forge-allowed-signers`), and it is part of `update all` so the window moves with the stable rustc. Forge keeps its store under `$HOME/.forge`, so a sandboxed build needs a writable `HOME`.
+>
+> **Observed trade-offs (v0.2.4, aarch64-darwin):** forge shines on multi-worktree dev and `opt-level = "s"` / optimized-dep builds (e.g. `Chromalayer` dev: 3.3× faster, −30% binary; release with `lto = "fat"` and `opt-level = "s"`: 2.5× faster, −3.4% binary; 0 LLVM fallbacks), whereas LLVM `-Oz` still produces smaller binaries for `opt-level = "z"` crates (`coffee-full`: 2.4× faster build, +18.9% binary size).

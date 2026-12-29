@@ -77,7 +77,7 @@ jobs:
             git rev-parse -q --verify "refs/tags/$tag" >/dev/null 2>&1 || return 1
             # Everything package.nix builds the CLI from. Any change since the
             # tag means the binary is not this checkout's updater.
-            git diff --quiet "$tag" HEAD -- Cargo.toml Cargo.lock crates data/node/release-keys.asc
+            git diff --quiet "$tag" HEAD -- Cargo.toml Cargo.lock crates data/node/release-keys.asc data/rust/forge-allowed-signers
           }
 
           release_has_assets() {

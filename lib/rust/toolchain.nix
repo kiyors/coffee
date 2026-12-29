@@ -15,11 +15,16 @@
 #                  any inherited value
 #   .blaze         the pinned blaze package when `blaze = true` on a system
 #                  blaze ships for (aarch64-linux, aarch64-darwin), or null
+#   .forge         the pinned forge package when `forge = true` and the forge
+#                  window backs this toolchain's rustc, or null
 {
   lib,
   pkgs,
   # huacnlee/cargo, from cargo.nix.
   cargo,
+  # Callback returning a forge derivation for a `{ stock, base, version, manifest }`
+  # toolchain, or null when no pinned forge release backs its rustc.
+  forgeForToolchain ? _: null,
 }:
 let
   inherit (lib)
@@ -150,6 +155,7 @@ let
       targets,
       exclude,
       blaze ? false,
+      forge ? false,
     }:
     assert (
       assertNative "the Rust toolchain" "For ${pkgs.stdenv.hostPlatform.config}, use the native package set's toolchain with `targets = [ \"${pkgs.stdenv.hostPlatform.rust.rustcTarget}\" ]`."
@@ -157,6 +163,10 @@ let
     assert lib.assertMsg (builtins.isBool blaze) ''
       coffee: `blaze` in rust.toolchain is a boolean (true or false); got ${builtins.typeOf blaze}.
       Pass `blaze = true` to include the pinned blaze (on arm64 systems), or use `coffee.lib.<system>.blaze.toolchain` on its own.
+    '';
+    assert lib.assertMsg (builtins.isBool forge) ''
+      coffee: `forge` in rust.toolchain is a boolean (true or false); got ${builtins.typeOf forge}.
+      Pass `forge = true` to include the pinned forge (when it backs this rustc), or use `coffee.lib.<system>.rust.forge` on its own.
     '';
     let
       # Compared by the manifest's own names, so `exclude = [ "clippy" ]`
@@ -214,7 +224,17 @@ let
         inherit manifest;
         pkg = "cargo";
       }) [ ];
-      toolchain = withCargo "rust" cargo (lib.optional (blazePkg != null) blazePkg);
+      forgePkg =
+        if forge then
+          forgeForToolchain {
+            inherit stock base manifest;
+            inherit (base) version;
+          }
+        else
+          null;
+      toolchain = withCargo "rust" cargo (
+        lib.optional (blazePkg != null) blazePkg ++ lib.optional (forgePkg != null) forgePkg
+      );
     in
     assert lib.assertMsg (!(builtins.elem "cargo" exclude)) ''
       coffee: cargo cannot be excluded: the toolchain's cargo is huacnlee/cargo, and
@@ -247,6 +267,7 @@ let
           null;
       rustSrcPath = if hasSrc then rustSrcPath else null;
       blaze = blazePkg;
+      forge = forgePkg;
     };
 
   toolchain =
@@ -256,6 +277,7 @@ let
       targets ? [ ],
       exclude ? [ ],
       blaze ? false,
+      forge ? false,
       manifest ? null,
       sha256 ? null,
     }:
@@ -266,6 +288,7 @@ let
         targets
         exclude
         blaze
+        forge
         ;
     };
 
@@ -278,6 +301,7 @@ let
       file,
       exclude ? [ ],
       blaze ? false,
+      forge ? false,
       manifest ? null,
       sha256 ? null,
     }:
@@ -303,7 +327,7 @@ let
       # skipped; a component the file itself names must exist.
       components = filter (rust.hasComponent manifest') profile ++ spec.components or [ ];
       targets = spec.targets or [ ];
-      inherit exclude blaze;
+      inherit exclude blaze forge;
     };
 in
 {

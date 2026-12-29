@@ -35,9 +35,11 @@ let
   goCfg = config.programs.coffee.go;
   tsrsCfg = config.programs.coffee.tsrs;
   blazeCfg = config.programs.coffee.blaze;
+  forgeCfg = config.programs.coffee.forge;
   cliCfg = config.programs.coffee.cli;
 
   cargoHome = resolveHomePath rustCfg.cargoHomeDir;
+  forgeHome = resolveHomePath forgeCfg.homeDir;
   cargoHomeRel =
     if !lib.hasPrefix "/" rustCfg.cargoHomeDir then
       rustCfg.cargoHomeDir
@@ -296,6 +298,8 @@ in
 
       blaze = mkEnableOption "pinned blaze alongside the Rust toolchain on arm64 systems (skipped cleanly on x86_64-linux)";
 
+      forge = mkEnableOption "pinned forge alongside the Rust toolchain when a pinned release backs its rustc";
+
       package = mkOption {
         type = types.package;
         default = coffeeLib.rust.toolchain (
@@ -305,6 +309,7 @@ in
               targets
               exclude
               blaze
+              forge
               ;
           }
           // optionalAttrs (rustCfg.components != null) { inherit (rustCfg) components; }
@@ -320,7 +325,9 @@ in
           or any package with a `bin/cargo`. To leave components out, pass
           `exclude` or `components`; a toolchain built with
           `exclude = [ "rust-analyzer" ]` installs no rust-analyzer. Pass `blaze = true`
-          to include `blaze` on arm64 systems (or enable {option}`programs.coffee.blaze`).
+          to include `blaze` on arm64 systems (or enable {option}`programs.coffee.blaze`),
+          or `forge = true` to include `forge` when the pin backs this rustc (or enable
+          {option}`programs.coffee.forge`).
           The module does not set `RUST_SRC_PATH`: rust-analyzer finds the
           standard library in the sysroot of whichever `rustc` a project uses.
         '';
@@ -711,6 +718,96 @@ in
         '';
       };
     };
+
+    forge = {
+      enable = mkEnableOption "forge, an experimental Rust codegen backend and shared CoW build cache (also installs the `rforge` alias)";
+
+      version = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "0.2";
+        description = ''
+          Release version or line passed to `coffee.lib.''${system}.rust.forge`.
+          `null` selects the newest pinned release that backs `rust.stable`.
+          Ignored when `package` is set explicitly.
+        '';
+      };
+
+      package = mkOption {
+        type = types.package;
+        default = coffeeLib.rust.forge (
+          optionalAttrs (forgeCfg.version != null) { inherit (forgeCfg) version; }
+        );
+        defaultText = literalExpression "coffee.packages.\${system}.forge";
+        example = literalExpression ''
+          coffee.lib.''${system}.rust.forge { toolchain = coffee.lib.''${system}.rust.stable; }
+        '';
+        description = ''
+          The forge to install: one from coffee's `packages` or `lib.<system>.rust.forge`.
+          Installs both `forge` and `rforge`, wrapped around the toolchain's `.stock`
+          cargo and rustc. Keep `cargo check` or CI as the final word.
+        '';
+      };
+
+      homeDir = mkOption {
+        type = types.str;
+        default = ".forge";
+        example = ".local/share/forge";
+        description = ''
+          Directory for `FORGE_HOME` (store, plugins, and `config.toml`), relative to
+          `home.homeDirectory` unless it starts with `/`.
+        '';
+      };
+
+      turbo = mkEnableOption "`FORGE_TURBO=1` (`FORGE_FAST_NOOP=1`, `FORGE_CGU_CACHE=1`, and `FORGE_LINKER=auto`)";
+
+      store = {
+        maxSize = mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          example = "20G";
+          description = ''
+            Value for `[store] max_size` in `$FORGE_HOME/config.toml`: background GC
+            threshold for the shared store (e.g. `"10G"`, `"20G"`).
+          '';
+        };
+
+        incrMaxSize = mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          example = "512M";
+          description = ''
+            Value for `[store] incr_max_size` in `$FORGE_HOME/config.toml`: LRU budget
+            for portable incremental session packs (upstream default is 384 MiB; `"0"`
+            disables them).
+          '';
+        };
+      };
+
+      settings = mkOption {
+        inherit (tomlFormat) type;
+        default = { };
+        example = literalExpression ''
+          {
+            build.linker = "auto";
+            store.max_size = "20G";
+          }
+        '';
+        description = ''
+          Settings written to `$FORGE_HOME/config.toml` as a regular `0600` file
+          (not a symlink: forge opens `config.toml` with `O_NOFOLLOW` and requires
+          `nlink == 1`, owned by the current user). Values under
+          {option}`programs.coffee.forge.store` merge into `settings.store`.
+        '';
+      };
+
+      extraPackages = mkOption {
+        type = types.listOf types.package;
+        default = [ ];
+        example = literalExpression "[ pkgs.mold ]";
+        description = "Other tools installed next to forge (for example `pkgs.mold` for `FORGE_LINKER=auto`).";
+      };
+    };
   };
 
   config = mkMerge (
@@ -861,6 +958,53 @@ in
 
       (mkIf blazeCfg.enable {
         home.packages = [ blazeCfg.package ] ++ blazeCfg.extraPackages;
+      })
+
+      (mkIf forgeCfg.enable {
+        warnings = optional (rustCfg.enable && rustCfg.gc != { }) ''
+          programs.coffee.forge: programs.coffee.rust.gc writes [build.gc] to
+          ${cargoHome}/config.toml, which forge (wrapping stock cargo) ignores with
+          an "unused config key `build.gc`" warning. Configure forge's own budget via
+          programs.coffee.forge.store.{maxSize,incrMaxSize} or `forge cache doctor`.
+        '';
+
+        programs.coffee.forge.settings =
+          mkIf (forgeCfg.store.maxSize != null || forgeCfg.store.incrMaxSize != null)
+            {
+              store =
+                optionalAttrs (forgeCfg.store.maxSize != null) { max_size = forgeCfg.store.maxSize; }
+                // optionalAttrs (forgeCfg.store.incrMaxSize != null) {
+                  incr_max_size = forgeCfg.store.incrMaxSize;
+                };
+            };
+
+        home = {
+          packages = [ forgeCfg.package ] ++ forgeCfg.extraPackages;
+          sessionVariables = mkMerge [
+            { FORGE_HOME = forgeHome; }
+            (mkIf forgeCfg.turbo { FORGE_TURBO = "1"; })
+          ];
+          # Forge opens `$FORGE_HOME/config.toml` with O_NOFOLLOW and requires a
+          # regular 0600 file with nlink == 1 inside a 0700 directory, so copy
+          # atomically instead of linking through home.file.
+          activation.coffeeForgeConfig = lib.hm.dag.entryAfter [ "writeBoundary" ] (
+            let
+              configFile = tomlFormat.generate "forge-config.toml" forgeCfg.settings;
+            in
+            ''
+              run install -d -m 0700 ${lib.escapeShellArg forgeHome}
+              ${lib.optionalString (forgeCfg.settings != { }) ''
+                if [ -z "''${DRY_RUN:-}" ]; then
+                  tmp_forge_cfg=$(mktemp ${lib.escapeShellArg "${forgeHome}/.config.toml.XXXXXX"})
+                  install -m 0600 ${configFile} "$tmp_forge_cfg"
+                  mv -f "$tmp_forge_cfg" ${lib.escapeShellArg "${forgeHome}/config.toml"}
+                else
+                  echo "Would install 0600 ${forgeHome}/config.toml"
+                fi
+              ''}
+            ''
+          );
+        };
       })
     ]
     ++ lib.mapAttrsToList (

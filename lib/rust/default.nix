@@ -6,22 +6,10 @@ let
 
   cargo = pkgs.callPackage ./cargo.nix { };
 
-  toolchains = import ./toolchain.nix {
-    inherit (pkgs) lib;
-    inherit pkgs cargo;
-  };
-
   forgeFor = pkgs.callPackage ./forge.nix { };
   # Pinned by `coffee update forge`; no hash is needed here.
   forgePins = lib.importJSON ../../data/rust/forge.json;
   releases = import ../common/releases.nix { inherit lib; };
-
-  stable = toolchains.toolchain { };
-  nightly = toolchains.toolchain {
-    channel = "nightly";
-    # On a nightly rustc the fork compiles local crates with Cranelift.
-    components = toolchains.defaultComponents ++ [ "rustc-codegen-cranelift" ];
-  };
 
   # Forge's name for the rustc a toolchain builds with: a release such as
   # "1.100.1", or "nightly-<date>" for a nightly (every nightly shares its
@@ -34,6 +22,9 @@ let
       toolchain.version;
 
   forgeBacks = toolchain: release: builtins.elem (forgeRustc toolchain) release.rustc_toolchains;
+
+  forgeSupports =
+    toolchain: builtins.any (forgeBacks toolchain) (releases.releases "forge" forgePins);
 
   # "latest" and a line pick the newest release that backs this toolchain's
   # rustc, not simply the newest one: an experimental window means a forge
@@ -67,18 +58,41 @@ let
         loads into the exact rustc it was compiled against.
       '';
     };
+
+  toolchains = import ./toolchain.nix {
+    inherit (pkgs) lib;
+    inherit pkgs cargo;
+    forgeForToolchain =
+      tc:
+      if forgeSupports tc then
+        forgeFor (resolveForge {
+          toolchain = tc;
+          version = "latest";
+        }) tc
+      else
+        null;
+  };
+
+  stable = toolchains.toolchain { };
+  nightly = toolchains.toolchain {
+    channel = "nightly";
+    # On a nightly rustc the fork compiles local crates with Cranelift.
+    components = toolchains.defaultComponents ++ [ "rustc-codegen-cranelift" ];
+  };
 in
 toolchains
 // {
-  inherit cargo nightly stable;
+  inherit
+    cargo
+    nightly
+    stable
+    forgeSupports
+    ;
 
   # Whether any pinned forge release has a backend for `toolchain`'s rustc.
   # `forge` throws for a toolchain the window does not cover; this lets a flake
   # leave the package out instead (the pinned stable rustc can move before
   # forge catches up with a new release).
-  forgeSupports =
-    toolchain: builtins.any (forgeBacks toolchain) (releases.releases "forge" forgePins);
-
   forge =
     {
       toolchain ? stable,

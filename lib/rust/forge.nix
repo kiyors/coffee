@@ -111,6 +111,12 @@ else
         --set FORGE_CARGO "${toolchain.stock}/bin/cargo" \
         --set FORGE_RUSTC "${toolchain.stock}/bin/rustc" \
         --set FORGE_BACKEND "$out/backend/${plugin}"
+      # Match upstream's `rforge` alias (v0.2.3+) for shells that also have
+      # Foundry's `forge` on PATH.
+      makeWrapper $out/libexec/forge $out/bin/rforge \
+        --set FORGE_CARGO "${toolchain.stock}/bin/cargo" \
+        --set FORGE_RUSTC "${toolchain.stock}/bin/rustc" \
+        --set FORGE_BACKEND "$out/backend/${plugin}"
       runHook postInstall
     '';
 

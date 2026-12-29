@@ -203,6 +203,12 @@ assert (
       rust = true;
       forge = true;
     }).toolchains.forge.pname == "forge"
+    &&
+      (toolchain {
+        rust = {
+          forge = true;
+        };
+      }).toolchains.rust.forge.pname == "forge"
   else
     true
 );

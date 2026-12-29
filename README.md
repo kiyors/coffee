@@ -166,27 +166,27 @@ On macOS, `uninstall` and `clean orphans` normally move items to Trash. Homebrew
 
 ### Library & modules
 
-| Output                                                                | Description                                                                           |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `lib.systems`, `lib.forAllSystems`                                    | Supported systems and helper for `devShells` / `packages`                             |
-| `lib.<system>.toolchain`                                              | Composable devShell builder (auto-detects `dir`, supports per-language overrides)     |
-| `lib.<system>.rust.{toolchain,fromToolchainFile}`                     | Rust toolchains                                                                       |
-| `lib.<system>.node.{toolchain,fromPackageJson}`                       | Node.js toolchains (with optional `vitePlus`, `packageManager`, `tsrs`)               |
-| `lib.<system>.python.{toolchain,fromPythonVersion,fromPyprojectToml}` | Python toolchains (with optional `uv`)                                                |
-| `lib.<system>.go.{toolchain,fromGoMod}`                               | Go toolchains                                                                         |
-| `lib.<system>.zig.{toolchain,fromBuildZigZon}`                        | Zig toolchains                                                                        |
-| `lib.<system>.deno.toolchain`                                         | Deno toolchains                                                                       |
-| `lib.<system>.elm.{toolchain,fromElmJson}`                            | Elm compilers                                                                         |
-| `lib.<system>.laravel.toolchain`                                      | Laravel CLI                                                                           |
-| `lib.<system>.llvm.toolchain`                                         | LLVM toolchains                                                                       |
-| `lib.<system>.lean.toolchain`                                         | Lean 4 toolchains                                                                     |
-| `lib.<system>.tsrs.toolchain`                                         | Standalone `tsrs`                                                                     |
-| `lib.<system>.blaze.{toolchain,systems}`                              | Standalone `blaze` and supported systems                                              |
-| `lib.<system>.rust.{forge,forgeSupports}`                             | Forge wrapped around a Rust toolchain, and backend coverage                           |
-| `lib.<system>.options`                                                | Evaluated `programs.coffee.*` option tree for LSP tooling (for example, `nixd`)       |
-| `overlays.default`                                                    | `pkgs.coffee.*` overlay                                                               |
-| `homeManagerModules.default`                                          | `programs.coffee.{cli,rust,node,python,go,zig,deno,tsrs,laravel,blaze,elm,llvm,lean}` |
-| `templates.<name>`                                                    | Starter flakes ([docs/templates.md](docs/templates.md))                               |
+| Output                                                                | Description                                                                                 |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `lib.systems`, `lib.forAllSystems`                                    | Supported systems and helper for `devShells` / `packages`                                   |
+| `lib.<system>.toolchain`                                              | Composable devShell builder (auto-detects `dir`, supports per-language overrides)           |
+| `lib.<system>.rust.{toolchain,fromToolchainFile}`                     | Rust toolchains                                                                             |
+| `lib.<system>.node.{toolchain,fromPackageJson}`                       | Node.js toolchains (with optional `vitePlus`, `packageManager`, `tsrs`)                     |
+| `lib.<system>.python.{toolchain,fromPythonVersion,fromPyprojectToml}` | Python toolchains (with optional `uv`)                                                      |
+| `lib.<system>.go.{toolchain,fromGoMod}`                               | Go toolchains                                                                               |
+| `lib.<system>.zig.{toolchain,fromBuildZigZon}`                        | Zig toolchains                                                                              |
+| `lib.<system>.deno.toolchain`                                         | Deno toolchains                                                                             |
+| `lib.<system>.elm.{toolchain,fromElmJson}`                            | Elm compilers                                                                               |
+| `lib.<system>.laravel.toolchain`                                      | Laravel CLI                                                                                 |
+| `lib.<system>.llvm.toolchain`                                         | LLVM toolchains                                                                             |
+| `lib.<system>.lean.toolchain`                                         | Lean 4 toolchains                                                                           |
+| `lib.<system>.tsrs.toolchain`                                         | Standalone `tsrs`                                                                           |
+| `lib.<system>.blaze.{toolchain,systems}`                              | Standalone `blaze` and supported systems                                                    |
+| `lib.<system>.rust.{forge,forgeSupports}`                             | Forge wrapped around a Rust toolchain, and backend coverage                                 |
+| `lib.<system>.options`                                                | Evaluated `programs.coffee.*` option tree for LSP tooling (for example, `nixd`)             |
+| `overlays.default`                                                    | `pkgs.coffee.*` overlay                                                                     |
+| `homeManagerModules.default`                                          | `programs.coffee.{cli,rust,node,python,go,zig,deno,tsrs,laravel,blaze,forge,elm,llvm,lean}` |
+| `templates.<name>`                                                    | Starter flakes ([docs/templates.md](docs/templates.md))                                     |
 
 To get `programs.coffee.*` completions in `nixd` without evaluating a full Home Manager config:
 

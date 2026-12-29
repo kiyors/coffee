@@ -37,6 +37,7 @@ import ./rust { inherit pkgs coffee; }
         "cli"
         "deno"
         "elm"
+        "forge"
         "go"
         "laravel"
         "lean"

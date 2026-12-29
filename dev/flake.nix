@@ -77,6 +77,7 @@
               "data/**/*.json"
               # Armored key data is base64: a "typo fix" silently corrupts it.
               "data/node/release-keys.asc"
+              "data/rust/forge-allowed-signers"
               # Exact expected output of the trimmer, and a GPG signature.
               "crates/*/tests/fixtures/*.json"
               "crates/*/tests/fixtures/*.sig"
@@ -168,6 +169,12 @@
                         enable = lib.elem system inputs.coffee.lib.${system}.blaze.systems;
                         extraPackages = [ pkgs.clang ];
                       };
+                      programs.coffee.forge = {
+                        enable = inputs.coffee.lib.${system}.rust.forgeSupports inputs.coffee.packages.${system}.rust;
+                        turbo = true;
+                        store.maxSize = "20G";
+                        store.incrMaxSize = "512M";
+                      };
                       programs.coffee.elm = {
                         enable = true;
                         extraPackages = [ pkgs.elm2nix ];
@@ -214,6 +221,18 @@
                 || lib.any (package: package == inputs.coffee.packages.${system}.blaze) hm.config.home.packages
               );
               assert (system == "x86_64-linux" || lib.elem pkgs.clang hm.config.home.packages);
+              assert (
+                !(inputs.coffee.lib.${system}.rust.forgeSupports inputs.coffee.packages.${system}.rust)
+                || (
+                  lib.any (package: package == inputs.coffee.packages.${system}.forge) hm.config.home.packages
+                  && hm.config.home.sessionVariables.FORGE_HOME == "/home/tester/.forge"
+                  && hm.config.home.sessionVariables.FORGE_TURBO == "1"
+                  && hm.config.programs.coffee.forge.settings.store.max_size == "20G"
+                  && hm.config.programs.coffee.forge.settings.store.incr_max_size == "512M"
+                  && hm.config.home.activation ? coffeeForgeConfig
+                  && lib.any (warning: builtins.match ".*build\\.gc.*" warning != null) hm.config.warnings
+                )
+              );
               assert lib.any (package: package == inputs.coffee.packages.${system}.elm) hm.config.home.packages;
               assert lib.elem pkgs.elm2nix hm.config.home.packages;
               assert lib.any (package: package == inputs.coffee.packages.${system}.llvm) hm.config.home.packages;

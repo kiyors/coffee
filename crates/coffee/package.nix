@@ -5,6 +5,8 @@
   lib,
   rustPlatform,
   installShellFiles,
+  makeBinaryWrapper,
+  openssh,
   # false is the user build (the `net` feature off): `init`, `add`, `doctor`,
   # and the maintenance commands, without `update`, `pin`, `up --pins`, and
   # the rustls/ring/upstream stack they compile.
@@ -30,6 +32,7 @@ rustPlatform.buildRustPackage {
       (root + "/Cargo.toml")
       (root + "/Cargo.lock")
       (root + "/data/node/release-keys.asc")
+      (root + "/data/rust/forge-allowed-signers")
       # doctor's unit tests include_str! the shared parser corpora.
       (root + "/tests/corpora")
       (root + "/templates/default/flake.nix")
@@ -46,7 +49,13 @@ rustPlatform.buildRustPackage {
   };
   cargoLock.lockFile = root + "/Cargo.lock";
 
-  nativeBuildInputs = [ installShellFiles ];
+  nativeBuildInputs = [
+    installShellFiles
+  ]
+  ++ lib.optionals net [
+    makeBinaryWrapper
+    openssh
+  ];
 
   # Only the binary's package: building the whole workspace would pull the
   # net code back into the user build.
@@ -63,6 +72,12 @@ rustPlatform.buildRustPackage {
   cargoTestFlags = [ "--workspace" ];
 
   postInstall = ''
+    ${lib.optionalString net ''
+      # `coffee update forge` verifies OpenSSH release signatures with ssh-keygen.
+      # Suffix PATH so a host ssh-keygen still wins when one is already present.
+      wrapProgram $out/bin/coffee \
+        --suffix PATH : ${lib.makeBinPath [ openssh ]}
+    ''}
     ln -s $out/bin/coffee $out/bin/co
 
     for bin in coffee co; do

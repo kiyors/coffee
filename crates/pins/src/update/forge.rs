@@ -1,10 +1,12 @@
 //! `update forge`: pin a Forge release, from its published manifest.
 //!
-//! Forge (0xtlt/forge) publishes one `.tar.gz` per system plus two small
-//! assets: `manifest.json`, which names the rustc releases its codegen backend
-//! loads into, and `SHA256SUMS.txt`, which lists every archive. Both are
-//! checked against the sha256 GitHub recorded for the asset; neither upstream
-//! nor GitHub signs them beyond TLS.
+//! Forge (0xtlt/forge) publishes one `.tar.gz` per system plus `manifest.json`
+//! (which names the rustc releases its codegen backend loads into),
+//! `SHA256SUMS.txt` (which lists every archive), and OpenSSH `.sig` files for
+//! both. Since v0.1.5 every stable release is signed with the Ed25519 key
+//! vendored in `data/rust/forge-allowed-signers`; both metadata files are
+//! checked against GitHub's recorded asset digest and verified with
+//! `ssh-keygen -Y verify` before any hash is trusted.
 //!
 //! A backend is built for one exact rustc release, so the pin records the
 //! whole `rustc_toolchains` list, not just the version. It is part of
@@ -12,7 +14,10 @@
 //! `packages.forge` (which wraps the pinned stable toolchain) would be left
 //! without a backend for it.
 
-use std::path::Path;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{bail, Context, Result};
 use indexmap::IndexMap;
@@ -29,6 +34,11 @@ const PATH: &str = "data/rust/forge.json";
 
 /// The release's checksum file, as published beside the archives.
 const SUMS: &str = "SHA256SUMS.txt";
+
+/// Upstream's OpenSSH release signing key (`0xtlt/forge` `keys/allowed_signers`).
+const ALLOWED_SIGNERS: &str = include_str!("../../../../data/rust/forge-allowed-signers");
+const SIGNER_IDENTITY: &str = "releases@forge.prismsdk.dev";
+const SIGNER_NAMESPACE: &str = "file";
 
 /// Nix system -> the release triple in the archive name, in
 /// lib/common/systems.nix order. Forge also publishes a Windows MSVC build,
@@ -199,14 +209,78 @@ pub(crate) fn verify<F: Fetch>(http: &F, root: &Path) -> Result<()> {
 }
 
 fn manifest<F: Fetch>(http: &F, release: &Value, version: &str) -> Result<Manifest> {
-    let text = source::checked_asset(http, REPO, release, "manifest.json")?;
+    let text = verified_signed_asset(http, release, "manifest.json")?;
     let manifest: Manifest = serde_json::from_str(&text)
         .with_context(|| format!("failed to parse forge {version}'s manifest.json"))?;
     check_manifest(manifest, version)
 }
 
 fn sums<F: Fetch>(http: &F, release: &Value) -> Result<Vec<(String, String)>> {
-    parse_sha256sums_checked(&source::checked_asset(http, REPO, release, SUMS)?)
+    parse_sha256sums_checked(&verified_signed_asset(http, release, SUMS)?)
+}
+
+fn verified_signed_asset<F: Fetch>(http: &F, release: &Value, name: &str) -> Result<String> {
+    let sig_name = format!("{name}.sig");
+    let text = source::checked_asset(http, REPO, release, name)?;
+    let sig = source::checked_asset(http, REPO, release, &sig_name)?;
+    verify_ssh_sig(text.as_bytes(), sig.as_bytes(), ALLOWED_SIGNERS, name)?;
+    Ok(text)
+}
+
+struct TempDir(PathBuf);
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn make_temp_dir(label: &str) -> Result<TempDir> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("coffee-{label}-{}-{id}", std::process::id()));
+    std::fs::create_dir_all(&dir)
+        .with_context(|| format!("failed to create temp dir {}", dir.display()))?;
+    Ok(TempDir(dir))
+}
+
+/// Verify an OpenSSH detached signature (`ssh-keygen -Y verify`) against the
+/// vendored `allowed_signers` allow-list.
+fn verify_ssh_sig(payload: &[u8], sig: &[u8], allowed_signers: &str, name: &str) -> Result<()> {
+    let dir = make_temp_dir("forge-sig")?;
+    let signers_path = dir.0.join("allowed_signers");
+    let sig_path = dir.0.join("asset.sig");
+    std::fs::write(&signers_path, allowed_signers)
+        .with_context(|| format!("failed to write {}", signers_path.display()))?;
+    std::fs::write(&sig_path, sig)
+        .with_context(|| format!("failed to write {}", sig_path.display()))?;
+
+    let mut child = Command::new("ssh-keygen")
+        .args(["-Y", "verify", "-f"])
+        .arg(&signers_path)
+        .args(["-I", SIGNER_IDENTITY, "-n", SIGNER_NAMESPACE, "-s"])
+        .arg(&sig_path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .context("failed to run ssh-keygen to verify Forge release signature")?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(payload)
+            .with_context(|| format!("failed to feed {name} to ssh-keygen"))?;
+    }
+    let output = child
+        .wait_with_output()
+        .context("failed to wait for ssh-keygen")?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        bail!(
+            "forge signature verification failed for {name}: {}",
+            stderr.trim()
+        );
+    }
+    Ok(())
 }
 
 /// A release's manifest must describe the release it was fetched for, and its
@@ -294,5 +368,47 @@ mod tests {
 
         let sorted = check_manifest(valid(), "0.2.1").unwrap();
         assert_eq!(sorted.rustc_toolchains, ["1.100.1", "1.99.1"]);
+    }
+
+    #[test]
+    fn verifies_openssh_release_signatures() {
+        let dir = make_temp_dir("forge-sig-test").unwrap();
+        let key_path = dir.0.join("id_ed25519");
+        let other_key_path = dir.0.join("other_ed25519");
+        let payload_path = dir.0.join("SHA256SUMS.txt");
+        let payload = b"deadbeef  forge-v0.2.4-aarch64-apple-darwin.tar.gz\n";
+        std::fs::write(&payload_path, payload).unwrap();
+
+        for path in [&key_path, &other_key_path] {
+            let status = Command::new("ssh-keygen")
+                .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+                .arg(path)
+                .status()
+                .expect("ssh-keygen must be available for forge signature tests");
+            assert!(status.success());
+        }
+        let status = Command::new("ssh-keygen")
+            .args(["-q", "-Y", "sign", "-f"])
+            .arg(&key_path)
+            .args(["-n", SIGNER_NAMESPACE])
+            .arg(&payload_path)
+            .status()
+            .unwrap();
+        assert!(status.success());
+
+        let pubkey = std::fs::read_to_string(dir.0.join("id_ed25519.pub")).unwrap();
+        let other_pubkey = std::fs::read_to_string(dir.0.join("other_ed25519.pub")).unwrap();
+        let allowed = format!("{SIGNER_IDENTITY} namespaces=\"{SIGNER_NAMESPACE}\" {pubkey}");
+        let wrong_allowed =
+            format!("{SIGNER_IDENTITY} namespaces=\"{SIGNER_NAMESPACE}\" {other_pubkey}");
+        let sig = std::fs::read(dir.0.join("SHA256SUMS.txt.sig")).unwrap();
+
+        verify_ssh_sig(payload, &sig, &allowed, SUMS).unwrap();
+        assert!(verify_ssh_sig(b"tampered", &sig, &allowed, SUMS).is_err());
+        assert!(verify_ssh_sig(payload, &sig, &wrong_allowed, SUMS).is_err());
+        // The vendored key itself must be well-formed for ssh-keygen.
+        assert!(ALLOWED_SIGNERS.contains(SIGNER_IDENTITY));
+        assert!(ALLOWED_SIGNERS.contains("ssh-ed25519 "));
+        assert!(verify_ssh_sig(payload, &sig, ALLOWED_SIGNERS, SUMS).is_err());
     }
 }

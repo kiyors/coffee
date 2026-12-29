@@ -16,6 +16,7 @@ on:
       - "Cargo.lock"
       - "crates/**"
       - "data/node/release-keys.asc"
+      - "data/rust/forge-allowed-signers"
       - ".github/workflows/cli-binary.yaml"
   workflow_dispatch:
 
