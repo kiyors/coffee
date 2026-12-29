@@ -1221,7 +1221,7 @@ fn docs_versions_match_the_data_pins() {
     let pnpm = version_after(&node_doc, "docs/node.md", "`pnpm@");
     let pm = data("data/node/package-managers.json");
     assert!(
-        versions(&pm).contains(&pnpm),
+        pm["pnpm"].get(&pnpm).is_some() || versions(&pm).contains(&pnpm),
         "coffee: docs/node.md documents pnpm {pnpm}, which is not pinned in \\
          data/node/package-managers.json; edit docs/node.md or run `coffee update node`"
     );

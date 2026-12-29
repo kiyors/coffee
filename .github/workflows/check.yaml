@@ -70,18 +70,31 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+          fetch-depth: 2
       - id: determine
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
           heavy=false
           scope=none
+          changed=""
           if [ "$EVENT_NAME" = "push" ]; then
-            heavy=true
-            scope=full
+            zero_sha="0000000000000000000000000000000000000000"
+            if [ -z "${BEFORE_SHA:-}" ] || [ "$BEFORE_SHA" = "$zero_sha" ]; then
+              heavy=true
+              scope=full
+            elif git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+              changed="$(git diff --name-only "$BEFORE_SHA" HEAD)"
+            elif git fetch --no-tags --depth=1 origin "$BEFORE_SHA" 2>/dev/null; then
+              changed="$(git diff --name-only "$BEFORE_SHA" HEAD)"
+            else
+              echo "unable to fetch push base commit $BEFORE_SHA; running full checks"
+              heavy=true
+              scope=full
+            fi
           else
             # Capture the diff explicitly so a git error fails this job instead
             # of being hidden behind process substitution and skipping checks.
@@ -98,11 +111,21 @@ jobs:
               echo "error: unable to determine pull request base commit" >&2
               exit 1
             fi
+          fi
 
+          if [ "$scope" != "full" ]; then
             while IFS= read -r file; do
               [ -n "$file" ] || continue
               case "$file" in
                 *.md|docs/*) ;;
+                # Workflow and Nix setup edits are validated by fmt-check
+                # (actionlint/shellcheck/treefmt); run-checks changes how
+                # checks themselves run, so keep full coverage for it.
+                .github/workflows/*|.github/actions/setup-nix/*) ;;
+                .github/actions/run-checks/*)
+                  heavy=true
+                  scope=full
+                  ;;
                 # release-keys.asc is compiled into the CLI; other data/ files
                 # are toolchain pins only.
                 data/node/release-keys.asc)
