@@ -116,11 +116,21 @@ fn trash_only_discovery_skips_process_probe_when_missing_or_empty() {
 fn trash_runs_before_orphans_and_has_entries_reflects_state() {
     assert!(Scope::Trash.order_rank() < Scope::Orphans.order_rank());
     super::super::scope_tests::with_home(Scope::Trash, |input| {
-        assert!(!has_entries(input.home, input.expected_uid));
-        let trash = resolve_user_trash_dir(input.home);
-        fs::create_dir_all(&trash).unwrap();
-        assert!(!has_entries(input.home, input.expected_uid));
-        fs::write(trash.join("item"), b"old").unwrap();
-        assert!(has_entries(input.home, input.expected_uid));
+        // Test the isolated flat `.Trash` layout directly (never depends on XDG_DATA_HOME).
+        let flat = input.home.join(".Trash");
+        assert!(!has_entries_at(&flat, input.expected_uid));
+        fs::create_dir_all(&flat).unwrap();
+        assert!(!has_entries_at(&flat, input.expected_uid));
+        fs::write(flat.join("item"), b"old").unwrap();
+        assert!(has_entries_at(&flat, input.expected_uid));
+
+        // On freedesktop `Trash/files`, `preflight_state_at` also opens sibling `Trash/info`.
+        let xdg_files = input.home.join("Trash/files");
+        let xdg_info = input.home.join("Trash/info");
+        fs::create_dir_all(&xdg_files).unwrap();
+        fs::create_dir_all(&xdg_info).unwrap();
+        assert!(!has_entries_at(&xdg_files, input.expected_uid));
+        fs::write(xdg_files.join("item"), b"old").unwrap();
+        assert!(has_entries_at(&xdg_files, input.expected_uid));
     });
 }

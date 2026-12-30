@@ -163,10 +163,11 @@ pub(crate) enum PreflightState {
 /// Fast check for whether the user's Trash is readable and non-empty.
 /// Returns `false` when missing, empty, or blocked by OS privacy (TCC).
 pub(crate) fn has_entries(home: &Path, uid: u32) -> bool {
-    matches!(
-        preflight_state_at(&resolve_user_trash_dir(home), uid),
-        Ok(PreflightState::Ready(_))
-    )
+    has_entries_at(&resolve_user_trash_dir(home), uid)
+}
+
+pub(crate) fn has_entries_at(path: &Path, uid: u32) -> bool {
+    matches!(preflight_state_at(path, uid), Ok(PreflightState::Ready(_)))
 }
 
 /// Open and list the Trash directory read-only/no-follow before probing processes.
