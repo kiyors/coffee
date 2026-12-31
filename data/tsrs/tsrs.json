@@ -1,24 +1,6 @@
 {
-  "latest": "7.1.0",
+  "latest": "7.1.1",
   "releases": {
-    "7.1.0-rc.2": {
-      "version": "7.1.0-rc.2",
-      "date": "2026-12-08",
-      "platforms": {
-        "x86_64-linux": {
-          "url": "https://registry.npmjs.org/@tsrs/linux-x64-gnu/-/linux-x64-gnu-7.1.0-rc.2.tgz",
-          "hash": "sha512-JpIMENRX3oBZHIkIvwMPK0usB144LWysI79htwGoMUM6RB6tEQBY+J2STAHP+sIm6Vuh/23vn8uGoNF5H5zH4w=="
-        },
-        "aarch64-linux": {
-          "url": "https://registry.npmjs.org/@tsrs/linux-arm64-gnu/-/linux-arm64-gnu-7.1.0-rc.2.tgz",
-          "hash": "sha512-w3FwmYURDyVVHDhW3uXL0kSlQuSlAYjCikhSjes6WDcIOU+BvPTZyWvVncJKf7NbhAgIvDkJeOEvqgJJVcALTw=="
-        },
-        "aarch64-darwin": {
-          "url": "https://registry.npmjs.org/@tsrs/darwin-arm64/-/darwin-arm64-7.1.0-rc.2.tgz",
-          "hash": "sha512-L4ymlR2bVvrTLW63tkZvQsBylcnDZLVbYXaAUsq/ej4qZfn4WmYYAsEigN1GcrqJuMWKWHn7MpucUn3fia9CSA=="
-        }
-      }
-    },
     "7.1.0-rc.3": {
       "version": "7.1.0-rc.3",
       "date": "2026-12-10",
@@ -88,6 +70,24 @@
         "aarch64-darwin": {
           "url": "https://registry.npmjs.org/@tsrs/darwin-arm64/-/darwin-arm64-7.1.0.tgz",
           "hash": "sha512-n+Wyajwi6dKXjlyUS7Qh3LVUbJTgUEi1y6C+/s0hMt+zzq/E5F0gtqC8WhUHbxhJeYFR7XFD3TzZVO/hC6n3Qg=="
+        }
+      }
+    },
+    "7.1.1": {
+      "version": "7.1.1",
+      "date": "2026-12-31",
+      "platforms": {
+        "x86_64-linux": {
+          "url": "https://registry.npmjs.org/@tsrs/linux-x64-gnu/-/linux-x64-gnu-7.1.1.tgz",
+          "hash": "sha512-VVP1KP20WGSSlNQWaliSjBIR0NS+QsZyYWLiZ45HKeCL5TzF15WSJrBjtU2/rQqBxbU7r2rjS+Jy+u1lzPctDA=="
+        },
+        "aarch64-linux": {
+          "url": "https://registry.npmjs.org/@tsrs/linux-arm64-gnu/-/linux-arm64-gnu-7.1.1.tgz",
+          "hash": "sha512-kaSiV1Aa+1WjVyjNer7hswW4osHJ7BFHel78HXvBWOQykFgBrASb/nHDWI9JSNDGR+aAUHku7CzYmEbjt9L0xw=="
+        },
+        "aarch64-darwin": {
+          "url": "https://registry.npmjs.org/@tsrs/darwin-arm64/-/darwin-arm64-7.1.1.tgz",
+          "hash": "sha512-MA5QdopyRsvOXRvTFrbfOqTFDRh25E4VNcLu1fJ2AZxUsKLdN6Mad7CDUJ/8OPPacfXkcY3+rz5lwh8Invlp3Q=="
         }
       }
     }

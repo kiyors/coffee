@@ -1,37 +1,37 @@
 {
   "pnpm": {
     "10": {
-      "version": "10.34.10",
+      "version": "10.34.11",
       "platforms": {
         "x86_64-linux": {
-          "url": "https://github.com/pnpm/pnpm/releases/download/v10.34.10/pnpm-linuxstatic-x64",
-          "hash": "sha256-FgFwHJ7Z+Qte1hL/xULOo2S/n/oQe1QKvBMqrCmL/NQ="
+          "url": "https://github.com/pnpm/pnpm/releases/download/v10.34.11/pnpm-linuxstatic-x64",
+          "hash": "sha256-r+w4SN3Pi1dBcJ/ZuxZDsFDI+H+st/IiFFnty5ILohg="
         },
         "aarch64-linux": {
-          "url": "https://github.com/pnpm/pnpm/releases/download/v10.34.10/pnpm-linuxstatic-arm64",
-          "hash": "sha256-LMvKzkgqN7MvsCxCkHiFCeUEc/iXIjMFbUTJ3IMVp6E="
+          "url": "https://github.com/pnpm/pnpm/releases/download/v10.34.11/pnpm-linuxstatic-arm64",
+          "hash": "sha256-FR2UqWaLRx4uK9bfRQbHIOqhLs93X4AnzmogdGZIylc="
         },
         "aarch64-darwin": {
-          "url": "https://github.com/pnpm/pnpm/releases/download/v10.34.10/pnpm-macos-arm64",
-          "hash": "sha256-EVNNF09NW1gY7Ov9JbeAGLhUQ4gjDYrMNnqgS8CDxzc="
+          "url": "https://github.com/pnpm/pnpm/releases/download/v10.34.11/pnpm-macos-arm64",
+          "hash": "sha256-pN6oDJLTz7p84IJXsYBJTImBoc7/w+EoP/S9DKCWEQY="
         }
       },
       "layout": "binary"
     },
     "11": {
-      "version": "11.29.1",
+      "version": "11.29.2",
       "platforms": {
         "x86_64-linux": {
-          "url": "https://github.com/pnpm/pnpm/releases/download/v11.29.1/pnpm-linux-x64.tar.gz",
-          "hash": "sha256-A+8gEHrjc4z61MPMMuVMPBuhRdGyjFGtYENRVnSqh9w="
+          "url": "https://github.com/pnpm/pnpm/releases/download/v11.29.2/pnpm-linux-x64.tar.gz",
+          "hash": "sha256-Q++pKapMpxLFkhLfZ+90UhmG9PPOCfSPfmkdNxub6FI="
         },
         "aarch64-linux": {
-          "url": "https://github.com/pnpm/pnpm/releases/download/v11.29.1/pnpm-linux-arm64.tar.gz",
-          "hash": "sha256-SYiy1Bf5VIFVgSsZ6gG1lhlmRnFQV+3B18eQCKOlVNQ="
+          "url": "https://github.com/pnpm/pnpm/releases/download/v11.29.2/pnpm-linux-arm64.tar.gz",
+          "hash": "sha256-RHe8fzqzo1A1dZN2gDxw82rPmeJR3/5463qUNK6RPHg="
         },
         "aarch64-darwin": {
-          "url": "https://github.com/pnpm/pnpm/releases/download/v11.29.1/pnpm-darwin-arm64.tar.gz",
-          "hash": "sha256-4vSLheeoI6lsLxFvLfGt+XAqJ2BYB0boYqKpPDsiKvo="
+          "url": "https://github.com/pnpm/pnpm/releases/download/v11.29.2/pnpm-darwin-arm64.tar.gz",
+          "hash": "sha256-K+ctnNZeDhpvE5ltHpO93WCYzzfp3IOgDTzibSBo/0Y="
         }
       },
       "layout": "tarball"
