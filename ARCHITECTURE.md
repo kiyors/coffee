@@ -636,7 +636,7 @@ against.
   appear in the shared unsupported error and CLI dispatch, and their template flakes must not
   declare a `coffee` input.
 - `dev/flake.nix`: a separate flake for treefmt (nixfmt, deadnix, statix, typos, oxfmt,
-  rustfmt, taplo) and git hooks (treefmt, gitleaks), kept separate so consumers never pay for
+  rustfmt, tombi) and git hooks (treefmt, gitleaks), kept separate so consumers never pay for
   those inputs. It also owns the Home Manager module check, since the main flake must keep
   nixpkgs as its only input.
 - `.github/workflows/`: `check.yaml` (format and hooks, then a build matrix on x86_64-linux,

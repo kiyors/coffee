@@ -66,7 +66,20 @@
               typos.enable = true;
               oxfmt.enable = true;
               rustfmt.enable = true;
-              taplo.enable = true;
+            };
+            # treefmt-nix does not ship a tombi module yet; run it directly so
+            # Cargo.toml formatting follows tombi.toml instead of taplo.
+            settings.formatter.tombi = {
+              command = "${pkgs.tombi}/bin/tombi";
+              options = [ "format" ];
+              includes = [ "*.toml" ];
+              excludes = [
+                "crates/*/tests/fixtures/*.toml"
+                "crates/*/tests/fixtures/**/*.toml"
+                "tests/python/**/*.toml"
+                "tests/rust/channel-*.toml"
+                "tests/rust/rust-toolchain*.toml"
+              ];
             };
             # treefmt-nix defaults rustfmt to edition 2024, but the CLI workspace
             # is 2021: the two editions sort imports differently, so `nix fmt`
@@ -259,13 +272,13 @@
           };
 
           packages = {
-            inherit (pkgs) taplo typos typos-lsp;
+            inherit (pkgs) tombi typos typos-lsp;
           };
 
           devShells.default = pkgs.mkShellNoCC {
             inherit (config.pre-commit) shellHook;
             packages = [
-              config.packages.taplo
+              config.packages.tombi
               config.packages.typos
               config.packages.typos-lsp
               # Validate the workflows and the Linux-from-macOS script.

@@ -1,0 +1,8 @@
+# Keep TOML 1.0 syntax so Nix's builtins.fromTOML (lib.importTOML) can parse Cargo.toml.
+toml-version = "v1.0.0"
+
+[format.rules]
+array-bracket-space-width       = 1
+key-value-equals-sign-alignment = true
+line-width                      = 100
+trailing-comment-alignment      = true

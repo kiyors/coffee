@@ -1,13 +1,13 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members  = [ "crates/*" ]
 
 [workspace.package]
-version = "0.7.1"
-edition = "2021"
+version      = "0.7.1"
+edition      = "2021"
 rust-version = "1.95"
-license = "MIT"
-publish = false
+license      = "MIT"
+publish      = false
 
 # Every version lives here once, so the crates cannot drift apart. Features a
 # crate needs on top of these are added where it opts in.
@@ -15,65 +15,65 @@ publish = false
 # Tests only: the generative checks that pin down parsed upstream metadata.
 proptest = "1.12"
 
-doctor = { path = "crates/doctor" }
-init = { path = "crates/init" }
-pins = { path = "crates/pins" }
-upstream = { path = "crates/upstream" }
-common = { path = "crates/common", default-features = false }
-ui = { path = "crates/ui" }
-analyze = { path = "crates/analyze" }
-reap = { path = "crates/reap" }
+analyze    = { path = "crates/analyze" }
+clean      = { path = "crates/clean" }
 clean-core = { path = "crates/clean-core" }
-clean-nix = { path = "crates/clean-nix" }
-clean = { path = "crates/clean" }
-purge = { path = "crates/purge" }
-uninstall = { path = "crates/uninstall" }
-up = { path = "crates/up" }
+clean-nix  = { path = "crates/clean-nix" }
+common     = { path = "crates/common", default-features = false }
+doctor     = { path = "crates/doctor" }
+init       = { path = "crates/init" }
+pins       = { path = "crates/pins" }
+purge      = { path = "crates/purge" }
+reap       = { path = "crates/reap" }
+ui         = { path = "crates/ui" }
+uninstall  = { path = "crates/uninstall" }
+up         = { path = "crates/up" }
+upstream   = { path = "crates/upstream" }
 
-anyhow = "1"
-base64 = "0.22"
-clap = { version = "4.5", features = ["derive"] }
-clap_complete = "4.6"
-colored = "3.1"
-crossterm = { version = "0.29", default-features = false }
-unicode-segmentation = "1.13"
-unicode-width = "0.2"
-sysinfo = "0.39"
+anyhow               = "1"
+base64               = "0.22"
+clap                 = { version = "4.5", features = [ "derive" ] }
+clap_complete        = "4.6"
+colored              = "3.1"
+crossterm            = { version = "0.29", default-features = false }
 # Ordered maps, so a manifest's package order survives into data/rust/*.json.
-indexmap = { version = "2", features = ["serde"] }
+indexmap             = { version = "2", features = [ "serde" ] }
 # POSIX fd-relative filesystem and statvfs primitives for cleanup safety checks.
-libc = "0.2"
-serde = { version = "1", features = ["derive"] }
-# The channel manifest is big and its package order is part of the output, so
-# both parsers must keep insertion order.
-serde_json = { version = "1", features = ["preserve_order"] }
+libc                 = "0.2"
 # Verify nodejs.org's SHASUMS256.txt.sig without a system gpgv. No default
 # features: the bzip2 one is the only C dependency.
-pgp = { version = "0.21", default-features = false }
+pgp                  = { version = "0.21", default-features = false }
+serde                = { version = "1", features = [ "derive" ] }
+# The channel manifest is big and its package order is part of the output, so
+# both parsers must keep insertion order.
+serde_json           = { version = "1", features = [ "preserve_order" ] }
+# Vite+ publishes its dependency tree as a pnpm lockfile, which is YAML.
+serde_yaml_ng        = "0.10"
+sha2                 = "0.10"
+sysinfo              = "0.39"
+toml                 = { version = "0.8", features = [ "preserve_order" ] }
+unicode-segmentation = "1.13"
+unicode-width        = "0.2"
+# Default features give us rustls, and a synchronous API keeps the binary small.
+ureq                 = "2"
+
 # npm registry signatures (ECDSA P-256). pgp already builds p256 with these
 # features, so this adds no crates.
-p256 = { version = "0.13", default-features = false, features = [
-  "ecdsa",
-  "pkcs8",
-  "std",
-] }
-# Vite+ publishes its dependency tree as a pnpm lockfile, which is YAML.
-serde_yaml_ng = "0.10"
-sha2 = "0.10"
-toml = { version = "0.8", features = ["preserve_order"] }
-# Default features give us rustls, and a synchronous API keeps the binary small.
-ureq = "2"
+[workspace.dependencies.p256]
+version          = "0.13"
+default-features = false
+features         = [ "ecdsa", "pkcs8", "std" ]
+
+[workspace.lints.clippy]
+all = "deny"
 
 # The CLI is warning-free today; deny what it already passes so a new warning
 # becomes a build failure rather than a habit nobody notices.
 [workspace.lints.rust]
 warnings = "deny"
 
-[workspace.lints.clippy]
-all = "deny"
-
 [profile.release]
+opt-level     = "z"
+strip         = true
+lto           = true
 codegen-units = 1
-lto = true
-opt-level = "z"
-strip = true

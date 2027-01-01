@@ -1,32 +1,32 @@
 [package]
-name = "coffee"
-description = "Refresh Coffee and Co's pinned toolchains, diagnose the environment, and maintain the machine"
-version.workspace = true
-edition.workspace = true
+name                   = "coffee"
+version.workspace      = true
+edition.workspace      = true
 rust-version.workspace = true
-license.workspace = true
-publish.workspace = true
+description            = "Refresh Coffee and Co's pinned toolchains, diagnose the environment, and maintain the machine"
+license.workspace      = true
+publish.workspace      = true
+
+[dependencies]
+analyze                 = { workspace = true, features = [ "live" ] }
+anyhow.workspace        = true
+clap.workspace          = true
+clap_complete.workspace = true
+clean                   = { workspace = true, features = [ "live" ] }
+doctor                  = { workspace = true, features = [ "system" ] }
+init.workspace          = true
+pins                    = { workspace = true, optional = true }
+purge                   = { workspace = true, features = [ "live" ] }
+reap.workspace          = true
+uninstall               = { workspace = true, features = [ "live" ] }
+up                      = { workspace = true, features = [ "live" ] }
 
 [features]
-default = ["net"]
+default = [ "net" ]
 # `update` and `pin`, plus everything they download and hash
 # with. Without it the binary skips compiling `pins`, `upstream`, ring's C, and
 # rustls.
-net = ["dep:pins", "up/http"]
-
-[dependencies]
-anyhow.workspace = true
-clap.workspace = true
-clap_complete.workspace = true
-clean = { workspace = true, features = ["live"] }
-purge = { workspace = true, features = ["live"] }
-doctor = { workspace = true, features = ["system"] }
-init.workspace = true
-pins = { workspace = true, optional = true }
-reap.workspace = true
-analyze = { workspace = true, features = ["live"] }
-uninstall = { workspace = true, features = ["live"] }
-up = { workspace = true, features = ["live"] }
+net     = [ "dep:pins", "up/http" ]
 
 [lints]
 workspace = true

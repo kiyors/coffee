@@ -1,36 +1,36 @@
 [package]
-name = "doctor"
-description = "`coffee doctor`: check project toolchains and (with `system`) machine maintenance health"
-version.workspace = true
-edition.workspace = true
+name                   = "doctor"
+version.workspace      = true
+edition.workspace      = true
 rust-version.workspace = true
-license.workspace = true
-publish.workspace = true
+description            = "`coffee doctor`: check project toolchains and (with `system`) machine maintenance health"
+license.workspace      = true
+publish.workspace      = true
+
+[dependencies]
+analyze              = { workspace = true, optional = true }
+anyhow.workspace     = true
+clap                 = { workspace = true, optional = true }
+clean                = { workspace = true, optional = true }
+common.workspace     = true
+reap                 = { workspace = true, optional = true }
+serde_json.workspace = true
+sysinfo              = { workspace = true, optional = true }
+toml.workspace       = true
+ui                   = { workspace = true, optional = true }
 
 # Nothing here may reach the network: it is part of the user
 # build that a bare `nix run github:kiyors/coffee` compiles.
 [features]
 default = []
-system = [
+system  = [
+  "dep:analyze",
   "dep:clap",
   "dep:clean",
   "dep:reap",
-  "dep:analyze",
   "dep:sysinfo",
   "dep:ui",
 ]
-
-[dependencies]
-anyhow.workspace = true
-clap = { workspace = true, optional = true }
-clean = { workspace = true, optional = true }
-common.workspace = true
-reap = { workspace = true, optional = true }
-serde_json.workspace = true
-analyze = { workspace = true, optional = true }
-sysinfo = { workspace = true, optional = true }
-toml.workspace = true
-ui = { workspace = true, optional = true }
 
 [lints]
 workspace = true

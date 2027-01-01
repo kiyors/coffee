@@ -1,24 +1,24 @@
 [package]
-name = "ui"
-description = "Terminal output helpers, formatting, tables, and colors for coffee"
-version.workspace = true
-edition.workspace = true
+name                   = "ui"
+version.workspace      = true
+edition.workspace      = true
 rust-version.workspace = true
-license.workspace = true
-publish.workspace = true
+description            = "Terminal output helpers, formatting, tables, and colors for coffee"
+license.workspace      = true
+publish.workspace      = true
+
+[dependencies]
+colored.workspace              = true
+crossterm                      = { workspace = true, optional = true }
+serde.workspace                = true
+serde_json.workspace           = true
+unicode-segmentation.workspace = true
+unicode-width.workspace        = true
 
 [features]
 default = []
 # Optional live stderr terminal driver; keeps non-live builds free of crossterm.
-live = ["dep:crossterm"]
-
-[dependencies]
-colored.workspace = true
-crossterm = { workspace = true, optional = true }
-serde.workspace = true
-serde_json.workspace = true
-unicode-segmentation.workspace = true
-unicode-width.workspace = true
+live    = [ "dep:crossterm" ]
 
 [lints]
 workspace = true

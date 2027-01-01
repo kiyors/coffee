@@ -1,29 +1,33 @@
 [package]
-name = "up"
-description = "`coffee up`: update self-maintained Nix packages (pkgs/) and overlays (overlays/)"
-version.workspace = true
-edition.workspace = true
+name                   = "up"
+version.workspace      = true
+edition.workspace      = true
 rust-version.workspace = true
-license.workspace = true
-publish.workspace = true
+description            = "`coffee up`: update self-maintained Nix packages (pkgs/) and overlays (overlays/)"
+license.workspace      = true
+publish.workspace      = true
+
+[dependencies]
+clap.workspace       = true
+common               = { workspace = true, features = [ "sri" ] }
+crossterm            = {
+  workspace = true,
+  features  = [
+    "bracketed-paste",
+    "events",
+  ],
+  optional  = true
+}
+serde_json.workspace = true
+ui.workspace         = true
+upstream             = { workspace = true, optional = true }
 
 [features]
 default = []
 # Use `upstream::http` (ureq + retries + GITHUB_TOKEN) instead of shelling out to `curl`.
-http = ["dep:upstream"]
+http    = [ "dep:upstream" ]
 # Enable full-screen interactive update picker (crossterm).
-live = ["dep:crossterm"]
-
-[dependencies]
-clap.workspace = true
-common = { workspace = true, features = ["sri"] }
-crossterm = { workspace = true, optional = true, features = [
-  "events",
-  "bracketed-paste",
-] }
-serde_json.workspace = true
-ui.workspace = true
-upstream = { workspace = true, optional = true }
+live    = [ "dep:crossterm" ]
 
 [lints]
 workspace = true

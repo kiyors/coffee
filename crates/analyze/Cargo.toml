@@ -1,28 +1,32 @@
 [package]
-name = "analyze"
-description = "`coffee analyze`: interactive disk usage explorer, JSON reports, and largest-directory accounting"
-version.workspace = true
-edition.workspace = true
+name                   = "analyze"
+version.workspace      = true
+edition.workspace      = true
 rust-version.workspace = true
-license.workspace = true
-publish.workspace = true
+description            = "`coffee analyze`: interactive disk usage explorer, JSON reports, and largest-directory accounting"
+license.workspace      = true
+publish.workspace      = true
+
+[dependencies]
+clap.workspace       = true
+clean-core.workspace = true
+crossterm            = {
+  workspace = true,
+  features  = [
+    "bracketed-paste",
+    "events",
+  ],
+  optional  = true
+}
+serde.workspace      = true
+serde_json.workspace = true
+sysinfo.workspace    = true
+ui.workspace         = true
 
 [features]
 default = []
 # Enable live progress animation and interactive terminal explorer (`coffee analyze`).
-live = ["dep:crossterm", "ui/live"]
-
-[dependencies]
-clap.workspace = true
-clean-core.workspace = true
-crossterm = { workspace = true, optional = true, features = [
-  "events",
-  "bracketed-paste",
-] }
-serde.workspace = true
-serde_json.workspace = true
-sysinfo.workspace = true
-ui.workspace = true
+live    = [ "dep:crossterm", "ui/live" ]
 
 [lints]
 workspace = true

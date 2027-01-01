@@ -1,4 +1,4 @@
 [package]
-name = "blaze-check"
+name    = "blaze-check"
 version = "0.1.0"
 edition = "2021"
