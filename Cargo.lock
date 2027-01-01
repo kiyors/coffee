@@ -2616,6 +2616,7 @@ version = "0.7.1"
 dependencies = [
  "clap",
  "common",
+ "crossterm",
  "serde_json",
  "ui",
  "upstream",

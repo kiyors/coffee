@@ -1,11 +1,16 @@
-//! `coffee up` — update self-maintained Nix packages (`pkgs/`) and overlays (`overlays/`).
+//! `coffee up` — update flake inputs (`flake.lock`), packages (`pkgs/`), and overlays (`overlays/`).
 //!
 //! Uses `serde_json` and `common::sri` from the workspace; with the optional
-//! `http` feature it fetches GitHub metadata via `upstream::http`.
+//! `http` feature it fetches GitHub metadata via `upstream::http`, and with
+//! `live` it renders the full-screen interactive selector.
 
+mod flake;
 mod lexer;
+#[cfg(feature = "live")]
+mod selector;
 mod version;
 
+use flake::{FlakeCheck, FlakeSource, FlakeUpdateOutcome};
 use lexer::{tokenize_nix, Token};
 use version::compare_versions;
 
@@ -23,7 +28,7 @@ const FAKE_SRI_HASH: &str = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 /// Arguments for `coffee up`.
 #[derive(Debug, Args)]
 pub struct UpArgs {
-    /// Specific package or overlay names to update (defaults to all)
+    /// Specific flake inputs, packages, overlays, or `flake` to update (defaults to all)
     #[arg(value_name = "TARGET")]
     pub targets: Vec<String>,
 
@@ -32,12 +37,28 @@ pub struct UpArgs {
     pub repo: Option<PathBuf>,
 
     /// Limit updates to `pkgs/`
-    #[arg(long, default_value_t = false, conflicts_with = "overlays_only")]
+    #[arg(
+        long,
+        default_value_t = false,
+        conflicts_with_all = ["overlays_only", "flake_only"]
+    )]
     pub pkgs_only: bool,
 
     /// Limit updates to `overlays/`
-    #[arg(long, default_value_t = false, conflicts_with = "pkgs_only")]
+    #[arg(
+        long,
+        default_value_t = false,
+        conflicts_with_all = ["pkgs_only", "flake_only"]
+    )]
     pub overlays_only: bool,
+
+    /// Limit updates to `flake.lock` inputs
+    #[arg(
+        long,
+        default_value_t = false,
+        conflicts_with_all = ["pkgs_only", "overlays_only"]
+    )]
+    pub flake_only: bool,
 
     /// Skip entries commented out in `pkgs/default.nix` or `overlays/default.nix`
     #[arg(long, default_value_t = false)]
@@ -47,7 +68,7 @@ pub struct UpArgs {
     #[arg(long, default_value_t = false)]
     pub build: bool,
 
-    /// Skip confirmation prompt and update all outdated packages
+    /// Skip confirmation prompt and update all outdated items
     #[arg(short = 'y', long, default_value_t = false)]
     pub yes: bool,
 
@@ -60,9 +81,10 @@ pub struct UpArgs {
     pub quiet: bool,
 }
 
-/// Which repository directory a `.nix` file lives under.
+/// Which repository source an update entry comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Section {
+    Flake,
     Packages,
     Overlays,
 }
@@ -70,6 +92,7 @@ pub enum Section {
 impl Section {
     fn dir_name(self) -> &'static str {
         match self {
+            Section::Flake => "flake",
             Section::Packages => "pkgs",
             Section::Overlays => "overlays",
         }
@@ -77,8 +100,18 @@ impl Section {
 
     fn label(self) -> &'static str {
         match self {
+            Section::Flake => "flake",
             Section::Packages => "pkgs",
             Section::Overlays => "overlay",
+        }
+    }
+
+    #[cfg(feature = "live")]
+    fn sort_rank(self) -> u8 {
+        match self {
+            Section::Flake => 0,
+            Section::Packages => 1,
+            Section::Overlays => 2,
         }
     }
 }
@@ -138,6 +171,7 @@ struct GitHubSource {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum SourceKind {
     Local,
+    FlakeInput(FlakeSource),
     FetchUrl {
         owner: String,
         repo: String,
@@ -190,8 +224,22 @@ struct UpdateCandidate {
     spec: NixPackageSpec,
     current_version: String,
     latest_version: String,
-    version_span: Span,
-    release: UpstreamRelease,
+    version_span: Option<Span>,
+    release: Option<UpstreamRelease>,
+}
+
+impl UpdateCandidate {
+    #[cfg(feature = "live")]
+    fn detail(&self) -> String {
+        match &self.spec.source {
+            SourceKind::FlakeInput(src) => src.display_source(),
+            SourceKind::FetchFromGitHub { github, .. } => {
+                format!("{}/{}", github.owner, github.repo)
+            }
+            SourceKind::FetchUrl { owner, repo, .. } => format!("{owner}/{repo}"),
+            SourceKind::Local => self.spec.path.display().to_string(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -253,12 +301,14 @@ pub fn run(args: &UpArgs) -> bool {
     };
 
     if specs.is_empty() {
-        out.warn("No matching packages or overlays found.");
+        out.warn("No matching flake inputs, packages, or overlays found.");
         return true;
     }
 
     if !args.dry_run && tool::which("nix").is_none() {
-        out.fatal("coffee: `nix` is not on PATH — required to compute or verify hashes.");
+        out.fatal(
+            "coffee: `nix` is not on PATH — required to update flake inputs or compute hashes.",
+        );
         return false;
     }
 
@@ -272,8 +322,8 @@ pub fn run(args: &UpArgs) -> bool {
     let mut results: Vec<Option<PackageResult>> = vec![None; specs.len()];
     let mut candidates: Vec<(usize, UpdateCandidate)> = Vec::new();
 
-    for (idx, spec) in specs.iter().enumerate() {
-        match check_package(spec, &out) {
+    for (idx, (spec, explicit_target)) in specs.iter().enumerate() {
+        match check_package(spec, *explicit_target, &out) {
             CheckStatus::SkippedLocal => {
                 results[idx] = Some(PackageResult {
                     section: spec.section,
@@ -333,9 +383,7 @@ pub fn run(args: &UpArgs) -> bool {
         let selected_positions: HashSet<usize> = if args.yes {
             (0..candidates.len()).collect()
         } else if args.quiet {
-            out.fatal(
-                "coffee: cannot prompt for package selection in --quiet mode without `--yes`",
-            );
+            out.fatal("coffee: cannot prompt for update selection in --quiet mode without `--yes`");
             return false;
         } else if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
             out.fatal(
@@ -344,14 +392,21 @@ pub fn run(args: &UpArgs) -> bool {
             return false;
         } else {
             let items: Vec<&UpdateCandidate> = candidates.iter().map(|(_, c)| c).collect();
-            match prompt_selection(&items, &out) {
-                Ok(chosen) => chosen.into_iter().collect(),
+            match select_updates(&items, &out) {
+                Ok(Some(chosen)) => chosen.into_iter().collect(),
+                Ok(None) => {
+                    out.note("Update cancelled; no files were changed.");
+                    return true;
+                }
                 Err(err) => {
                     out.fatal(format!("coffee: {err}"));
                     return false;
                 }
             }
         };
+
+        let mut selected_flake: Vec<(usize, UpdateCandidate)> = Vec::new();
+        let mut selected_nix: Vec<(usize, UpdateCandidate)> = Vec::new();
 
         for (pos, (idx, cand)) in candidates.into_iter().enumerate() {
             if !selected_positions.contains(&pos) {
@@ -374,6 +429,65 @@ pub fn run(args: &UpArgs) -> bool {
                 continue;
             }
 
+            if cand.spec.section == Section::Flake {
+                selected_flake.push((idx, cand));
+            } else {
+                selected_nix.push((idx, cand));
+            }
+        }
+
+        if !selected_flake.is_empty() {
+            let names: Vec<String> = selected_flake
+                .iter()
+                .map(|(_, c)| c.spec.stem.clone())
+                .collect();
+            match flake::apply_flake_updates(&repo_root, &names, &out) {
+                Ok(outcomes) => {
+                    for (idx, cand) in selected_flake {
+                        let outcome = match outcomes.get(&cand.spec.stem) {
+                            Some(FlakeUpdateOutcome::Updated { from, to }) => {
+                                out.ok(format!("{} [flake]: {from} -> {to}", cand.spec.stem));
+                                Outcome::Updated {
+                                    from: from.clone(),
+                                    to: to.clone(),
+                                }
+                            }
+                            Some(FlakeUpdateOutcome::UpToDate { version }) => {
+                                out.ok(format!(
+                                    "{} [flake] is up to date ({version})",
+                                    cand.spec.stem
+                                ));
+                                Outcome::UpToDate {
+                                    version: version.clone(),
+                                }
+                            }
+                            None => Outcome::UpToDate {
+                                version: cand.current_version,
+                            },
+                        };
+                        results[idx] = Some(PackageResult {
+                            section: cand.spec.section,
+                            name: cand.spec.stem,
+                            active: cand.spec.active,
+                            outcome,
+                        });
+                    }
+                }
+                Err(err) => {
+                    for (idx, cand) in selected_flake {
+                        out.failure(format!("{} [flake]: {err}", cand.spec.stem));
+                        results[idx] = Some(PackageResult {
+                            section: cand.spec.section,
+                            name: cand.spec.stem,
+                            active: cand.spec.active,
+                            outcome: Outcome::Failed(err.clone()),
+                        });
+                    }
+                }
+            }
+        }
+
+        for (idx, cand) in selected_nix {
             let outcome = apply_update(&repo_root, &cand, args, &out);
             if let Outcome::Failed(ref err) = outcome {
                 out.failure(format!(
@@ -399,27 +513,41 @@ pub fn run(args: &UpArgs) -> bool {
         .any(|r| matches!(r.outcome, Outcome::Failed(_)))
 }
 
+fn select_updates(
+    candidates: &[&UpdateCandidate],
+    out: &Printer,
+) -> Result<Option<Vec<usize>>, String> {
+    #[cfg(feature = "live")]
+    if !ui::style::term_is_dumb_from_env() {
+        let color = ui::color_enabled(ui::ColorStream::Stderr, false);
+        return selector::choose(candidates, color)
+            .map_err(|err| format!("interactive selector failed: {err}"));
+    }
+
+    prompt_selection(candidates, out).map(Some)
+}
+
 fn find_repo_root(explicit: Option<&Path>) -> Result<PathBuf, String> {
     if let Some(path) = explicit {
-        if is_dotfiles_root(path) {
+        if is_dotfiles_root(path) || has_flake(path) {
             return Ok(path.to_path_buf());
         }
         return Err(format!(
-            "{} does not contain `pkgs/` or `overlays/`",
+            "{} does not contain `flake.nix`, `pkgs/`, or `overlays/`",
             path.display()
         ));
     }
 
     if let Ok(env_dir) = std::env::var("DOTFILES_DIR") {
         let path = PathBuf::from(env_dir);
-        if is_dotfiles_root(&path) {
+        if is_dotfiles_root(&path) || has_flake(&path) {
             return Ok(path);
         }
     }
 
     if let Ok(cwd) = std::env::current_dir() {
         for ancestor in cwd.ancestors() {
-            if ancestor.join("flake.nix").is_file() && is_dotfiles_root(ancestor) {
+            if has_flake(ancestor) && is_dotfiles_root(ancestor) {
                 return Ok(ancestor.to_path_buf());
             }
         }
@@ -427,7 +555,7 @@ fn find_repo_root(explicit: Option<&Path>) -> Result<PathBuf, String> {
 
     if let Ok(home) = std::env::var("HOME") {
         let path = PathBuf::from(home).join("dotfiles");
-        if is_dotfiles_root(&path) {
+        if is_dotfiles_root(&path) || has_flake(&path) {
             return Ok(path);
         }
     }
@@ -442,13 +570,23 @@ fn is_dotfiles_root(path: &Path) -> bool {
     path.join("pkgs").is_dir() || path.join("overlays").is_dir()
 }
 
-fn discover_packages(repo_root: &Path, args: &UpArgs) -> Result<Vec<NixPackageSpec>, String> {
+fn has_flake(path: &Path) -> bool {
+    path.join("flake.nix").is_file()
+}
+
+fn discover_packages(
+    repo_root: &Path,
+    args: &UpArgs,
+) -> Result<Vec<(NixPackageSpec, bool)>, String> {
     let mut all_specs = Vec::new();
 
-    if !args.overlays_only {
+    if !args.pkgs_only && !args.overlays_only {
+        collect_flake_inputs(repo_root, &mut all_specs)?;
+    }
+    if !args.overlays_only && !args.flake_only {
         collect_section(repo_root, Section::Packages, &mut all_specs)?;
     }
-    if !args.pkgs_only {
+    if !args.pkgs_only && !args.flake_only {
         collect_section(repo_root, Section::Overlays, &mut all_specs)?;
     }
 
@@ -457,10 +595,10 @@ fn discover_packages(repo_root: &Path, args: &UpArgs) -> Result<Vec<NixPackageSp
     }
 
     if args.targets.is_empty() {
-        return Ok(all_specs);
+        return Ok(all_specs.into_iter().map(|spec| (spec, false)).collect());
     }
 
-    let mut matched = Vec::new();
+    let mut matched: Vec<(NixPackageSpec, bool)> = Vec::new();
     let mut unmatched = Vec::new();
 
     for query in &args.targets {
@@ -476,10 +614,17 @@ fn discover_packages(repo_root: &Path, args: &UpArgs) -> Result<Vec<NixPackageSp
                 || qualified == q
                 || section_qualified == q
             {
-                if !matched.iter().any(|m: &NixPackageSpec| m.path == spec.path) {
-                    matched.push(spec.clone());
-                }
+                push_unique_match(&mut matched, spec, true);
                 found = true;
+            }
+        }
+        // `co up flake` selects every flake.lock input when no package/overlay is named `flake`.
+        if !found && q == "flake" {
+            for spec in &all_specs {
+                if spec.section == Section::Flake {
+                    push_unique_match(&mut matched, spec, false);
+                    found = true;
+                }
             }
         }
         if !found {
@@ -493,13 +638,52 @@ fn discover_packages(repo_root: &Path, args: &UpArgs) -> Result<Vec<NixPackageSp
             .map(|s| format!("{}/{}", s.section.dir_name(), s.stem))
             .collect();
         return Err(format!(
-            "unknown package/overlay target(s): {} (available: {})",
+            "unknown flake input, package, or overlay target(s): {} (available: {})",
             unmatched.join(", "),
             available.join(", ")
         ));
     }
 
     Ok(matched)
+}
+
+fn push_unique_match(
+    matched: &mut Vec<(NixPackageSpec, bool)>,
+    spec: &NixPackageSpec,
+    explicit: bool,
+) {
+    if let Some((_, existing_explicit)) = matched
+        .iter_mut()
+        .find(|(m, _)| m.section == spec.section && m.stem == spec.stem && m.path == spec.path)
+    {
+        *existing_explicit |= explicit;
+    } else {
+        matched.push((spec.clone(), explicit));
+    }
+}
+
+fn collect_flake_inputs(repo_root: &Path, out: &mut Vec<NixPackageSpec>) -> Result<(), String> {
+    let lock_path = repo_root.join("flake.lock");
+    if !lock_path.is_file() {
+        return Ok(());
+    }
+    let content = std::fs::read_to_string(&lock_path)
+        .map_err(|err| format!("failed to read {}: {err}", lock_path.display()))?;
+    let inputs = flake::parse_flake_lock(&content)?;
+    for (name, source) in inputs {
+        let version = source.locked_rev().map(flake::short_rev);
+        out.push(NixPackageSpec {
+            section: Section::Flake,
+            stem: name.clone(),
+            pname: name,
+            path: lock_path.clone(),
+            active: true,
+            version,
+            version_span: None,
+            source: SourceKind::FlakeInput(source),
+        });
+    }
+    Ok(())
 }
 
 fn collect_section(
@@ -1023,9 +1207,31 @@ enum CheckStatus {
     Failed(String),
 }
 
-fn check_package(spec: &NixPackageSpec, out: &Printer) -> CheckStatus {
+fn check_package(spec: &NixPackageSpec, explicit_target: bool, out: &Printer) -> CheckStatus {
     let (owner, repo, tag_prefix) = match &spec.source {
         SourceKind::Local => return CheckStatus::SkippedLocal,
+        SourceKind::FlakeInput(source) => {
+            return match flake::check_flake_input(
+                &spec.stem,
+                source,
+                explicit_target,
+                &fetch_github_json,
+                out,
+            ) {
+                FlakeCheck::SkippedLocal => CheckStatus::SkippedLocal,
+                FlakeCheck::UpToDate { version } => CheckStatus::UpToDate { version },
+                FlakeCheck::Outdated { current, latest } => {
+                    CheckStatus::Outdated(Box::new(UpdateCandidate {
+                        spec: spec.clone(),
+                        current_version: current,
+                        latest_version: latest,
+                        version_span: None,
+                        release: None,
+                    }))
+                }
+                FlakeCheck::Failed(err) => CheckStatus::Failed(err),
+            };
+        }
         SourceKind::FetchUrl {
             owner,
             repo,
@@ -1073,8 +1279,8 @@ fn check_package(spec: &NixPackageSpec, out: &Printer) -> CheckStatus {
         spec: spec.clone(),
         current_version: current_version.to_string(),
         latest_version,
-        version_span,
-        release,
+        version_span: Some(version_span),
+        release: Some(release),
     }))
 }
 
@@ -1250,25 +1456,36 @@ fn parse_selection(input: &str, choices: &[(&str, &str)]) -> Result<Vec<usize>, 
 fn apply_update(repo_root: &Path, cand: &UpdateCandidate, args: &UpArgs, out: &Printer) -> Outcome {
     let spec = &cand.spec;
     let update_result = match &spec.source {
-        SourceKind::Local => return Outcome::SkippedLocal,
-        SourceKind::FetchUrl { entries, .. } => update_fetchurl(
-            spec,
-            cand.version_span,
-            &cand.current_version,
-            &cand.latest_version,
-            entries,
-            &cand.release,
-            out,
-        ),
-        SourceKind::FetchFromGitHub { github, extra_fods } => update_fetch_from_github(
-            repo_root,
-            spec,
-            cand.version_span,
-            &cand.latest_version,
-            github,
-            extra_fods,
-            out,
-        ),
+        SourceKind::Local | SourceKind::FlakeInput(_) => return Outcome::SkippedLocal,
+        SourceKind::FetchUrl { entries, .. } => {
+            let (Some(version_span), Some(release)) = (cand.version_span, cand.release.as_ref())
+            else {
+                return Outcome::Failed("missing release metadata for fetchurl update".to_string());
+            };
+            update_fetchurl(
+                spec,
+                version_span,
+                &cand.current_version,
+                &cand.latest_version,
+                entries,
+                release,
+                out,
+            )
+        }
+        SourceKind::FetchFromGitHub { github, extra_fods } => {
+            let Some(version_span) = cand.version_span else {
+                return Outcome::Failed("missing version span for GitHub update".to_string());
+            };
+            update_fetch_from_github(
+                repo_root,
+                spec,
+                version_span,
+                &cand.latest_version,
+                github,
+                extra_fods,
+                out,
+            )
+        }
     };
 
     if let Err(err) = update_result {
@@ -1484,17 +1701,21 @@ fn nix_string_literal(s: &str) -> String {
     out
 }
 
-fn nix_drv_expr(repo_root: &Path, spec: &NixPackageSpec) -> String {
+fn nix_drv_expr(repo_root: &Path, spec: &NixPackageSpec) -> Result<String, String> {
     let root = nix_string_literal(&repo_root.to_string_lossy());
     let file = nix_string_literal(&spec.path.to_string_lossy());
     let pname = nix_string_literal(&spec.pname);
     match spec.section {
-        Section::Packages => format!(
+        Section::Packages => Ok(format!(
             "let f = builtins.getFlake {root}; pkgs = f.lib.mkPkgs builtins.currentSystem; in pkgs.callPackage (builtins.toPath {file}) {{ }}"
-        ),
-        Section::Overlays => format!(
+        )),
+        Section::Overlays => Ok(format!(
             "let f = builtins.getFlake {root}; pkgs = f.lib.mkPkgs builtins.currentSystem; o = import (builtins.toPath {file}) pkgs pkgs; in o.{pname} or (builtins.head (builtins.attrValues o))"
-        ),
+        )),
+        Section::Flake => Err(format!(
+            "cannot build flake input `{}` as a package derivation",
+            spec.stem
+        )),
     }
 }
 
@@ -1503,7 +1724,7 @@ fn resolve_fod_hash(
     spec: &NixPackageSpec,
     attr: FodAttr,
 ) -> Result<Option<String>, String> {
-    let base_expr = nix_drv_expr(repo_root, spec);
+    let base_expr = nix_drv_expr(repo_root, spec)?;
     let expr = format!(
         "let d = ({base_expr}); in if d ? {a} then d.{a} else throw \"__COFFEE_MISSING_ATTR__\"",
         a = attr.nix_attr()
@@ -1532,7 +1753,7 @@ fn build_derivation(
     spec: &NixPackageSpec,
     attr: Option<FodAttr>,
 ) -> Result<(), String> {
-    let base_expr = nix_drv_expr(repo_root, spec);
+    let base_expr = nix_drv_expr(repo_root, spec)?;
     let expr = match attr {
         Some(a) => format!("({base_expr}).{}", a.nix_attr()),
         None => base_expr,
@@ -1563,6 +1784,10 @@ fn extract_nix_got_hash(stderr: &str) -> Option<String> {
         }
     }
     None
+}
+
+pub(crate) fn short_err(stderr: &str) -> String {
+    tail_error(stderr)
 }
 
 fn tail_error(stderr: &str) -> String {
@@ -1928,5 +2153,135 @@ rustPlatform.buildRustPackage {
 
         let single = [("zuse", "zuse")];
         assert_eq!(parse_selection("y", &single).unwrap(), vec![0]);
+    }
+
+    #[test]
+    fn discovers_flake_inputs_packages_and_targets() {
+        use super::{discover_packages, UpArgs};
+
+        let root = std::env::temp_dir().join(format!(
+            "coffee-up-discover-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(root.join("pkgs")).unwrap();
+        std::fs::create_dir_all(root.join("overlays")).unwrap();
+        std::fs::write(root.join("flake.nix"), "{ }").unwrap();
+        std::fs::write(
+            root.join("flake.lock"),
+            r#"{
+                "version": 7,
+                "root": "root",
+                "nodes": {
+                    "root": {
+                        "inputs": {
+                            "coffee": "coffee",
+                            "nixpkgs": "nixpkgs"
+                        }
+                    },
+                    "coffee": {
+                        "locked": {
+                            "type": "github",
+                            "owner": "kiyors",
+                            "repo": "coffee",
+                            "rev": "11111112222222"
+                        },
+                        "original": {
+                            "type": "github",
+                            "owner": "kiyors",
+                            "repo": "coffee"
+                        }
+                    },
+                    "nixpkgs": {
+                        "locked": {
+                            "type": "github",
+                            "owner": "NixOS",
+                            "repo": "nixpkgs",
+                            "rev": "33333334444444"
+                        },
+                        "original": {
+                            "type": "github",
+                            "owner": "NixOS",
+                            "repo": "nixpkgs",
+                            "ref": "nixos-unstable"
+                        }
+                    }
+                }
+            }"#,
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("pkgs/zuse.nix"),
+            r#"{ stdenv }: stdenv.mkDerivation { pname = "zuse"; version = "1.0.0"; }"#,
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("pkgs/coffee.nix"),
+            r#"{ stdenv }: stdenv.mkDerivation { pname = "coffee"; version = "0.1.0"; src = ../.; }"#,
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("overlays/rayburst.nix"),
+            r#"final: prev: { rayburst = prev.hello; }"#,
+        )
+        .unwrap();
+
+        let base =
+            |targets: Vec<&str>, pkgs_only: bool, overlays_only: bool, flake_only: bool| UpArgs {
+                targets: targets.into_iter().map(str::to_string).collect(),
+                repo: Some(root.clone()),
+                pkgs_only,
+                overlays_only,
+                flake_only,
+                active_only: false,
+                build: false,
+                yes: false,
+                dry_run: true,
+                quiet: false,
+            };
+
+        // Bare `co up` discovers flake inputs + pkgs + overlays.
+        let all = discover_packages(&root, &base(vec![], false, false, false)).unwrap();
+        assert_eq!(all.len(), 5);
+
+        // `co up coffee` matches both flake/coffee and pkgs/coffee without hiding the flake input.
+        let coffee = discover_packages(&root, &base(vec!["coffee"], false, false, false)).unwrap();
+        assert_eq!(coffee.len(), 2);
+        assert!(coffee
+            .iter()
+            .any(|(s, explicit)| s.section == Section::Flake && s.stem == "coffee" && *explicit));
+        assert!(coffee
+            .iter()
+            .any(|(s, _)| s.section == Section::Packages && s.stem == "coffee"));
+
+        // `co up zuse` selects only pkgs/zuse.
+        let zuse = discover_packages(&root, &base(vec!["zuse"], false, false, false)).unwrap();
+        assert_eq!(zuse.len(), 1);
+        assert_eq!(zuse[0].0.section, Section::Packages);
+        assert_eq!(zuse[0].0.stem, "zuse");
+
+        // `co up flake` selects all flake inputs.
+        let flake = discover_packages(&root, &base(vec!["flake"], false, false, false)).unwrap();
+        assert_eq!(flake.len(), 2);
+        assert!(flake
+            .iter()
+            .all(|(s, explicit)| s.section == Section::Flake && !*explicit));
+
+        // `--flake-only` limits discovery to flake.lock inputs.
+        let flake_only = discover_packages(&root, &base(vec![], false, false, true)).unwrap();
+        assert_eq!(flake_only.len(), 2);
+        assert!(flake_only.iter().all(|(s, _)| s.section == Section::Flake));
+
+        // Qualified `flake/coffee` picks only the flake input.
+        let qualified =
+            discover_packages(&root, &base(vec!["flake/coffee"], false, false, false)).unwrap();
+        assert_eq!(qualified.len(), 1);
+        assert_eq!(qualified[0].0.section, Section::Flake);
+        assert_eq!(qualified[0].0.stem, "coffee");
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

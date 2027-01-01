@@ -137,7 +137,7 @@ enum Command {
     /// Explore disk usage interactively or report sizes (alias: analyse)
     #[command(visible_alias = "analyse")]
     Analyze(analyze::AnalyzeArgs),
-    /// Update self-maintained Nix packages (`pkgs/`) and overlays (`overlays/`)
+    /// Update flake inputs (`flake.lock`), packages (`pkgs/`) and overlays (`overlays/`)
     Up(up::UpArgs),
     /// Generate shell completions
     GenerateCompletion(CompletionArgs),

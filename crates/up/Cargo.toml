@@ -11,10 +11,16 @@ publish.workspace = true
 default = []
 # Use `upstream::http` (ureq + retries + GITHUB_TOKEN) instead of shelling out to `curl`.
 http = ["dep:upstream"]
+# Enable full-screen interactive update picker (crossterm).
+live = ["dep:crossterm"]
 
 [dependencies]
 clap.workspace = true
 common = { workspace = true, features = ["sri"] }
+crossterm = { workspace = true, optional = true, features = [
+  "events",
+  "bracketed-paste",
+] }
 serde_json.workspace = true
 ui.workspace = true
 upstream = { workspace = true, optional = true }

@@ -26,7 +26,7 @@ pins = { workspace = true, optional = true }
 reap.workspace = true
 analyze = { workspace = true, features = ["live"] }
 uninstall = { workspace = true, features = ["live"] }
-up.workspace = true
+up = { workspace = true, features = ["live"] }
 
 [lints]
 workspace = true

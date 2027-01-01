@@ -73,6 +73,8 @@ fn maintenance_subcommands_parse_with_aliases() {
         vec!["coffee", "analyze", "--json"],
         vec!["coffee", "analyse", "/tmp", "--top", "5"],
         vec!["coffee", "up", "zuse", "-y", "-n"],
+        vec!["coffee", "up", "coffee", "--flake-only", "-n"],
+        vec!["coffee", "up", "flake"],
         vec!["coffee", "generate-completion", "zsh"],
         vec!["coffee", "doctor", "--toolchains"],
         vec!["coffee", "doctor", "--system", "--strict"],
