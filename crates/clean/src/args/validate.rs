@@ -143,7 +143,7 @@ impl CleanArgs {
                         .into(),
                 );
             }
-            let direnv = self.direnv || (full && !self.no_direnv);
+            let direnv = self.direnv;
             if self.keep_one && !direnv {
                 return Err(
                     "coffee: `--keep-one` requires `--direnv`; add `--direnv` to enable age-based direnv root pruning"

@@ -330,7 +330,7 @@ pub(super) fn run_validated(v: &ValidatedCleanPlan) -> CleanExitCode {
             let mut stderr = io::stderr();
             if engine::confirm_plan_with_color(
                 &built.plan,
-                true,
+                false,
                 prompt_color,
                 &mut reader,
                 &mut stderr,
@@ -453,7 +453,7 @@ pub(super) fn run_validated(v: &ValidatedCleanPlan) -> CleanExitCode {
                 report::resolve_color_stderr(v.no_color, config_snap.config.ui.color);
             if engine::confirm_plan_with_color(
                 &built.plan,
-                true,
+                false,
                 prompt_color,
                 &mut reader,
                 &mut stderr,

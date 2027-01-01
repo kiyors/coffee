@@ -217,7 +217,7 @@ pub struct CleanArgs {
     #[arg(long, conflicts_with_all = ["system", "all_users"])]
     pub user_only: bool,
 
-    /// Keep live direnv roots in the default plan
+    /// Keep live direnv roots (default; accepted for explicitness)
     #[arg(long, conflicts_with_all = ["direnv", "keep_one"])]
     pub no_direnv: bool,
 

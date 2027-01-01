@@ -23,7 +23,7 @@ fn cli_defaults_and_scope_constraints() {
         let full = parse_clean(&args).validate().unwrap();
         assert_eq!(full.scopes, scopes);
         let nix = full.nix.unwrap();
-        assert!(nix.system && nix.all_users && nix.direnv && !nix.no_gc);
+        assert!(nix.system && nix.all_users && !nix.direnv && !nix.no_gc);
         assert_eq!((nix.keep, nix.keep_since.as_secs()), (1, 0));
     }
 
@@ -62,6 +62,14 @@ fn cli_defaults_and_scope_constraints() {
             .scopes
             .contains(&Scope::System),
         cfg!(target_os = "macos")
+    );
+    let full_direnv = parse_clean(&["--direnv", "--keep-one"])
+        .validate()
+        .unwrap()
+        .nix
+        .unwrap();
+    assert!(
+        full_direnv.system && full_direnv.all_users && full_direnv.direnv && full_direnv.keep_one
     );
     let user = parse_clean(&["--user-only", "--no-direnv"])
         .validate()
