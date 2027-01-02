@@ -293,7 +293,7 @@ fn evaluate(env: &Env, platform: Platform, limits: Option<Limits>) -> Report {
     check_path(&mut report, env, platform, home.as_deref());
     check_tools(&mut report, env);
     if platform.is_macos {
-        check_gnu(&mut report, env);
+        check_gnu(&mut report, env, home.as_deref());
     }
     check_limits(&mut report, limits);
     if platform.is_macos {
@@ -355,34 +355,76 @@ fn check_tools(report: &mut Report, env: &Env) {
     }
 }
 
-fn check_gnu(report: &mut Report, env: &Env) {
+fn probe_gnu(path: &Path, expected: &str) -> bool {
+    let mut command = Command::new(path);
+    command.arg("--version");
+    match crate::probe(&mut command) {
+        Ok(output) if output.success => {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            stdout.contains(expected) || stderr.contains(expected)
+        }
+        _ => false,
+    }
+}
+
+fn check_gnu(report: &mut Report, env: &Env, home: Option<&Path>) {
+    // Agent shells prepend ~/.local/agent-bin, so unprefixed names resolve to
+    // GNU. Human shells deliberately keep system tools first; there, verify
+    // the shims agents will use instead of warning about the human's PATH.
+    if in_agent_session(env) {
+        let mut problems = Vec::new();
+        for (name, expected) in GNU_TOOLS {
+            let Some(path) = env.executables(name).into_iter().next() else {
+                problems.push(format!("{name} (not found)"));
+                continue;
+            };
+            if !probe_gnu(&path, expected) {
+                problems.push(format!("{name} ({})", path.display()));
+            }
+        }
+        if problems.is_empty() {
+            report.ok(
+                "gnu",
+                "GNU sed, grep, find, tar, awk, diff, patch and time are active",
+            );
+        } else {
+            report.warn("gnu", format!("not GNU: {}", problems.join(", ")));
+        }
+        return;
+    }
+
+    let Some(home) = home else {
+        report.info("gnu", "cannot check ~/.local/agent-bin without HOME");
+        return;
+    };
+    let agent_bin = home.join(".local/agent-bin");
     let mut problems = Vec::new();
     for (name, expected) in GNU_TOOLS {
-        let Some(path) = env.executables(name).into_iter().next() else {
-            problems.push(format!("{name} (not found)"));
-            continue;
-        };
-        let mut command = Command::new(&path);
-        command.arg("--version");
-        let is_gnu = match crate::probe(&mut command) {
-            Ok(output) if output.success => {
-                let stdout = String::from_utf8_lossy(&output.stdout);
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                stdout.contains(expected) || stderr.contains(expected)
-            }
-            _ => false,
-        };
-        if !is_gnu {
+        let path = agent_bin.join(name);
+        if !path.is_file() {
+            problems.push(format!("{name} (missing)"));
+        } else if !probe_gnu(&path, expected) {
             problems.push(format!("{name} ({})", path.display()));
         }
     }
     if problems.is_empty() {
         report.ok(
             "gnu",
-            "GNU sed, grep, find, tar, awk, diff, patch and time are active",
+            format!(
+                "GNU shims ready in {} (human shells keep system tools)",
+                agent_bin.display()
+            ),
         );
     } else {
-        report.warn("gnu", format!("not GNU: {}", problems.join(", ")));
+        report.warn(
+            "gnu",
+            format!(
+                "GNU shims not ready in {}: {}",
+                agent_bin.display(),
+                problems.join(", ")
+            ),
+        );
     }
 }
 
@@ -795,6 +837,38 @@ mod tests {
             .find(|entry| entry.label == "tools")
             .unwrap();
         assert!(tools.message.contains("jq"), "{:#?}", tools);
+        let gnu = report
+            .entries
+            .iter()
+            .find(|entry| entry.label == "gnu")
+            .unwrap();
+        assert!(gnu.message.contains("sed"), "{:#?}", gnu);
+    }
+
+    #[test]
+    fn gnu_check_depends_on_whether_the_shell_is_an_agent_session() {
+        let fixture = Fixture::new("gnu-shell");
+        let system_bin = fixture.root.join("system-bin");
+        fs::create_dir_all(&system_bin).unwrap();
+        write_executable(&system_bin.join("sed"), b"#!/bin/sh\necho 'BSD sed 1.0'\n");
+        let home = fixture.root.to_string_lossy().into_owned();
+        let tmp = fixture.root.join(".cache/agent-tmp");
+        let tmp = tmp.to_string_lossy().into_owned();
+        let dirs: [&Path; 2] = [&system_bin, &fixture.bin];
+
+        // Human shell: system BSD sed comes first, but the agent-bin shims
+        // are what agents use, so the check must stay green.
+        let env = fake_env(&dirs, &[("HOME", &home), ("TMPDIR", &tmp)]);
+        let report = evaluate(&env, Platform { is_macos: true }, Some(fixture.limits));
+        assert_eq!(status_of(&report, "gnu"), Status::Ok, "{report:#?}");
+
+        // Agent shell: the same ordering means sed is not GNU on PATH.
+        let env = fake_env(
+            &dirs,
+            &[("HOME", &home), ("TMPDIR", &tmp), ("AGENT_ENV", "1")],
+        );
+        let report = evaluate(&env, Platform { is_macos: true }, Some(fixture.limits));
+        assert_eq!(status_of(&report, "gnu"), Status::Warn, "{report:#?}");
         let gnu = report
             .entries
             .iter()

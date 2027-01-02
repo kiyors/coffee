@@ -67,7 +67,7 @@ Each external probe has a five-second deadline and a 256 KiB limit per output st
 
 - **PATH (macOS):** `~/.local/agent-bin` exists and is on `PATH`.
 - **Tools:** baseline utilities are on `PATH`: `git`, `rg`, `fd`, `jq`, `yq`, `gh`, `sqlite3`, `rsync`, `zstd`, `ffmpeg`, `hyperfine`, `socat`, `lsof`, `uv`, `bun`, `pnpm`, `tmux`, `cargo`, and `node`.
-- **GNU userland (macOS):** `sed`, `grep`, `find`, `tar`, `awk`, `diff`, `patch`, and `time` resolve to GNU implementations.
+- **GNU userland (macOS):** in agent shells the unprefixed `sed`, `grep`, `find`, `tar`, `awk`, `diff`, `patch`, and `time` resolve to GNU implementations; in human shells the `~/.local/agent-bin` shims are verified instead, since human shells keep system tools first.
 - **File limits:** the open-file hard limit is at least 65536 (or unlimited) and the soft limit reaches 65536 (`.zshenv` raises it).
 - **launchd maxfiles (macOS):** `launchctl limit maxfiles` reports soft and hard limits of at least 65536 (or unlimited).
 - **Cache & TMPDIR:** `~/.cache/agent-tmp` is a writable directory. `TMPDIR` under it passes; in an agent shell (`AGENT_ENV=1`, `CLAUDECODE`, `CODEX_SANDBOX`, `OPENCODE`, `T3_AGENT`, or `TERM=dumb`) a different or unset `TMPDIR` warns, while human shells get an info note.
