@@ -81,15 +81,18 @@ jobs:
           heavy=false
           scope=none
           changed=""
+          base=""
           if [ "$EVENT_NAME" = "push" ]; then
             zero_sha="0000000000000000000000000000000000000000"
             if [ -z "${BEFORE_SHA:-}" ] || [ "$BEFORE_SHA" = "$zero_sha" ]; then
               heavy=true
               scope=full
             elif git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
-              changed="$(git diff --name-only "$BEFORE_SHA" HEAD)"
+              base="$BEFORE_SHA"
+              changed="$(git diff --name-only "$base" HEAD)"
             elif git fetch --no-tags --depth=1 origin "$BEFORE_SHA" 2>/dev/null; then
-              changed="$(git diff --name-only "$BEFORE_SHA" HEAD)"
+              base="$BEFORE_SHA"
+              changed="$(git diff --name-only "$base" HEAD)"
             else
               echo "unable to fetch push base commit $BEFORE_SHA; running full checks"
               heavy=true
@@ -99,17 +102,40 @@ jobs:
             # Capture the diff explicitly so a git error fails this job instead
             # of being hidden behind process substitution and skipping checks.
             if [ -n "${BASE_SHA:-}" ] && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
-              changed="$(git diff --name-only "$BASE_SHA" HEAD)"
+              base="$BASE_SHA"
+              changed="$(git diff --name-only "$base" HEAD)"
             elif git rev-parse --verify -q HEAD^2 >/dev/null; then
               # GitHub's pull_request checkout is a merge commit whose first
               # parent is the base branch tip.
-              changed="$(git diff --name-only HEAD^1 HEAD)"
+              base="HEAD^1"
+              changed="$(git diff --name-only "$base" HEAD)"
             elif [ -n "${BASE_SHA:-}" ]; then
               git fetch --no-tags --depth=1 origin "$BASE_SHA"
-              changed="$(git diff --name-only "$BASE_SHA" HEAD)"
+              base="$BASE_SHA"
+              changed="$(git diff --name-only "$base" HEAD)"
             else
               echo "error: unable to determine pull request base commit" >&2
               exit 1
+            fi
+          fi
+
+          # Pure release version bumps pushed to main are already built by
+          # release.yaml on the matching v* tag; keep fmt-check and skip the
+          # redundant matrix build.
+          if [ "$EVENT_NAME" = "push" ] && [ "$scope" != "full" ] && [ -n "$base" ] && [ -n "$changed" ]; then
+            subject="$(git log -1 --format=%s HEAD)"
+            non_manifest="$(printf '%s\n' "$changed" | grep -Ev '^(Cargo\.toml|Cargo\.lock)$' || true)"
+            if [[ "$subject" == chore\(release\):* ]] && [ -z "$non_manifest" ]; then
+              non_version="$(
+                git diff -U0 "$base" HEAD -- Cargo.toml Cargo.lock \
+                  | grep -E '^[+-][^+-]' \
+                  | grep -Ev '^[+-]version[[:space:]]*=[[:space:]]*"[0-9]+\.[0-9]+\.[0-9]+([+-][^"]*)?"$' \
+                  || true
+              )"
+              if [ -z "$non_version" ]; then
+                echo "release version bump only; skipping build-and-test (covered by release.yaml)"
+                changed=""
+              fi
             fi
           fi
 
