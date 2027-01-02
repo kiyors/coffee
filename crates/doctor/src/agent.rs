@@ -117,9 +117,9 @@ impl Platform {
 /// The real paths are only read on NixOS; tests point these at a scratch root
 /// so the checks never depend on the host's `/proc` or NixOS generation.
 struct NixosPaths {
-    envfs_env: PathBuf,
+    envfs_probe: PathBuf,
     nix_ld: PathBuf,
-    userns: PathBuf,
+    userns_max: PathBuf,
     inotify_watches: PathBuf,
     inotify_instances: PathBuf,
     inotify_queued: PathBuf,
@@ -129,9 +129,9 @@ struct NixosPaths {
 impl NixosPaths {
     fn system() -> Self {
         Self {
-            envfs_env: PathBuf::from("/usr/bin/env"),
+            envfs_probe: PathBuf::from("/usr/bin/sh"),
             nix_ld: PathBuf::from("/run/current-system/sw/share/nix-ld/lib/ld.so"),
-            userns: PathBuf::from("/proc/sys/kernel/unprivileged_userns_clone"),
+            userns_max: PathBuf::from("/proc/sys/user/max_user_namespaces"),
             inotify_watches: PathBuf::from("/proc/sys/fs/inotify/max_user_watches"),
             inotify_instances: PathBuf::from("/proc/sys/fs/inotify/max_user_instances"),
             inotify_queued: PathBuf::from("/proc/sys/fs/inotify/max_queued_events"),
@@ -440,12 +440,14 @@ fn check_nixos(report: &mut Report, env: &Env, paths: &NixosPaths) {
         );
     }
 
-    if paths.envfs_env.is_file() {
+    // Default NixOS already links /usr/bin/env via environment.usrbinenv, so
+    // probe /usr/bin/sh, which envfs supplies from its fallback path.
+    if paths.envfs_probe.is_file() {
         report.ok(
             "envfs",
             format!(
                 "{} is available for hardcoded shebangs",
-                paths.envfs_env.display()
+                paths.envfs_probe.display()
             ),
         );
     } else {
@@ -453,7 +455,7 @@ fn check_nixos(report: &mut Report, env: &Env, paths: &NixosPaths) {
             "envfs",
             format!(
                 "{} is missing; enable services.envfs.enable",
-                paths.envfs_env.display()
+                paths.envfs_probe.display()
             ),
         );
     }
@@ -467,29 +469,39 @@ fn check_nixos(report: &mut Report, env: &Env, paths: &NixosPaths) {
         report.ok("bwrap", "bwrap is on PATH");
     }
 
-    match fs::read_to_string(&paths.userns) {
-        Ok(raw) if raw.trim() == "1" => {
-            report.ok("userns", "unprivileged user namespaces are enabled");
-        }
-        Ok(raw) if raw.trim() == "0" => {
+    // security.allowUserNamespaces = false writes user.max_user_namespaces=0.
+    match fs::read_to_string(&paths.userns_max) {
+        Ok(raw) => match raw.trim().parse::<u64>() {
+            Ok(0) => {
+                report.warn(
+                    "userns",
+                    format!(
+                        "{} is 0; bwrap needs unprivileged user namespaces",
+                        paths.userns_max.display()
+                    ),
+                );
+            }
+            Ok(_) => {
+                report.ok("userns", "unprivileged user namespaces are enabled");
+            }
+            Err(_) => {
+                report.info(
+                    "userns",
+                    format!(
+                        "could not parse {}: {}",
+                        paths.userns_max.display(),
+                        raw.trim()
+                    ),
+                );
+            }
+        },
+        Err(_) => {
             report.warn(
                 "userns",
                 format!(
-                    "{} is 0; bwrap needs unprivileged user namespaces",
-                    paths.userns.display()
+                    "{} is missing; bwrap needs unprivileged user namespaces",
+                    paths.userns_max.display()
                 ),
-            );
-        }
-        Ok(raw) => {
-            report.info(
-                "userns",
-                format!("could not parse {}: {}", paths.userns.display(), raw.trim()),
-            );
-        }
-        Err(_) => {
-            report.ok(
-                "userns",
-                "unprivileged user namespaces are not restricted by sysctl",
             );
         }
     }
@@ -987,18 +999,18 @@ mod tests {
             fs::write(agents_dir.join("org.nixos.worktree-reaper.plist"), "").unwrap();
 
             let nixos = NixosPaths {
-                envfs_env: root.join("usr/bin/env"),
+                envfs_probe: root.join("usr/bin/sh"),
                 nix_ld: root.join("run/current-system/sw/share/nix-ld/lib/ld.so"),
-                userns: root.join("proc/sys/kernel/unprivileged_userns_clone"),
+                userns_max: root.join("proc/sys/user/max_user_namespaces"),
                 inotify_watches: root.join("proc/sys/fs/inotify/max_user_watches"),
                 inotify_instances: root.join("proc/sys/fs/inotify/max_user_instances"),
                 inotify_queued: root.join("proc/sys/fs/inotify/max_queued_events"),
                 swaps: root.join("proc/swaps"),
             };
             for path in [
-                &nixos.envfs_env,
+                &nixos.envfs_probe,
                 &nixos.nix_ld,
-                &nixos.userns,
+                &nixos.userns_max,
                 &nixos.inotify_watches,
                 &nixos.inotify_instances,
                 &nixos.inotify_queued,
@@ -1008,9 +1020,9 @@ mod tests {
                     fs::create_dir_all(parent).unwrap();
                 }
             }
-            fs::write(&nixos.envfs_env, "").unwrap();
+            fs::write(&nixos.envfs_probe, "").unwrap();
             fs::write(&nixos.nix_ld, "").unwrap();
-            fs::write(&nixos.userns, "1\n").unwrap();
+            fs::write(&nixos.userns_max, "15000\n").unwrap();
             fs::write(&nixos.inotify_watches, "1048576\n").unwrap();
             fs::write(&nixos.inotify_instances, "2048\n").unwrap();
             fs::write(&nixos.inotify_queued, "65536\n").unwrap();
@@ -1259,9 +1271,9 @@ mod tests {
     fn nixos_checks_warn_when_prerequisites_are_missing() {
         let fixture = Fixture::new("nixos-missing");
         fs::remove_file(&fixture.nixos.nix_ld).unwrap();
-        fs::remove_file(&fixture.nixos.envfs_env).unwrap();
+        fs::remove_file(&fixture.nixos.envfs_probe).unwrap();
         fs::remove_file(fixture.bin.join("bwrap")).unwrap();
-        fs::write(&fixture.nixos.userns, "0\n").unwrap();
+        fs::write(&fixture.nixos.userns_max, "0\n").unwrap();
         fs::write(&fixture.nixos.inotify_watches, "65536\n").unwrap();
         fs::write(
             &fixture.nixos.swaps,
@@ -1292,6 +1304,18 @@ mod tests {
         assert!(message("userns").contains("unprivileged user namespaces"));
         assert!(message("inotify").contains("max_user_watches=65536"));
         assert!(message("zram").contains("zramSwap"));
+    }
+
+    #[test]
+    fn nixos_userns_handles_unreadable_and_unparsable_limits() {
+        let fixture = Fixture::new("nixos-userns");
+        fs::remove_file(&fixture.nixos.userns_max).unwrap();
+        let report = fixture.report_nixos();
+        assert_eq!(status_of(&report, "userns"), Status::Warn, "{report:#?}");
+
+        fs::write(&fixture.nixos.userns_max, "many\n").unwrap();
+        let report = fixture.report_nixos();
+        assert_eq!(status_of(&report, "userns"), Status::Info, "{report:#?}");
     }
 
     #[test]
