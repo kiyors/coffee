@@ -35,7 +35,7 @@ nix run github:kiyors/coffee -- doctor
 
 `coffee doctor` gives each external check five seconds and accepts up to 256 KiB each on stdout and stderr. If a tool exceeds either limit, Coffee skips its output and continues with the other checks.
 
-`coffee agent-doctor` checks the shared agent runtime instead: agent PATH and GNU userland on macOS, open-file limits and `launchd` maxfiles, writable `~/.cache/agent-tmp`, isolated `~/.cache/agent-worktrees` plus the `worktree-reaper` launch agent, and headless `agent-browser` / `agent-desktop` configuration. Pass `--strict` to exit non-zero on warnings and `--quiet` to print only warnings and failures.
+`coffee agent-doctor` checks the shared agent runtime instead: agent PATH and GNU userland on macOS, open-file limits and `launchd` maxfiles, NixOS runtime prerequisites (`nix-ld`, envfs, bubblewrap, user namespaces, inotify limits and zram swap), writable `~/.cache/agent-tmp`, isolated `~/.cache/agent-worktrees` plus the `worktree-reaper` launch agent, and headless `agent-browser` / `agent-desktop` configuration. Pass `--strict` to exit non-zero on warnings and `--quiet` to print only warnings and failures.
 
 Or initialize from a starter template (see [docs/templates.md](docs/templates.md)):
 

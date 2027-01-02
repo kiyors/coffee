@@ -3,7 +3,7 @@
 //! The language doctor explains toolchain mismatches. This companion checks
 //! the environment agents rely on before they start editing: the agent PATH
 //! and GNU userland on macOS, open-file limits, the scratch cache, isolated
-//! worktrees, and headless browser defaults.
+//! worktrees, headless browser defaults, and NixOS runtime prerequisites.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -28,6 +28,11 @@ pub struct AgentDoctorArgs {
 
 /// The soft open-file limit the shared agent environment aims for.
 const MIN_NOFILE: u64 = 65_536;
+
+/// Recommended NixOS inotify limits for parallel agents and watch-heavy builds.
+const NIXOS_INOTIFY_WATCHES: u64 = 1_048_576;
+const NIXOS_INOTIFY_INSTANCES: u64 = 2_048;
+const NIXOS_INOTIFY_QUEUED: u64 = 65_536;
 
 /// Baseline tools agents expect on PATH in every shell.
 const REQUIRED_TOOLS: &[&str] = &[
@@ -70,12 +75,67 @@ const AGENT_MARKERS: &[&str] = &["CLAUDECODE", "CODEX_SANDBOX", "OPENCODE", "T3_
 #[derive(Debug, Clone, Copy)]
 struct Platform {
     is_macos: bool,
+    is_nixos: bool,
 }
 
 impl Platform {
     fn current() -> Self {
+        let is_macos = cfg!(target_os = "macos");
         Self {
-            is_macos: cfg!(target_os = "macos"),
+            is_macos,
+            is_nixos: !is_macos && cfg!(target_os = "linux") && Path::new("/etc/NIXOS").is_file(),
+        }
+    }
+
+    #[cfg(test)]
+    fn macos() -> Self {
+        Self {
+            is_macos: true,
+            is_nixos: false,
+        }
+    }
+
+    #[cfg(test)]
+    fn linux() -> Self {
+        Self {
+            is_macos: false,
+            is_nixos: false,
+        }
+    }
+
+    #[cfg(test)]
+    fn nixos() -> Self {
+        Self {
+            is_macos: false,
+            is_nixos: true,
+        }
+    }
+}
+
+/// Filesystem probes used by the NixOS-only checks.
+///
+/// The real paths are only read on NixOS; tests point these at a scratch root
+/// so the checks never depend on the host's `/proc` or NixOS generation.
+struct NixosPaths {
+    envfs_probe: PathBuf,
+    nix_ld: PathBuf,
+    userns_max: PathBuf,
+    inotify_watches: PathBuf,
+    inotify_instances: PathBuf,
+    inotify_queued: PathBuf,
+    swaps: PathBuf,
+}
+
+impl NixosPaths {
+    fn system() -> Self {
+        Self {
+            envfs_probe: PathBuf::from("/usr/bin/sh"),
+            nix_ld: PathBuf::from("/run/current-system/sw/share/nix-ld/lib/ld.so"),
+            userns_max: PathBuf::from("/proc/sys/user/max_user_namespaces"),
+            inotify_watches: PathBuf::from("/proc/sys/fs/inotify/max_user_watches"),
+            inotify_instances: PathBuf::from("/proc/sys/fs/inotify/max_user_instances"),
+            inotify_queued: PathBuf::from("/proc/sys/fs/inotify/max_queued_events"),
+            swaps: PathBuf::from("/proc/swaps"),
         }
     }
 }
@@ -284,6 +344,15 @@ fn render(report: &Report, quiet: bool) -> String {
 }
 
 fn evaluate(env: &Env, platform: Platform, limits: Option<Limits>) -> Report {
+    evaluate_with(env, platform, limits, &NixosPaths::system())
+}
+
+fn evaluate_with(
+    env: &Env,
+    platform: Platform,
+    limits: Option<Limits>,
+    nixos: &NixosPaths,
+) -> Report {
     let mut report = Report::default();
     let home = env
         .var_os("HOME")
@@ -294,6 +363,9 @@ fn evaluate(env: &Env, platform: Platform, limits: Option<Limits>) -> Report {
     check_tools(&mut report, env);
     if platform.is_macos {
         check_gnu(&mut report, env, home.as_deref());
+    }
+    if platform.is_nixos {
+        check_nixos(&mut report, env, nixos);
     }
     check_limits(&mut report, limits);
     if platform.is_macos {
@@ -352,6 +424,164 @@ fn check_tools(report: &mut Report, env: &Env) {
             "tools",
             format!("missing from PATH: {}", missing.join(", ")),
         );
+    }
+}
+
+fn check_nixos(report: &mut Report, env: &Env, paths: &NixosPaths) {
+    if paths.nix_ld.is_file() {
+        report.ok("nix-ld", format!("{} is present", paths.nix_ld.display()));
+    } else {
+        report.warn(
+            "nix-ld",
+            format!(
+                "{} is missing; enable programs.nix-ld.enable",
+                paths.nix_ld.display()
+            ),
+        );
+    }
+
+    // Default NixOS already links /usr/bin/env via environment.usrbinenv, so
+    // probe /usr/bin/sh, which envfs supplies from its fallback path.
+    if paths.envfs_probe.is_file() {
+        report.ok(
+            "envfs",
+            format!(
+                "{} is available for hardcoded shebangs",
+                paths.envfs_probe.display()
+            ),
+        );
+    } else {
+        report.warn(
+            "envfs",
+            format!(
+                "{} is missing; enable services.envfs.enable",
+                paths.envfs_probe.display()
+            ),
+        );
+    }
+
+    if env.executables("bwrap").is_empty() {
+        report.warn(
+            "bwrap",
+            "bwrap is not on PATH; install bubblewrap for agent sandboxes",
+        );
+    } else {
+        report.ok("bwrap", "bwrap is on PATH");
+    }
+
+    // security.allowUserNamespaces = false writes user.max_user_namespaces=0.
+    match fs::read_to_string(&paths.userns_max) {
+        Ok(raw) => match raw.trim().parse::<u64>() {
+            Ok(0) => {
+                report.warn(
+                    "userns",
+                    format!(
+                        "{} is 0; bwrap needs unprivileged user namespaces",
+                        paths.userns_max.display()
+                    ),
+                );
+            }
+            Ok(_) => {
+                report.ok("userns", "unprivileged user namespaces are enabled");
+            }
+            Err(_) => {
+                report.info(
+                    "userns",
+                    format!(
+                        "could not parse {}: {}",
+                        paths.userns_max.display(),
+                        raw.trim()
+                    ),
+                );
+            }
+        },
+        Err(_) => {
+            report.warn(
+                "userns",
+                format!(
+                    "{} is missing; bwrap needs unprivileged user namespaces",
+                    paths.userns_max.display()
+                ),
+            );
+        }
+    }
+
+    check_nixos_inotify(report, paths);
+    check_nixos_zram(report, paths);
+}
+
+fn read_u64(path: &Path) -> Option<u64> {
+    fs::read_to_string(path).ok()?.trim().parse().ok()
+}
+
+fn check_nixos_inotify(report: &mut Report, paths: &NixosPaths) {
+    let limits = [
+        (
+            "max_user_watches",
+            paths.inotify_watches.as_path(),
+            NIXOS_INOTIFY_WATCHES,
+        ),
+        (
+            "max_user_instances",
+            paths.inotify_instances.as_path(),
+            NIXOS_INOTIFY_INSTANCES,
+        ),
+        (
+            "max_queued_events",
+            paths.inotify_queued.as_path(),
+            NIXOS_INOTIFY_QUEUED,
+        ),
+    ];
+    let mut values = Vec::new();
+    let mut below = Vec::new();
+    let mut unreadable = Vec::new();
+    for (name, path, minimum) in limits {
+        match read_u64(path) {
+            Some(value) => {
+                values.push(format!("{name}={value}"));
+                if value < minimum {
+                    below.push(format!("{name}={value} (want at least {minimum})"));
+                }
+            }
+            None => unreadable.push(name),
+        }
+    }
+    if !below.is_empty() {
+        report.warn(
+            "inotify",
+            format!("below recommended limits: {}", below.join(", ")),
+        );
+    } else if !unreadable.is_empty() {
+        report.info(
+            "inotify",
+            format!("could not read {}", unreadable.join(", ")),
+        );
+    } else {
+        report.ok("inotify", values.join(", "));
+    }
+}
+
+fn check_nixos_zram(report: &mut Report, paths: &NixosPaths) {
+    match fs::read_to_string(&paths.swaps) {
+        Ok(text) => {
+            let active = text.lines().skip(1).find_map(|line| {
+                let mut fields = line.split_whitespace();
+                let device = fields.next()?;
+                let kind = fields.next()?;
+                let size = fields.next()?;
+                (kind == "partition" && device.starts_with("/dev/zram"))
+                    .then(|| format!("{device} ({size})"))
+            });
+            if let Some(zram) = active {
+                report.ok("zram", format!("zram swap active: {zram}"));
+            } else {
+                report.warn(
+                    "zram",
+                    "no active zram swap; enable zramSwap for build memory spikes",
+                );
+            }
+        }
+        Err(_) => report.info("zram", format!("could not read {}", paths.swaps.display())),
     }
 }
 
@@ -729,6 +959,7 @@ mod tests {
         bin: PathBuf,
         env: Env,
         limits: Limits,
+        nixos: NixosPaths,
     }
 
     impl Fixture {
@@ -753,6 +984,7 @@ mod tests {
                 "agent-browser",
                 "agent-desktop",
                 "agent-worktree",
+                "bwrap",
             ]) {
                 write_executable(
                     &bin.join(name),
@@ -766,6 +998,40 @@ mod tests {
             fs::write(config_dir.join("config.json"), r#"{"headed": false}"#).unwrap();
             fs::write(agents_dir.join("org.nixos.worktree-reaper.plist"), "").unwrap();
 
+            let nixos = NixosPaths {
+                envfs_probe: root.join("usr/bin/sh"),
+                nix_ld: root.join("run/current-system/sw/share/nix-ld/lib/ld.so"),
+                userns_max: root.join("proc/sys/user/max_user_namespaces"),
+                inotify_watches: root.join("proc/sys/fs/inotify/max_user_watches"),
+                inotify_instances: root.join("proc/sys/fs/inotify/max_user_instances"),
+                inotify_queued: root.join("proc/sys/fs/inotify/max_queued_events"),
+                swaps: root.join("proc/swaps"),
+            };
+            for path in [
+                &nixos.envfs_probe,
+                &nixos.nix_ld,
+                &nixos.userns_max,
+                &nixos.inotify_watches,
+                &nixos.inotify_instances,
+                &nixos.inotify_queued,
+                &nixos.swaps,
+            ] {
+                if let Some(parent) = path.parent() {
+                    fs::create_dir_all(parent).unwrap();
+                }
+            }
+            fs::write(&nixos.envfs_probe, "").unwrap();
+            fs::write(&nixos.nix_ld, "").unwrap();
+            fs::write(&nixos.userns_max, "15000\n").unwrap();
+            fs::write(&nixos.inotify_watches, "1048576\n").unwrap();
+            fs::write(&nixos.inotify_instances, "2048\n").unwrap();
+            fs::write(&nixos.inotify_queued, "65536\n").unwrap();
+            fs::write(
+                &nixos.swaps,
+                "Filename\tType\tSize\tUsed\tPriority\n/dev/zram0\tpartition\t8G\t0B\t100\n",
+            )
+            .unwrap();
+
             let home = root.to_string_lossy().into_owned();
             let tmp = cache.to_string_lossy().into_owned();
             let env = fake_env(&[&bin], &[("HOME", &home), ("TMPDIR", &tmp)]);
@@ -777,11 +1043,16 @@ mod tests {
                     soft: LimitValue::Limited(65_536),
                     hard: LimitValue::Limited(524_288),
                 },
+                nixos,
             }
         }
 
         fn report(&self) -> Report {
-            evaluate(&self.env, Platform { is_macos: true }, Some(self.limits))
+            evaluate(&self.env, Platform::macos(), Some(self.limits))
+        }
+
+        fn report_nixos(&self) -> Report {
+            evaluate_with(&self.env, Platform::nixos(), Some(self.limits), &self.nixos)
         }
     }
 
@@ -859,7 +1130,7 @@ mod tests {
         // Human shell: system BSD sed comes first, but the agent-bin shims
         // are what agents use, so the check must stay green.
         let env = fake_env(&dirs, &[("HOME", &home), ("TMPDIR", &tmp)]);
-        let report = evaluate(&env, Platform { is_macos: true }, Some(fixture.limits));
+        let report = evaluate(&env, Platform::macos(), Some(fixture.limits));
         assert_eq!(status_of(&report, "gnu"), Status::Ok, "{report:#?}");
 
         // Agent shell: the same ordering means sed is not GNU on PATH.
@@ -867,7 +1138,7 @@ mod tests {
             &dirs,
             &[("HOME", &home), ("TMPDIR", &tmp), ("AGENT_ENV", "1")],
         );
-        let report = evaluate(&env, Platform { is_macos: true }, Some(fixture.limits));
+        let report = evaluate(&env, Platform::macos(), Some(fixture.limits));
         assert_eq!(status_of(&report, "gnu"), Status::Warn, "{report:#?}");
         let gnu = report
             .entries
@@ -961,7 +1232,7 @@ mod tests {
             &[&fixture.bin],
             &[("HOME", &home), ("TMPDIR", "/tmp"), ("OPENCODE", "1")],
         );
-        let report = evaluate(&env, Platform { is_macos: true }, Some(fixture.limits));
+        let report = evaluate(&env, Platform::macos(), Some(fixture.limits));
         assert_eq!(status_of(&report, "tmpdir"), Status::Warn, "{report:#?}");
     }
 
@@ -973,29 +1244,91 @@ mod tests {
             &[&fixture.bin],
             &[("HOME", &home), ("TMPDIR", "/tmp"), ("AGENT_ENV", "0")],
         );
-        let report = evaluate(&env, Platform { is_macos: true }, Some(fixture.limits));
+        let report = evaluate(&env, Platform::macos(), Some(fixture.limits));
         assert_eq!(status_of(&report, "tmpdir"), Status::Info, "{report:#?}");
 
         let env = fake_env(
             &[&fixture.bin],
             &[("HOME", &home), ("TMPDIR", "/tmp"), ("AGENT_ENV", "1")],
         );
-        let report = evaluate(&env, Platform { is_macos: true }, Some(fixture.limits));
+        let report = evaluate(&env, Platform::macos(), Some(fixture.limits));
         assert_eq!(status_of(&report, "tmpdir"), Status::Warn, "{report:#?}");
     }
 
     #[test]
-    fn macos_only_checks_are_skipped_on_linux() {
+    fn nixos_runtime_checks_pass_when_configured() {
+        let fixture = Fixture::new("nixos-ok");
+        let report = fixture.report_nixos();
+        assert_eq!(report.failures(), 0, "{report:#?}");
+        assert_eq!(report.warnings(), 0, "{report:#?}");
+        assert!(passed(&report, true), "{report:#?}");
+        for label in ["nix-ld", "envfs", "bwrap", "userns", "inotify", "zram"] {
+            assert_eq!(status_of(&report, label), Status::Ok);
+        }
+    }
+
+    #[test]
+    fn nixos_checks_warn_when_prerequisites_are_missing() {
+        let fixture = Fixture::new("nixos-missing");
+        fs::remove_file(&fixture.nixos.nix_ld).unwrap();
+        fs::remove_file(&fixture.nixos.envfs_probe).unwrap();
+        fs::remove_file(fixture.bin.join("bwrap")).unwrap();
+        fs::write(&fixture.nixos.userns_max, "0\n").unwrap();
+        fs::write(&fixture.nixos.inotify_watches, "65536\n").unwrap();
+        fs::write(
+            &fixture.nixos.swaps,
+            "Filename\tType\tSize\tUsed\tPriority\n",
+        )
+        .unwrap();
+
+        let report = fixture.report_nixos();
+        assert_eq!(report.failures(), 0, "{report:#?}");
+        assert!(!passed(&report, true), "{report:#?}");
+        assert!(passed(&report, false), "{report:#?}");
+        for label in ["nix-ld", "envfs", "bwrap", "userns", "inotify", "zram"] {
+            assert_eq!(status_of(&report, label), Status::Warn);
+        }
+
+        let message = |label: &str| {
+            report
+                .entries
+                .iter()
+                .find(|entry| entry.label == label)
+                .unwrap_or_else(|| panic!("no {label:?} entry in {report:#?}"))
+                .message
+                .as_str()
+        };
+        assert!(message("nix-ld").contains("programs.nix-ld.enable"));
+        assert!(message("envfs").contains("services.envfs.enable"));
+        assert!(message("bwrap").contains("bubblewrap"));
+        assert!(message("userns").contains("unprivileged user namespaces"));
+        assert!(message("inotify").contains("max_user_watches=65536"));
+        assert!(message("zram").contains("zramSwap"));
+    }
+
+    #[test]
+    fn nixos_userns_handles_unreadable_and_unparsable_limits() {
+        let fixture = Fixture::new("nixos-userns");
+        fs::remove_file(&fixture.nixos.userns_max).unwrap();
+        let report = fixture.report_nixos();
+        assert_eq!(status_of(&report, "userns"), Status::Warn, "{report:#?}");
+
+        fs::write(&fixture.nixos.userns_max, "many\n").unwrap();
+        let report = fixture.report_nixos();
+        assert_eq!(status_of(&report, "userns"), Status::Info, "{report:#?}");
+    }
+
+    #[test]
+    fn platform_specific_checks_are_skipped_elsewhere() {
         let fixture = Fixture::new("linux");
-        let report = evaluate(
-            &fixture.env,
-            Platform { is_macos: false },
-            Some(fixture.limits),
-        );
-        for label in ["path", "gnu", "maxfiles", "worktree", "reaper"] {
+        let report = evaluate(&fixture.env, Platform::linux(), Some(fixture.limits));
+        for label in [
+            "path", "gnu", "maxfiles", "worktree", "reaper", "nix-ld", "envfs", "bwrap", "userns",
+            "inotify", "zram",
+        ] {
             assert!(
                 report.entries.iter().all(|entry| entry.label != label),
-                "unexpected {label:?} on Linux: {report:#?}"
+                "unexpected {label:?} on non-NixOS Linux: {report:#?}"
             );
         }
         assert_eq!(report.failures(), 0, "{report:#?}");
