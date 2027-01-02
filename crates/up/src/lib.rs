@@ -773,6 +773,7 @@ enum BlockKind {
 #[derive(Debug, Default)]
 struct BlockState {
     kind: Option<BlockKind>,
+    is_src_attr: bool,
     owner: Option<String>,
     repo: Option<String>,
     tag_template: Option<String>,
@@ -781,12 +782,36 @@ struct BlockState {
 }
 
 impl BlockState {
-    fn new(kind: BlockKind) -> Self {
+    fn new(kind: BlockKind, is_src_attr: bool) -> Self {
         Self {
             kind: Some(kind),
+            is_src_attr,
             ..Self::default()
         }
     }
+}
+
+fn is_src_assignment(tokens: &[Token], lbrace_idx: usize) -> bool {
+    let mut idx = lbrace_idx.checked_sub(1).and_then(|i| i.checked_sub(1));
+    // Walk past optional attribute chain (`prev.`, `pkgs.`, ...).
+    while let Some(i) = idx {
+        if matches!(tokens.get(i), Some(Token::Dot))
+            && matches!(
+                i.checked_sub(1).and_then(|j| tokens.get(j)),
+                Some(Token::Ident(_))
+            )
+        {
+            idx = i.checked_sub(2);
+        } else {
+            break;
+        }
+    }
+    matches!(idx.and_then(|i| tokens.get(i)), Some(Token::Equals))
+        && matches!(
+            idx.and_then(|i| i.checked_sub(1))
+                .and_then(|j| tokens.get(j)),
+            Some(Token::Ident("src"))
+        )
 }
 
 fn classify_lbrace(tokens: &[Token], lbrace_idx: usize) -> BlockKind {
@@ -815,7 +840,7 @@ fn parse_nix_package(path: &Path, content: &str, section: Section, active: bool)
         .to_string();
 
     let tokens = tokenize_nix(content);
-    let mut stack = vec![BlockState::new(BlockKind::Other)];
+    let mut stack = vec![BlockState::new(BlockKind::Other, false)];
 
     let mut pname: Option<String> = None;
     let mut version: Option<String> = None;
@@ -823,6 +848,7 @@ fn parse_nix_package(path: &Path, content: &str, section: Section, active: bool)
     let mut homepage: Option<String> = None;
     let mut changelog: Option<String> = None;
     let mut github: Option<GitHubSource> = None;
+    let mut github_is_src = false;
     let mut extra_fods: Vec<FodEntry> = Vec::new();
     let mut url_entries: Vec<UrlHashEntry> = Vec::new();
 
@@ -831,13 +857,20 @@ fn parse_nix_package(path: &Path, content: &str, section: Section, active: bool)
         match &tokens[i] {
             Token::LBrace => {
                 let kind = classify_lbrace(&tokens, i);
-                stack.push(BlockState::new(kind));
+                let is_src = kind == BlockKind::FetchFromGitHub && is_src_assignment(&tokens, i);
+                stack.push(BlockState::new(kind, is_src));
                 i += 1;
             }
             Token::RBrace => {
                 if stack.len() > 1 {
                     let popped = stack.pop().expect("stack non-empty");
-                    finalize_block(popped, &mut github, &mut extra_fods, &mut url_entries);
+                    finalize_block(
+                        popped,
+                        &mut github,
+                        &mut github_is_src,
+                        &mut extra_fods,
+                        &mut url_entries,
+                    );
                 }
                 i += 1;
             }
@@ -943,12 +976,14 @@ fn parse_nix_package(path: &Path, content: &str, section: Section, active: bool)
 fn finalize_block(
     block: BlockState,
     github: &mut Option<GitHubSource>,
+    github_is_src: &mut bool,
     extra_fods: &mut Vec<FodEntry>,
     url_entries: &mut Vec<UrlHashEntry>,
 ) {
     match block.kind {
         Some(BlockKind::FetchFromGitHub) => {
-            if github.is_none() {
+            let prefer = github.is_none() || (block.is_src_attr && !*github_is_src);
+            if prefer {
                 if let (Some(owner), Some(repo), Some((hash_span, current_hash))) =
                     (block.owner, block.repo, block.hash)
                 {
@@ -959,6 +994,7 @@ fn finalize_block(
                         hash_span,
                         current_hash,
                     });
+                    *github_is_src = block.is_src_attr;
                 }
             }
         }
@@ -1771,19 +1807,51 @@ fn build_derivation(
 
 fn extract_nix_got_hash(stderr: &str) -> Option<String> {
     let clean = strip_ansi(stderr);
+    let mut specified_matches: Option<bool> = None;
+    let mut fallback: Option<String> = None;
     for line in clean.lines() {
         let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("specified:") {
+            specified_matches = Some(rest.trim() == FAKE_SRI_HASH);
+            continue;
+        }
         if let Some(rest) = trimmed.strip_prefix("got:") {
             let candidate = rest.trim();
             if candidate.starts_with("sha256-")
                 || candidate.starts_with("sha512-")
                 || candidate.starts_with("sha1-")
             {
-                return Some(candidate.to_string());
+                match specified_matches {
+                    Some(true) => return Some(candidate.to_string()),
+                    None => fallback = Some(candidate.to_string()),
+                    Some(false) => {}
+                }
             }
+            specified_matches = None;
         }
     }
-    None
+    fallback
+}
+
+fn is_noise_log_line(line: &str) -> bool {
+    if line.is_empty() || line.starts_with("@nix ") {
+        return true;
+    }
+    // Strip curl progress-bar headers and numeric meter lines emitted by Nix fetchers.
+    let stripped = line.trim_start_matches('>').trim();
+    if stripped.is_empty()
+        || stripped.starts_with("% Total")
+        || stripped.starts_with("Dload  Upload")
+        || stripped.starts_with("--:--:--")
+    {
+        return true;
+    }
+    let fields: Vec<&str> = stripped.split_whitespace().collect();
+    fields.len() >= 6
+        && fields.iter().take(6).all(|f| {
+            f.chars()
+                .all(|c| c.is_ascii_digit() || matches!(c, '.' | ':' | 'k' | 'M' | 'G' | '-'))
+        })
 }
 
 pub(crate) fn short_err(stderr: &str) -> String {
@@ -1795,7 +1863,7 @@ fn tail_error(stderr: &str) -> String {
     let lines: Vec<&str> = clean
         .lines()
         .map(str::trim)
-        .filter(|l| !l.is_empty())
+        .filter(|l| !is_noise_log_line(l))
         .collect();
     let start = lines.len().saturating_sub(6);
     let summary = lines[start..].join(" | ");
@@ -1811,9 +1879,8 @@ fn tail_error(stderr: &str) -> String {
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("drv"))
         })
     {
-        if let Some(log_lines) = cmd::tail_lines("nix", &["log", drv], 4, |l| {
-            !l.is_empty() && !l.starts_with("@nix ")
-        }) {
+        if let Some(log_lines) = cmd::tail_lines("nix", &["log", drv], 4, |l| !is_noise_log_line(l))
+        {
             if !log_lines.is_empty() {
                 return format!("{summary} [log: {}]", log_lines.join(" | "));
             }
@@ -1889,9 +1956,10 @@ fn print_summary(results: &[PackageResult], out: &Printer) {
                     ui::text::sanitize_terminal(to)
                 )),
                 Outcome::SkippedLocal => pal.dim("local (skipped)"),
-                Outcome::Failed(msg) => {
-                    pal.red(&format!("failed: {}", ui::text::sanitize_terminal(msg)))
-                }
+                Outcome::Failed(msg) => pal.red(&format!(
+                    "failed: {}",
+                    ui::text::truncate_to_width(&ui::text::sanitize_terminal(msg), 72)
+                )),
             };
             vec![
                 ui::text::sanitize_terminal(&r.name),
@@ -2106,6 +2174,59 @@ rustPlatform.buildRustPackage {
             extract_nix_got_hash(stderr).as_deref(),
             Some("sha256-ViMwZA3HsouYH7bV5BWPuNrOxT1ySfOruBRIyPrasgw=")
         );
+
+        // Ignore unrelated FOD mismatch before our FAKE_SRI_HASH mismatch.
+        let nested = "error: hash mismatch in '/nix/store/other.drv':\n  specified: sha256-OTHER======================================\n     got:    sha256-WRONG======================================\nerror: hash mismatch in '/nix/store/sesh.drv':\n  specified: sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n     got:    sha256-RIGHT======================================\n";
+        assert_eq!(
+            extract_nix_got_hash(nested).as_deref(),
+            Some("sha256-RIGHT======================================")
+        );
+    }
+
+    #[test]
+    fn prefers_src_fetch_from_github_over_helper_let_bindings() {
+        let nix = r#"
+{ fetchFromGitHub, python3Packages }:
+let
+  fastmcpSrc = fetchFromGitHub {
+    owner = "PrefectHQ";
+    repo = "fastmcp";
+    tag = "v4.0.3";
+    hash = "sha256-HELPER=";
+  };
+in
+python3Packages.buildPythonApplication rec {
+  pname = "notebooklm-mcp-cli";
+  version = "0.21.0";
+  src = fetchFromGitHub {
+    owner = "jacob-bd";
+    repo = "gemini-notebook-mcp-cli";
+    tag = "v${version}";
+    hash = "sha256-MAIN=";
+  };
+}
+"#;
+        let spec = parse_nix_package(
+            Path::new("pkgs/notebooklm-mcp-cli.nix"),
+            nix,
+            Section::Packages,
+            true,
+        );
+        let SourceKind::FetchFromGitHub { github, .. } = &spec.source else {
+            panic!("expected FetchFromGitHub");
+        };
+        assert_eq!(github.owner, "jacob-bd");
+        assert_eq!(github.repo, "gemini-notebook-mcp-cli");
+        assert_eq!(github.current_hash, "sha256-MAIN=");
+    }
+
+    #[test]
+    fn strips_curl_progress_noise_from_tail_error() {
+        let stderr = "> % Total    % Received % Xferd\n> 0      0   0      0   0      0      0      0                              0\n> curl: (22) The requested URL returned error: 404\nerror: cannot download source from any mirror\n";
+        let summary = super::tail_error(stderr);
+        assert!(summary.contains("404"));
+        assert!(!summary.contains("0      0"));
+        assert!(!summary.contains("% Total"));
     }
 
     #[test]
