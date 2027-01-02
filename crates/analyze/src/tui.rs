@@ -720,7 +720,11 @@ impl Explorer {
             if visible.is_empty() {
                 let msg = match self.report.scan_status {
                     ScanStatus::Unavailable => {
-                        "  (directory unreadable — grant Full Disk Access or check permissions)"
+                        if cfg!(target_os = "macos") {
+                            "  (directory unreadable — grant Full Disk Access or check permissions)"
+                        } else {
+                            "  (directory unreadable — check permissions)"
+                        }
                     }
                     _ if !self.filter.is_empty() => {
                         "  (no entries match filter — press Esc to clear)"
@@ -992,7 +996,7 @@ fn free_summary_for(path: &Path) -> (String, StatusTone) {
     let Some(v) = best else {
         return (String::new(), StatusTone::Info);
     };
-    let tone = if v.free_fraction() < 0.05 || v.available < 10 * 1024 * 1024 * 1024 {
+    let tone = if v.is_critical() {
         StatusTone::Err
     } else if v.is_low() {
         StatusTone::Warn
