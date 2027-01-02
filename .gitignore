@@ -3,7 +3,6 @@ result-*
 # macOS Finder metadata; it appears in every directory after browsing.
 .DS_Store
 .direnv
-.cade
 .pre-commit-config.yaml
 /fenix/
 /nix-vite-plus/

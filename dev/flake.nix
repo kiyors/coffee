@@ -67,11 +67,26 @@
               oxfmt.enable = true;
               rustfmt.enable = true;
             };
-            # treefmt-nix does not ship a tombi module yet; run it directly so
-            # Cargo.toml formatting follows tombi.toml instead of taplo.
+            # treefmt-nix does not ship a tombi module yet; run it offline so
+            # sandboxed checks never fetch schemastore, and supply the repo's
+            # tombi.toml for isolated checks where dev/ is the git root.
             settings.formatter.tombi = {
-              command = "${pkgs.tombi}/bin/tombi";
-              options = [ "format" ];
+              command = pkgs.writeShellApplication {
+                name = "tombi-format";
+                runtimeInputs = [ pkgs.tombi ];
+                text = ''
+                  export XDG_CONFIG_HOME="${
+                    pkgs.linkFarm "tombi-config" [
+                      {
+                        name = "tombi/config.toml";
+                        path = ../tombi.toml;
+                      }
+                    ]
+                  }"
+                  exec tombi format --offline "$@"
+                '';
+              };
+              options = [ ];
               includes = [ "*.toml" ];
               excludes = [
                 "crates/*/tests/fixtures/*.toml"
