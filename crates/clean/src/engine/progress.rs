@@ -7,11 +7,13 @@ use std::sync::{Arc, Mutex};
 pub(super) const PROC_TASK_ID: u64 = 1;
 
 /// Task ID for a scope's parent row.
+#[cfg(feature = "live")]
 pub(super) fn scope_task_id(scope: Scope) -> u64 {
     100 + u64::from(scope.order_rank())
 }
 
 /// Task ID for the scan child row under a scope parent.
+#[cfg(feature = "live")]
 pub(super) fn scan_task_id(scope: Scope) -> u64 {
     200 + u64::from(scope.order_rank())
 }

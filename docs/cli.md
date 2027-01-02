@@ -56,6 +56,26 @@ Each external probe has a five-second deadline and a 256 KiB limit per output st
 - **Stale Home Manager shell:** Warns if a session variable no longer present in `hm-session-vars.sh` is still exported (restart login shell / tmux / zellij).
 - **GCC as `cc` on macOS:** Reminds that `aws-lc-sys` and Objective-C build scripts require Apple clang (`/usr/bin/cc`).
 
+## `coffee up`
+
+`coffee up` (or `co up`) updates your dotfiles repository's `flake.lock` inputs alongside self-maintained packages (`pkgs/`) and overlays (`overlays/`). It resolves the repository from `--repo <PATH>`, `$DOTFILES_DIR`, an ancestor directory containing `flake.nix` and `pkgs/`/`overlays/`, or `~/dotfiles`.
+
+```sh
+co up                     # check flake.lock, pkgs/, and overlays/, then pick updates interactively
+co up -n                  # dry run: list available updates without editing files
+co up -y                  # apply all outdated updates without prompting
+co up coffee              # check and update only `coffee` (matches flake inputs, pkgs/, and overlays/)
+co up zuse                # check and update only `pkgs/zuse.nix`
+co up flake               # check and update all `flake.lock` inputs
+co up flake/coffee        # target strictly the `coffee` flake input (`pkgs/` and `overlay/` work too)
+co up --flake-only        # limit checks to `flake.lock` inputs (`--pkgs-only` / `--overlays-only` also available)
+co up --active-only       # skip entries commented out in `pkgs/default.nix` or `overlays/default.nix`
+co up --build             # run `nix build --no-link` on each updated package or overlay
+```
+
+- **Interactive picker:** On a terminal (unless `TERM=dumb`), `co up` opens a full-screen selector (`↑↓`/`jk` move, `Space` toggle, `A` toggle all visible, `I` invert, `/` live search, `S` sort by `Section`/`Name`, `Enter` apply selected, `Q`/`Esc`/`Ctrl+C` cancel). It falls back to a line prompt on dumb terminals.
+- **Batched flake updates:** Selected `flake.lock` inputs are applied in a single `nix flake update <inputs...>` call inside the repository root. GitHub inputs are checked via the commits API (respecting explicit `rev` pins) and Git inputs via `git ls-remote`; local `path` inputs and `follows` references are skipped.
+
 ## `coffee update`
 
 ```sh

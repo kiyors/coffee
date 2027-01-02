@@ -12,9 +12,9 @@
   outputs =
     { coffee, ... }:
     {
-      # Includes rustc, huacnlee/cargo, rustfmt, clippy, rust-src and
-      # rust-analyzer. `blaze = true` adds the experimental blaze on arm64
-      # systems (skipped on x86_64-linux).
+      # Includes rustc, huacnlee/cargo, rustfmt, clippy, rust-src,
+      # rust-analyzer, and tombi. `blaze = true` adds the experimental blaze on
+      # arm64 systems (skipped on x86_64-linux).
       devShells = coffee.lib.forAllSystems (system: {
         default = coffee.lib.${system}.toolchain {
           rust = {

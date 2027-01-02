@@ -253,6 +253,8 @@
               assert lib.any (package: package == inputs.coffee.packages.${system}.lean) hm.config.home.packages;
               assert lib.elem pkgs.jq hm.config.home.packages;
               assert hm.config.home.file.".cargo/config.toml".source != null;
+              assert hm.config.programs.coffee.rust.tombi;
+              assert hm.config.programs.coffee.rust.package.tombi != null;
               assert hm.config.xdg.configFile."pnpm/config.yaml".source != null;
               assert hm.config.xdg.configFile."uv/uv.toml".source != null;
               assert hm.config.home.activation ? coffeeDirs;
