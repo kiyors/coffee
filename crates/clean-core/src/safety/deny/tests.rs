@@ -139,6 +139,25 @@ fn scoped_exceptions_apply_only_when_explicitly_enabled() {
 }
 
 #[test]
+fn linux_and_nixos_sensitive_paths_are_denied() {
+    let d = deny();
+    for protected in [
+        "/run",
+        "/run/current-system/sw/bin/coffee",
+        "/Users/alice/.aws/credentials",
+        "/Users/alice/.config/sops/age/keys.txt",
+        "/Users/alice/.local/share/keyrings/login.keyring",
+        "/Users/alice/.password-store/work.gpg",
+    ] {
+        assert!(
+            d.check(Path::new(protected), DenyContext::default())
+                .is_some(),
+            "expected `{protected}` to be denied"
+        );
+    }
+}
+
+#[test]
 fn lexical_traversal_and_symlink_to_protected_path_are_denied() {
     let d = deny();
     assert!(d

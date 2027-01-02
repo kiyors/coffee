@@ -204,9 +204,10 @@ impl ProcessSnapshot {
         &self.unreadable_pids
     }
 
-    /// Apple system-agent PIDs (`/System/Library/` or `/usr/libexec/`) where
-    /// macOS denied `proc_pidfdinfo` on protected descriptors while `cwd`,
-    /// memory mappings, arguments, and all readable descriptors succeeded.
+    /// Privileged or system-protected PIDs where the OS denied part of process
+    /// inspection (SIP-restricted Apple system agents on macOS, or
+    /// kernel-restricted non-dumpable/setuid/capability-bearing processes on
+    /// Linux) while remaining readable metadata and arguments were still checked.
     pub fn restricted_system_pids(&self) -> &[u32] {
         &self.restricted_system_pids
     }
