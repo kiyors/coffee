@@ -42,6 +42,30 @@ pub fn is_dataless(stat: &EntryStat) -> bool {
     stat.is_dataless()
 }
 
+pub(crate) fn permission_denied_warning(subject: &str, verb: &str) -> String {
+    if cfg!(target_os = "macos") {
+        format!("Skipped {subject} (macOS denied access; grant Full Disk Access to {verb}).")
+    } else {
+        format!("Skipped {subject} (permission denied; check permissions to {verb}).")
+    }
+}
+
+pub(crate) fn permission_denied_exclusion(verb: &str) -> String {
+    if cfg!(target_os = "macos") {
+        format!("macOS denied access (grant Full Disk Access to {verb})")
+    } else {
+        format!("permission denied (check permissions to {verb})")
+    }
+}
+
+pub(crate) fn permission_denied_error(subject: &str, verb: &str) -> String {
+    if cfg!(target_os = "macos") {
+        format!("coffee: macOS denied access to {subject}; grant Full Disk Access to {verb}")
+    } else {
+        format!("coffee: permission denied accessing {subject}; check permissions to {verb}")
+    }
+}
+
 pub use clean_core::fs_util::{read_file_bounded, read_file_bounded_nofollow, read_string_bounded};
 
 /// A generated name alone is never authority to discard a checkout or credentials.

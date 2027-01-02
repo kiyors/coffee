@@ -47,8 +47,18 @@ impl Volume {
     }
 
     /// Whether this volume is running low enough to be worth reporting.
+    ///
+    /// Small volumes (such as an 8 GiB `/boot` ESP) use only the fractional
+    /// threshold so a nearly empty boot partition does not trigger a false warning.
     pub fn is_low(&self) -> bool {
-        self.free_fraction() < LOW_FREE_FRACTION || self.available < LOW_FREE_BYTES
+        self.free_fraction() < LOW_FREE_FRACTION
+            || (self.total >= LOW_FREE_BYTES && self.available < LOW_FREE_BYTES)
+    }
+
+    /// Whether this volume is critically low on free space.
+    pub fn is_critical(&self) -> bool {
+        self.free_fraction() < 0.05
+            || (self.total >= LOW_FREE_BYTES && self.available < LOW_FREE_BYTES / 2)
     }
 }
 
@@ -473,6 +483,25 @@ mod tests {
         assert_eq!(volume.free_fraction(), 0.0);
         assert!(volume.is_low());
         assert_eq!(volume.to_string(), "0 B free of 0 B (0%)");
+    }
+
+    #[test]
+    fn small_volumes_only_warn_by_free_fraction() {
+        let boot = Volume {
+            mount_point: "/boot".into(),
+            available: 7_900_000_000,
+            total: 8_000_000_000,
+        };
+        assert!(!boot.is_low());
+        assert!(!boot.is_critical());
+
+        let nearly_full_boot = Volume {
+            mount_point: "/boot".into(),
+            available: 500_000_000,
+            total: 8_000_000_000,
+        };
+        assert!(nearly_full_boot.is_low());
+        assert!(!nearly_full_boot.is_critical());
     }
 
     #[test]

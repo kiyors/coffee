@@ -79,17 +79,14 @@ pub fn discover_with(ctx: &CacheDiscoveryContext<'_>) -> DiscoveryOutput {
                 out.warnings.push(Warning {
                     scope: Some(Scope::Caches),
                     code: "cache-protected".into(),
-                    message: format!(
-                        "Skipped {} (macOS denied access; grant Full Disk Access to inspect).",
-                        spec.label
-                    ),
+                    message: super::permission_denied_warning(spec.label, "inspect"),
                 });
                 exclude(
                     &mut out,
                     Scope::Caches,
                     raw_root,
                     ExclusionReason::ProtectedPath,
-                    "macOS denied access (grant Full Disk Access to inspect)",
+                    super::permission_denied_exclusion("inspect"),
                 );
                 continue;
             }
@@ -160,17 +157,14 @@ pub fn discover_with(ctx: &CacheDiscoveryContext<'_>) -> DiscoveryOutput {
                     out.warnings.push(Warning {
                         scope: Some(Scope::Caches),
                         code: "cache-protected".into(),
-                        message: format!(
-                            "Skipped {} (macOS denied access; grant Full Disk Access to inspect).",
-                            spec.label
-                        ),
+                        message: super::permission_denied_warning(spec.label, "inspect"),
                     });
                     exclude(
                         &mut out,
                         Scope::Caches,
                         raw_root,
                         ExclusionReason::ProtectedPath,
-                        "macOS denied access (grant Full Disk Access to inspect)",
+                        super::permission_denied_exclusion("inspect"),
                     );
                 } else {
                     out.incomplete = true;

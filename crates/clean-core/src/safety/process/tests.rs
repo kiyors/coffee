@@ -129,6 +129,58 @@ fn live_probe_detects_child_cwd_and_open_fd() {
     );
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_proc_status_and_kernel_restriction_checks() {
+    let normal = linux::parse_proc_status(
+        "Name:\tbash\nState:\tS (sleeping)\nUid:\t1000\t1000\t1000\t1000\nGid:\t100\t100\t100\t100\nCapEff:\t0000000000000000\n",
+    )
+    .expect("normal status parses");
+    assert_eq!(normal.real_uid, 1000);
+    assert_eq!(normal.effective_uid, 1000);
+    assert_eq!(normal.real_gid, 100);
+    assert_eq!(normal.effective_gid, 100);
+    assert!(!normal.has_cap_eff);
+    assert!(!normal.is_zombie);
+
+    let setuid = linux::parse_proc_status(
+        "Name:\tfusermount3\nState:\tS (sleeping)\nUid:\t1000\t0\t0\t0\nGid:\t100\t100\t100\t100\nCapEff:\t000001ffffffffff\n",
+    )
+    .expect("setuid status parses");
+    assert_eq!(setuid.real_uid, 1000);
+    assert_eq!(setuid.effective_uid, 0);
+    assert!(setuid.has_cap_eff);
+
+    let capped = linux::parse_proc_status(
+        "Name:\tgamemoded\nState:\tS (sleeping)\nUid:\t1000\t1000\t1000\t1000\nGid:\t100\t100\t100\t100\nCapEff:\t0000000000800000\n",
+    )
+    .expect("capability status parses");
+    assert!(capped.has_cap_eff);
+
+    let setgid = linux::parse_proc_status(
+        "Name:\twrapper\nState:\tS (sleeping)\nUid:\t1000\t1000\t1000\t1000\nGid:\t100\t0\t0\t0\nCapEff:\t0000000000000000\n",
+    )
+    .expect("setgid status parses");
+    assert_eq!(setgid.real_gid, 100);
+    assert_eq!(setgid.effective_gid, 0);
+
+    let zombie = linux::parse_proc_status("State:\tZ (zombie)\nUid:\t1000\t1000\t1000\t1000\n")
+        .expect("zombie status parses");
+    assert!(zombie.is_zombie);
+    assert!(linux::parse_proc_status("State:\tS (sleeping)\n").is_none());
+
+    let dir = TestDir::new("proc-restricted");
+    let user_file = dir.path().join("exe");
+    std::fs::write(&user_file, b"").unwrap();
+    let caller_uid = crate::safety::path::current_uid();
+    assert!(!linux::is_kernel_restricted(
+        &normal, caller_uid, &user_file
+    ));
+    assert!(linux::is_kernel_restricted(&setuid, caller_uid, &user_file));
+    assert!(linux::is_kernel_restricted(&setgid, caller_uid, &user_file));
+    assert!(linux::is_kernel_restricted(&capped, caller_uid, &user_file));
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn apple_system_agent_path_check_is_strict() {

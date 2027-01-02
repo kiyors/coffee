@@ -1,7 +1,9 @@
 //! Read-only health report for this machine's maintenance setup.
 
 use clap::Args;
-use common::{cmd, tool};
+#[cfg(target_os = "macos")]
+use common::cmd;
+use common::tool;
 use reap::ReapArgs;
 use std::path::PathBuf;
 use sysinfo::System;
@@ -153,20 +155,24 @@ const TOOLS: &[ToolCheck] = &[
         name: "nh",
         required: true,
     },
+    #[cfg(target_os = "macos")]
     ToolCheck {
         name: "mo",
         required: false,
     },
+    #[cfg(target_os = "macos")]
     ToolCheck {
         name: "brew",
         required: false,
     },
+    #[cfg(target_os = "macos")]
     ToolCheck {
         name: "launchctl",
         required: false,
     },
 ];
 
+#[cfg(target_os = "macos")]
 struct AgentCheck {
     name: &'static str,
     label: &'static str,
@@ -174,6 +180,7 @@ struct AgentCheck {
     domain: &'static str,
 }
 
+#[cfg(target_os = "macos")]
 const AGENTS: &[AgentCheck] = &[
     AgentCheck {
         name: "zombie-reaper",
@@ -195,10 +202,12 @@ const AGENTS: &[AgentCheck] = &[
     },
 ];
 
+#[cfg(target_os = "macos")]
 fn uid() -> Option<String> {
     cmd::first_line("id", &["-u"])
 }
 
+#[cfg(target_os = "macos")]
 fn launchd_state(target: &str) -> Option<String> {
     cmd::capture("launchctl", &["print", target])
         .and_then(|dump| {
@@ -210,6 +219,7 @@ fn launchd_state(target: &str) -> Option<String> {
         .filter(|state| !state.is_empty())
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn is_live_state(state: Option<&str>) -> bool {
     matches!(state, Some("running" | "waiting" | "active" | "kickstart"))
 }
@@ -301,6 +311,7 @@ fn check_tmp(report: &mut Report) {
     );
 }
 
+#[cfg(target_os = "macos")]
 fn check_agents(report: &mut Report) {
     let home = std::env::var("HOME").unwrap_or_default();
     let mut cached_uid: Option<Option<String>> = None;
@@ -399,6 +410,7 @@ fn check_reap_candidates(report: &mut Report) {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn check_mole(report: &mut Report) {
     let Some(mo_bin) = tool::which("mo") else {
         report.push(
@@ -550,8 +562,10 @@ pub fn run(args: &DoctorArgs) -> bool {
 
     check_disks(&mut report);
     common::proc_exec::SignalGuard::during_probes(|| check_tools(&mut report));
+    #[cfg(target_os = "macos")]
     check_mole(&mut report);
     check_tmp(&mut report);
+    #[cfg(target_os = "macos")]
     common::proc_exec::SignalGuard::during_probes(|| check_agents(&mut report));
 
     if args.reap_candidates {

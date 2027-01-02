@@ -43,13 +43,12 @@ fn default_roots() -> Vec<PathBuf> {
     if let Ok(home) = std::env::var("HOME") {
         let home = PathBuf::from(home);
         roots.push(home.clone());
+        for relative in [".cache", ".gradle", ".npm", ".cargo", ".rustup"] {
+            roots.push(home.join(relative));
+        }
+        #[cfg(target_os = "macos")]
         for relative in [
             "Library/Caches",
-            ".cache",
-            ".gradle",
-            ".npm",
-            ".cargo",
-            ".rustup",
             "Library/Developer/Xcode/DerivedData",
             "Library/Developer/CoreSimulator",
         ] {
@@ -68,7 +67,7 @@ fn volume_line(volume: &Volume) -> String {
 
 fn volume_line_styled(volume: &Volume, pal: Palette) -> String {
     let is_low = volume.is_low();
-    let is_critical = volume.free_fraction() < 0.05 || volume.available < 10 * 1024 * 1024 * 1024;
+    let is_critical = volume.is_critical();
     let status = if is_critical {
         pal.red(glyph::FAIL)
     } else if is_low {

@@ -36,9 +36,9 @@ pub enum CleanScope {
     All,
     /// Validated Nix generation links, GC roots, and owner store GC/optimise
     Nix,
-    /// Stale macOS system caches, logs and diagnostics (requires sudo to apply)
+    /// Stale macOS system caches, logs and diagnostics (macOS only; requires sudo)
     System,
-    /// Package manager maintenance (pnpm, uv and Homebrew)
+    /// Package manager maintenance (pnpm, uv; Homebrew on macOS)
     Tools,
     /// Exact registry cache paths
     Caches,
@@ -46,13 +46,13 @@ pub enum CleanScope {
     Tmp,
     /// Loose project clutter files and Nix `result`/`result-*` symlinks
     Clutter,
-    /// App data whose owner is provably absent (Trash by default)
+    /// App data whose owner is provably absent (macOS only; Trash by default)
     Orphans,
     /// Contents of the user's Trash (prompts separately during a full clean)
     Trash,
     /// WhatsApp media and Downloads cleanup folders (prompts separately during a full clean)
     Media,
-    /// Metadata only on a validated external volume (`--path` required)
+    /// Metadata only on a validated external volume (macOS only; `--path` required)
     External,
 }
 
@@ -86,9 +86,9 @@ impl CleanScope {
 pub enum SkipTarget {
     /// Skip Nix profiles, GC roots and store GC
     Nix,
-    /// Skip macOS system caches, logs and diagnostics
+    /// Skip macOS system caches, logs and diagnostics (macOS only)
     System,
-    /// Skip package manager cleanup (pnpm, uv, Homebrew)
+    /// Skip package manager cleanup (pnpm, uv; Homebrew on macOS)
     Tools,
     /// Skip registry cache paths
     Caches,
@@ -193,7 +193,7 @@ pub struct CleanArgs {
     pub no_color: bool,
 
     /// Do not send a macOS completion notification
-    #[arg(long, default_value_t = false)]
+    #[arg(long, default_value_t = false, hide = cfg!(not(target_os = "macos")))]
     pub no_notify: bool,
 
     /// Print additional diagnostic details (exclusions, guard evidence)
@@ -201,16 +201,16 @@ pub struct CleanArgs {
     pub verbose: bool,
 
     // --- Scope-specific non-Nix options ---
-    /// External volume path (required with `external`; invalid otherwise)
-    #[arg(long, value_name = "VOLUME")]
+    /// External volume path (macOS only; required with `external`)
+    #[arg(long, value_name = "VOLUME", hide = cfg!(not(target_os = "macos")))]
     pub path: Option<PathBuf>,
 
     /// Minimum age for `tmp` entries (default: 24h, minimum: 1h)
     #[arg(long, value_name = "DURATION")]
     pub min_age: Option<String>,
 
-    /// Delete directly instead of moving to Trash (valid only with `orphans`)
-    #[arg(long, default_value_t = false)]
+    /// Delete directly instead of moving to Trash (macOS only; valid with `orphans`)
+    #[arg(long, default_value_t = false, hide = cfg!(not(target_os = "macos")))]
     pub permanent: bool,
 
     /// Skip macOS system cleanup and limit Nix pruning to your own links, without sudo

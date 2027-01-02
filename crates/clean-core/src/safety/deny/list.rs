@@ -87,6 +87,11 @@ impl Denylist {
                 label: "boot directory",
             },
             DenyRule {
+                path: PathBuf::from("/run"),
+                mode: MatchMode::SubtreeAndAncestor,
+                label: "runtime directory",
+            },
+            DenyRule {
                 path: PathBuf::from("/nix/store"),
                 mode: MatchMode::SubtreeAndAncestor,
                 label: "nix store",
@@ -188,6 +193,26 @@ impl Denylist {
                 label: "GnuPG keys",
             },
             DenyRule {
+                path: home_norm.join(".aws"),
+                mode: MatchMode::SubtreeAndAncestor,
+                label: "AWS credentials",
+            },
+            DenyRule {
+                path: home_norm.join(".config/sops"),
+                mode: MatchMode::SubtreeAndAncestor,
+                label: "SOPS secrets",
+            },
+            DenyRule {
+                path: home_norm.join(".local/share/keyrings"),
+                mode: MatchMode::SubtreeAndAncestor,
+                label: "user keyrings",
+            },
+            DenyRule {
+                path: home_norm.join(".password-store"),
+                mode: MatchMode::SubtreeAndAncestor,
+                label: "password store",
+            },
+            DenyRule {
                 path: home_norm.join(".Trash"),
                 mode: MatchMode::SubtreeAndAncestor,
                 label: "user Trash",
@@ -198,6 +223,22 @@ impl Denylist {
                 label: "user Trash",
             },
         ];
+
+        // Protect a custom `$XDG_DATA_HOME/Trash` as well (matches `resolve_user_trash_dir`).
+        if let Some(xdg_data) = std::env::var_os("XDG_DATA_HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+        {
+            let xdg_trash = normalize_lexical(&xdg_data.join("Trash"));
+            if xdg_trash != home_norm.join(".local/share/Trash") {
+                rules.push(DenyRule {
+                    path: xdg_trash,
+                    mode: MatchMode::SubtreeAndAncestor,
+                    label: "user Trash",
+                });
+            }
+        }
 
         let home_phys = resolve_physical_best_effort(&home_norm);
 

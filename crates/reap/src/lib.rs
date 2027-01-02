@@ -47,7 +47,7 @@ pub struct ReapArgs {
     pub quiet: bool,
 
     /// Do not send a macOS notification after reaping processes
-    #[arg(long, default_value_t = false)]
+    #[arg(long, default_value_t = false, hide = cfg!(not(target_os = "macos")))]
     pub no_notify: bool,
 }
 
