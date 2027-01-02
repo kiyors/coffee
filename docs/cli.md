@@ -16,6 +16,7 @@ The built-in HTTP client limits each decoded metadata response to 64 MiB. An ove
 ```sh
 nix run github:kiyors/coffee                                     # list commands
 nix run github:kiyors/coffee -- doctor                           # verify PATH and project alignment
+nix run github:kiyors/coffee -- agent-doctor                     # verify agent runtime setup
 nix run github:kiyors/coffee -- init                             # generate flake.nix from project files
 nix run github:kiyors/coffee#coffee-full -- pin rust 1.99      # rust-manifest input + sha256
 nix run github:kiyors/coffee#coffee-full -- pin node 24.11.0   # SHASUMS256.txt input + sha256
@@ -55,6 +56,23 @@ Each external probe has a five-second deadline and a 256 KiB limit per output st
 
 - **Stale Home Manager shell:** Warns if a session variable no longer present in `hm-session-vars.sh` is still exported (restart login shell / tmux / zellij).
 - **GCC as `cc` on macOS:** Reminds that `aws-lc-sys` and Objective-C build scripts require Apple clang (`/usr/bin/cc`).
+
+### Maintenance checks
+
+`coffee doctor --system` (included in the default run) also inspects the machine preservation setup: free space on writable volumes, `nix`/`nh`/`mo`/`brew`/`launchctl` availability, Mole configuration and patches, stale `/tmp` items, and registration of `org.nixos.zombie-reaper`, `org.nixos.worktree-reaper`, and `org.nixos.system-cleanup`. Use `--reap-candidates` to list processes matching the background reaper policy, `--strict` to fail on warnings, and `--quiet` for problems only.
+
+## `coffee agent-doctor`
+
+`agent-doctor` checks the environment agents rely on before they start editing, exiting non-zero on any `fail` (or on any `warn` with `--strict`). Use `--quiet` / `-q` to print only warnings and failures. It reports:
+
+- **PATH (macOS):** `~/.local/agent-bin` exists and is on `PATH`.
+- **Tools:** baseline utilities are on `PATH`: `git`, `rg`, `fd`, `jq`, `yq`, `gh`, `sqlite3`, `rsync`, `zstd`, `ffmpeg`, `hyperfine`, `socat`, `lsof`, `uv`, `bun`, `pnpm`, `tmux`, `cargo`, and `node`.
+- **GNU userland (macOS):** `sed`, `grep`, `find`, `tar`, `awk`, `diff`, `patch`, and `time` resolve to GNU implementations.
+- **File limits:** the open-file hard limit is at least 65536 (or unlimited) and the soft limit reaches 65536 (`.zshenv` raises it).
+- **launchd maxfiles (macOS):** `launchctl limit maxfiles` reports soft and hard limits of at least 65536 (or unlimited).
+- **Cache & TMPDIR:** `~/.cache/agent-tmp` is a writable directory. `TMPDIR` under it passes; in an agent shell (`AGENT_ENV=1`, `CLAUDECODE`, `CODEX_SANDBOX`, `OPENCODE`, `T3_AGENT`, or `TERM=dumb`) a different or unset `TMPDIR` warns, while human shells get an info note.
+- **Worktrees:** `~/.cache/agent-worktrees` is a real directory (never a symlink); on macOS, `agent-worktree` is on `PATH` and `~/Library/LaunchAgents/org.nixos.worktree-reaper.plist` exists.
+- **Browser & desktop:** `agent-browser` and `agent-desktop` are on `PATH`, `~/.agent-browser/config.json` is valid JSON with `"headed": false`, and `AGENT_BROWSER_HEADED` is not enabled.
 
 ## `coffee up`
 

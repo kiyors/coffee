@@ -182,6 +182,12 @@ const AGENTS: &[AgentCheck] = &[
         domain: "gui",
     },
     AgentCheck {
+        name: "worktree-reaper",
+        label: "org.nixos.worktree-reaper",
+        plist: "Library/LaunchAgents/org.nixos.worktree-reaper.plist",
+        domain: "gui",
+    },
+    AgentCheck {
         name: "system-cleanup",
         label: "org.nixos.system-cleanup",
         plist: "/Library/LaunchDaemons/org.nixos.system-cleanup.plist",

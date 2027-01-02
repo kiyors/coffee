@@ -146,7 +146,7 @@ import ./rust { inherit pkgs coffee; }
         echo 'resource "null_resource" "x" {}' > main.tf
         # A bare `coffee` lists the commands and does nothing else.
         ! $slim > help 2>&1
-        for cmd in init add doctor; do grep -qE "^  $cmd " help; done
+        for cmd in init add doctor agent-doctor; do grep -qE "^  $cmd " help; done
         ! grep -qE '^  (update|pin) ' help
         ! $full > help-full 2>&1
         for cmd in update pin; do grep -qE "^  $cmd " help-full; done
@@ -180,8 +180,11 @@ import ./rust { inherit pkgs coffee; }
           grep -q '^node_modules ' targets
           "$cli" uninstall --help > uninstall-help
           grep -q -- '--keep-data' uninstall-help
+          "$cli" agent-doctor --help > agent-doctor-help
+          grep -q -- '--strict' agent-doctor-help
+          grep -q -- '--quiet' agent-doctor-help
           "$cli" generate-completion bash > completion
-          for subcommand in clean purge uninstall; do
+          for subcommand in clean purge uninstall agent-doctor; do
             grep -q "$subcommand" completion
           done
         done

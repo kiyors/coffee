@@ -35,6 +35,8 @@ nix run github:kiyors/coffee -- doctor
 
 `coffee doctor` gives each external check five seconds and accepts up to 256 KiB each on stdout and stderr. If a tool exceeds either limit, Coffee skips its output and continues with the other checks.
 
+`coffee agent-doctor` checks the shared agent runtime instead: agent PATH and GNU userland on macOS, open-file limits and `launchd` maxfiles, writable `~/.cache/agent-tmp`, isolated `~/.cache/agent-worktrees` plus the `worktree-reaper` launch agent, and headless `agent-browser` / `agent-desktop` configuration. Pass `--strict` to exit non-zero on warnings and `--quiet` to print only warnings and failures.
+
 Or initialize from a starter template (see [docs/templates.md](docs/templates.md)):
 
 ```sh
@@ -144,25 +146,25 @@ On macOS, `uninstall` and `clean orphans` normally move items to Trash. Homebrew
 
 ### Packages (`packages.<system>.*`)
 
-| Package                 | Description                                                      |
-| ----------------------- | ---------------------------------------------------------------- |
-| `rust` (`default`)      | Stable Rust + `huacnlee/cargo`                                   |
-| `rust-nightly`          | Complete nightly Rust with Cranelift + `huacnlee/cargo`          |
-| `cargo`                 | Patched `huacnlee/cargo` standalone                              |
-| `node` / `node-current` | Node.js LTS / current + `npm` + `vp`                             |
-| `vite-plus`             | `vp` alone on Node.js LTS                                        |
-| `python` / `uv`         | Newest pinned CPython + `uv`, or `uv` alone                      |
-| `go`                    | Newest pinned Go line                                            |
-| `zig`                   | Newest pinned Zig release                                        |
-| `elm`                   | Newest pinned Elm compiler                                       |
-| `tsrs`                  | Native `tsrs` and `tsrs-lint`                                    |
-| `laravel`               | Laravel CLI (`laravel/cli`)                                      |
-| `llvm`                  | Newest official LLVM release with a build for the system         |
-| `lean`                  | Newest pinned Lean 4 release                                     |
-| `blaze`                 | Experimental `blaze` (`aarch64-linux` and `aarch64-darwin` only) |
-| `forge`                 | Experimental Forge codegen backend and shared build cache        |
-| `coffee`                | User CLI (`init`, `add`, `doctor`, and maintenance commands)     |
-| `coffee-full`           | Maintainer CLI (`coffee` plus `update` and `pin`)                |
+| Package                 | Description                                                                  |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| `rust` (`default`)      | Stable Rust + `huacnlee/cargo`                                               |
+| `rust-nightly`          | Complete nightly Rust with Cranelift + `huacnlee/cargo`                      |
+| `cargo`                 | Patched `huacnlee/cargo` standalone                                          |
+| `node` / `node-current` | Node.js LTS / current + `npm` + `vp`                                         |
+| `vite-plus`             | `vp` alone on Node.js LTS                                                    |
+| `python` / `uv`         | Newest pinned CPython + `uv`, or `uv` alone                                  |
+| `go`                    | Newest pinned Go line                                                        |
+| `zig`                   | Newest pinned Zig release                                                    |
+| `elm`                   | Newest pinned Elm compiler                                                   |
+| `tsrs`                  | Native `tsrs` and `tsrs-lint`                                                |
+| `laravel`               | Laravel CLI (`laravel/cli`)                                                  |
+| `llvm`                  | Newest official LLVM release with a build for the system                     |
+| `lean`                  | Newest pinned Lean 4 release                                                 |
+| `blaze`                 | Experimental `blaze` (`aarch64-linux` and `aarch64-darwin` only)             |
+| `forge`                 | Experimental Forge codegen backend and shared build cache                    |
+| `coffee`                | User CLI (`init`, `add`, `doctor`, `agent-doctor`, and maintenance commands) |
+| `coffee-full`           | Maintainer CLI (`coffee` plus `update` and `pin`)                            |
 
 ### Library & modules
 
@@ -198,23 +200,23 @@ settings.nixd.options.coffee.expr =
 
 ## Documentation
 
-| Guide                                              | Covers                                                             |
-| -------------------------------------------------- | ------------------------------------------------------------------ |
-| [docs/rust.md](docs/rust.md)                       | Rust toolchains, `fromToolchainFile`, components, `blaze`, `forge` |
-| [docs/node.md](docs/node.md)                       | Node.js, Vite+, `pnpm`/`yarn`/`bun`, `tsrs`                        |
-| [docs/python.md](docs/python.md)                   | CPython, freethreaded builds, `uv`, `fromPyprojectToml`            |
-| [docs/go.md](docs/go.md)                           | Go toolchains, `fromGoMod`, `GOTOOLCHAIN=local`, `buildGoModule`   |
-| [docs/zig.md](docs/zig.md)                         | Zig toolchains, `fromBuildZigZon`, `master` policy                 |
-| [docs/deno.md](docs/deno.md)                       | Deno toolchains                                                    |
-| [docs/elm.md](docs/elm.md)                         | Elm compilers, `fromElmJson`, npm signature verification           |
-| [docs/laravel.md](docs/laravel.md)                 | Laravel CLI (`laravel/cli`) and PHP / Go / Rust templates          |
-| [docs/llvm.md](docs/llvm.md)                       | LLVM toolchains, clang wrapping, release window                    |
-| [docs/lean.md](docs/lean.md)                       | Lean 4 toolchains, Lake and the bundled toolchain                  |
-| [docs/android.md](docs/android.md)                 | Pinned Java, Kotlin, and Android SDK dev-shell options             |
-| [docs/templates.md](docs/templates.md)             | All templates, `coffee init` / `add`, overlay                      |
-| [docs/versions.md](docs/versions.md)               | Pinned releases, the update window, staying on one release         |
-| [docs/template-policy.md](docs/template-policy.md) | Pinned vs. nixpkgs-only template policy                            |
-| [docs/cli.md](docs/cli.md)                         | `coffee` / `coffee-full`, `doctor`, `pin`, `update`, CI            |
+| Guide                                              | Covers                                                                  |
+| -------------------------------------------------- | ----------------------------------------------------------------------- |
+| [docs/rust.md](docs/rust.md)                       | Rust toolchains, `fromToolchainFile`, components, `blaze`, `forge`      |
+| [docs/node.md](docs/node.md)                       | Node.js, Vite+, `pnpm`/`yarn`/`bun`, `tsrs`                             |
+| [docs/python.md](docs/python.md)                   | CPython, freethreaded builds, `uv`, `fromPyprojectToml`                 |
+| [docs/go.md](docs/go.md)                           | Go toolchains, `fromGoMod`, `GOTOOLCHAIN=local`, `buildGoModule`        |
+| [docs/zig.md](docs/zig.md)                         | Zig toolchains, `fromBuildZigZon`, `master` policy                      |
+| [docs/deno.md](docs/deno.md)                       | Deno toolchains                                                         |
+| [docs/elm.md](docs/elm.md)                         | Elm compilers, `fromElmJson`, npm signature verification                |
+| [docs/laravel.md](docs/laravel.md)                 | Laravel CLI (`laravel/cli`) and PHP / Go / Rust templates               |
+| [docs/llvm.md](docs/llvm.md)                       | LLVM toolchains, clang wrapping, release window                         |
+| [docs/lean.md](docs/lean.md)                       | Lean 4 toolchains, Lake and the bundled toolchain                       |
+| [docs/android.md](docs/android.md)                 | Pinned Java, Kotlin, and Android SDK dev-shell options                  |
+| [docs/templates.md](docs/templates.md)             | All templates, `coffee init` / `add`, overlay                           |
+| [docs/versions.md](docs/versions.md)               | Pinned releases, the update window, staying on one release              |
+| [docs/template-policy.md](docs/template-policy.md) | Pinned vs. nixpkgs-only template policy                                 |
+| [docs/cli.md](docs/cli.md)                         | `coffee` / `coffee-full`, `doctor`, `agent-doctor`, `pin`, `update`, CI |
 
 ## Development
 

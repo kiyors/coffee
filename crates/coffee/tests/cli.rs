@@ -38,6 +38,14 @@ fn has_not(snippet: &str) {
     );
 }
 
+#[derive(Debug, clap::Args)]
+struct AgentDoctorArgs {
+    #[arg(long, default_value_t = false)]
+    strict: bool,
+    #[arg(short, long, default_value_t = false)]
+    quiet: bool,
+}
+
 /// The `net` build: `update` and `pin` are commands.
 #[derive(Debug, Parser)]
 #[command(name = "coffee", version, arg_required_else_help = true)]
@@ -75,6 +83,8 @@ enum FullCommand {
     /// Check that the toolchains on PATH work: cargo is the fork, and Node.js,
     /// Python, Go, Zig, Deno and Elm match the project
     Doctor,
+    /// Check the agent environment: PATH, GNU tools, limits, caches and isolation
+    AgentDoctor(AgentDoctorArgs),
     /// Write a flake.nix in this directory from its project files; with a
     /// directory, create a new project there from a template instead
     Init {
@@ -146,6 +156,8 @@ enum SlimCommand {
     /// Check that the toolchains on PATH work: cargo is the fork, and Node.js,
     /// Python, Go, Zig, Deno and Elm match the project
     Doctor,
+    /// Check the agent environment: PATH, GNU tools, limits, caches and isolation
+    AgentDoctor(AgentDoctorArgs),
     /// Write a flake.nix in this directory from its project files; with a
     /// directory, create a new project there from a template instead
     Init {
@@ -172,7 +184,14 @@ fn a_bare_command_is_an_error_that_prints_help() {
         clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
     );
     let help = full.to_string();
-    for command in ["  init ", "  add ", "  doctor ", "  update ", "  pin "] {
+    for command in [
+        "  init ",
+        "  add ",
+        "  doctor ",
+        "  agent-doctor ",
+        "  update ",
+        "  pin ",
+    ] {
         assert!(
             lines(&help).iter().any(|line| line.starts_with(command)),
             "no {command:?} line in the full help:\n{help}"
@@ -186,7 +205,7 @@ fn a_bare_command_is_an_error_that_prints_help() {
         clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
     );
     let help = slim.to_string();
-    for command in ["  init ", "  add ", "  doctor "] {
+    for command in ["  init ", "  add ", "  doctor ", "  agent-doctor "] {
         assert!(
             lines(&help).iter().any(|line| line.starts_with(command)),
             "no {command:?} line in the user build's help:\n{help}"
@@ -348,6 +367,8 @@ fn the_mirror_still_matches_the_real_cli() {
     has("#[arg(long, default_value = \".\")]\n        root: PathBuf,");
     has("#[cfg(feature = \"net\")]\n    #[command(subcommand)]\n    Pin(Pin),");
     has("ReapZombies(reap::ReapArgs),");
+    has("AgentDoctor(doctor::agent::AgentDoctorArgs),");
+    has("/// Check the agent environment: PATH, GNU tools, limits, caches and isolation");
     has("Clean(Box<clean::CleanArgs>),");
     has("Purge(purge::PurgeArgs),");
     has("Uninstall(uninstall::UninstallArgs),");
@@ -378,12 +399,29 @@ fn the_mirror_still_matches_the_real_cli() {
 }
 
 #[test]
+fn agent_doctor_flags_parse_in_both_builds() {
+    let full = Full::try_parse_from(["coffee", "agent-doctor", "--strict", "--quiet"]).unwrap();
+    let FullCommand::AgentDoctor(args) = full.command else {
+        panic!("expected agent-doctor")
+    };
+    assert!(args.strict);
+    assert!(args.quiet);
+
+    let slim = Slim::try_parse_from(["coffee", "agent-doctor", "--strict"]).unwrap();
+    let SlimCommand::AgentDoctor(args) = slim.command else {
+        panic!("expected agent-doctor")
+    };
+    assert!(args.strict);
+    assert!(!args.quiet);
+}
+
+#[test]
 fn the_help_advertisement_matches_the_nix_check() {
     // `tests/default.nix` greps `^  <cmd> ` in both builds' help. Assert the
     // same lines on the mirror's rendered help so a wording change fails here.
     let full = Full::command().render_help().to_string();
     let slim = Slim::command().render_help().to_string();
-    for command in ["  init ", "  add ", "  doctor "] {
+    for command in ["  init ", "  add ", "  doctor ", "  agent-doctor "] {
         assert!(
             lines(&full).iter().any(|l| l.starts_with(command)),
             "{full}"

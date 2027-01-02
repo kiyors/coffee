@@ -96,6 +96,8 @@ enum Command {
     /// Python, Go, Zig, Deno and Elm match the project; also checks machine
     /// maintenance health
     Doctor(DoctorCliArgs),
+    /// Check the agent environment: PATH, GNU tools, limits, caches and isolation
+    AgentDoctor(doctor::agent::AgentDoctorArgs),
     /// Write a flake.nix in this directory from its project files; with a
     /// directory, create a new project there from a template instead
     Init {

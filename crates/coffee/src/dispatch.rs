@@ -34,6 +34,7 @@ pub(super) fn run() -> Result<ExitCode> {
             }
             Ok(exit_from_bool(ok))
         }
+        Command::AgentDoctor(args) => Ok(exit_from_bool(doctor::agent::run(&args))),
         Command::Init {
             force,
             directory,

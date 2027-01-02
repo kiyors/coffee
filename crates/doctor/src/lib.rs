@@ -8,6 +8,7 @@
 //! language has its own module, and every check reads the same replaceable
 //! `Env`: the process's in `run`, a fake one in the tests.
 
+pub mod agent;
 mod deno;
 mod elixir;
 mod elm;

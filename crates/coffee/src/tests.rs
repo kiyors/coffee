@@ -79,6 +79,9 @@ fn maintenance_subcommands_parse_with_aliases() {
         vec!["coffee", "doctor", "--toolchains"],
         vec!["coffee", "doctor", "--system", "--strict"],
         vec!["coffee", "doctor", "--reap-candidates"],
+        vec!["coffee", "agent-doctor"],
+        vec!["coffee", "agent-doctor", "--strict"],
+        vec!["coffee", "agent-doctor", "--quiet"],
         vec!["coffee", "purge", "roots", "list"],
         vec!["coffee", "purge", "--target", "target", "-n"],
         vec![

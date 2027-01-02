@@ -62,6 +62,8 @@ impl ReapArgs {
                 "node_modules/.bin/tsc".into(),
                 "esbuild".into(),
                 "rust-analyzer".into(),
+                "chromium".into(),
+                "playwright".into(),
             ],
             min_age: 900,
             min_cpu: 25.0,
