@@ -194,9 +194,9 @@ fn preflight_state_at(path: &Path, uid: u32) -> Result<PreflightState, String> {
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
             return Ok(PreflightState::Protected {
                 path: path.to_path_buf(),
-                message: format!(
-                    "coffee: macOS denied access to Trash directory `{}`; grant Full Disk Access to clean Trash",
-                    path.display()
+                message: super::permission_denied_error(
+                    &format!("Trash directory `{}`", path.display()),
+                    "clean Trash",
                 ),
             });
         }
@@ -212,9 +212,9 @@ fn preflight_state_at(path: &Path, uid: u32) -> Result<PreflightState, String> {
         Err(err) if err.permission_denied => {
             return Ok(PreflightState::Protected {
                 path: path.to_path_buf(),
-                message: format!(
-                    "coffee: macOS denied access to Trash directory `{}`; grant Full Disk Access to clean Trash",
-                    path.display()
+                message: super::permission_denied_error(
+                    &format!("Trash directory `{}`", path.display()),
+                    "clean Trash",
                 ),
             });
         }
@@ -227,9 +227,9 @@ fn preflight_state_at(path: &Path, uid: u32) -> Result<PreflightState, String> {
         {
             return Ok(PreflightState::Protected {
                 path: path.to_path_buf(),
-                message: format!(
-                    "coffee: macOS denied access to Trash directory `{}`; grant Full Disk Access to clean Trash",
-                    path.display()
+                message: super::permission_denied_error(
+                    &format!("Trash directory `{}`", path.display()),
+                    "clean Trash",
                 ),
             });
         }
@@ -265,14 +265,17 @@ pub fn discover(
                 out.warnings.push(Warning {
                     scope: Some(Scope::Trash),
                     code: "trash-protected".into(),
-                    message: "Skipped Trash (macOS denied access; grant Full Disk Access to clean ~/.Trash).".into(),
+                    message: super::permission_denied_warning(
+                        "Trash",
+                        &format!("clean {}", path.display()),
+                    ),
                 });
                 exclude(
                     &mut out,
                     Scope::Trash,
-                    path,
+                    path.clone(),
                     ExclusionReason::ProtectedPath,
-                    "macOS denied access (grant Full Disk Access to clean ~/.Trash)",
+                    super::permission_denied_exclusion(&format!("clean {}", path.display())),
                 );
                 Ok(out)
             } else {

@@ -141,10 +141,7 @@ fn discover_with(
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
             Err(err) if err.kind() == std::io::ErrorKind::PermissionDenied => {
                 protected_count += 1;
-                let msg = format!(
-                    "Skipped {} (macOS denied access; grant Full Disk Access to clean it).",
-                    spec.label
-                );
+                let msg = super::permission_denied_warning(spec.label, "clean it");
                 protected_msg.get_or_insert_with(|| msg.clone());
                 out.warnings.push(Warning {
                     scope: Some(Scope::Media),
@@ -156,7 +153,7 @@ fn discover_with(
                     Scope::Media,
                     raw_root,
                     ExclusionReason::ProtectedPath,
-                    "macOS denied access (grant Full Disk Access)",
+                    super::permission_denied_exclusion("clean it"),
                 );
                 continue;
             }
@@ -214,10 +211,7 @@ fn discover_with(
             Ok(fd) => fd,
             Err(err) if err.is_permission_denied() => {
                 protected_count += 1;
-                let msg = format!(
-                    "Skipped {} (macOS denied access; grant Full Disk Access to clean it).",
-                    spec.label
-                );
+                let msg = super::permission_denied_warning(spec.label, "clean it");
                 protected_msg.get_or_insert_with(|| msg.clone());
                 out.warnings.push(Warning {
                     scope: Some(Scope::Media),
@@ -229,7 +223,7 @@ fn discover_with(
                     Scope::Media,
                     raw_root,
                     ExclusionReason::ProtectedPath,
-                    "macOS denied access (grant Full Disk Access)",
+                    super::permission_denied_exclusion("clean it"),
                 );
                 continue;
             }
@@ -268,10 +262,7 @@ fn discover_with(
                 if msg.contains("Permission denied") || msg.contains("Operation not permitted") =>
             {
                 protected_count += 1;
-                let warn = format!(
-                    "Skipped {} (macOS denied access; grant Full Disk Access to clean it).",
-                    spec.label
-                );
+                let warn = super::permission_denied_warning(spec.label, "clean it");
                 protected_msg.get_or_insert_with(|| warn.clone());
                 out.warnings.push(Warning {
                     scope: Some(Scope::Media),
@@ -283,7 +274,7 @@ fn discover_with(
                     Scope::Media,
                     canonical_root,
                     ExclusionReason::ProtectedPath,
-                    "macOS denied access (grant Full Disk Access)",
+                    super::permission_denied_exclusion("clean it"),
                 );
                 continue;
             }
@@ -478,7 +469,7 @@ fn discover_with(
 
     if explicit_only && out.actions.is_empty() && protected_count > 0 {
         return Err(protected_msg.unwrap_or_else(|| {
-            "coffee: macOS denied access to media cleanup folders; grant Full Disk Access and retry".into()
+            super::permission_denied_error("media cleanup folders", "clean them")
         }));
     }
 

@@ -114,11 +114,16 @@ impl<'a> DiscoveryAccumulator<'a> {
 
             if let Some(uid) = expected_uid {
                 if stat.uid != uid {
+                    let hint = if stat.uid == 0 {
+                        " (pass --system to inspect root-owned GC roots)"
+                    } else {
+                        ""
+                    };
                     self.exclude(
                         child_full,
                         ExclusionReason::NotOwned,
                         Some(format!(
-                            "GC root owned by uid {} (expected {uid})",
+                            "GC root owned by uid {} (expected {uid}){hint}",
                             stat.uid
                         )),
                     );

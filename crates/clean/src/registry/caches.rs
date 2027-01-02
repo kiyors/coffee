@@ -813,6 +813,24 @@ pub const CACHE_REGISTRY: &[CacheTargetSpec] = &[
         platform: Platform::Macos,
         blocking_exe_names: &["Spotify"],
     },
+    CacheTargetSpec {
+        id: "spotify-cache-linux",
+        label: "Spotify cache",
+        allowed_root_rel: ".cache",
+        target_rel: "spotify",
+        match_kind: CacheMatchKind::Exact,
+        platform: Platform::Linux,
+        blocking_exe_names: &["spotify", "Spotify"],
+    },
+    CacheTargetSpec {
+        id: "thumbnails-xdg",
+        label: "Thumbnail cache",
+        allowed_root_rel: ".cache",
+        target_rel: "thumbnails",
+        match_kind: CacheMatchKind::Exact,
+        platform: Platform::Linux,
+        blocking_exe_names: &[],
+    },
     // Browser cache subtrees only (`Cache`, `Code Cache`, `GPUCache`).
     CacheTargetSpec {
         id: "chrome-cache-macos",

@@ -85,13 +85,21 @@ pub(super) fn discover_batches(
                         .collect::<Vec<_>>()
                         .join(", ");
                     let suffix = if pids.len() > 5 { ", ..." } else { "" };
+                    let message = if cfg!(target_os = "macos") {
+                        format!(
+                            "Skipped protected descriptors in {} Apple system agent(s) (pid {sample}{suffix}); cwd, mappings, arguments, and readable descriptors were still checked.",
+                            pids.len()
+                        )
+                    } else {
+                        format!(
+                            "Skipped kernel-restricted metadata in {} privileged or non-dumpable process(es) (pid {sample}{suffix}); readable metadata and arguments were still checked.",
+                            pids.len()
+                        )
+                    };
                     combined.warnings.push(Warning {
                         scope: None,
                         code: "process-probe-system-restricted".into(),
-                        message: format!(
-                            "Skipped protected descriptors in {} Apple system agent(s) (pid {sample}{suffix}); cwd, mappings, arguments, and readable descriptors were still checked.",
-                            pids.len()
-                        ),
+                        message,
                     });
                 }
                 Some(snap)
