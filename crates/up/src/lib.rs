@@ -1037,6 +1037,15 @@ fn detect_github_from_urls(
     None
 }
 
+fn split_version_prefix(template: &str) -> String {
+    for placeholder in ["${finalAttrs.version}", "${version}"] {
+        if let Some((prefix, _)) = template.split_once(placeholder) {
+            return prefix.to_string();
+        }
+    }
+    template.to_string()
+}
+
 fn parse_github_release_url(url: &str) -> Option<(String, String, String)> {
     let rest = url
         .strip_prefix("https://github.com/")
@@ -1044,11 +1053,7 @@ fn parse_github_release_url(url: &str) -> Option<(String, String, String)> {
     let parts: Vec<&str> = rest.split('/').collect();
     if parts.len() >= 5 && parts[2] == "releases" && parts[3] == "download" {
         let tag_template = parts[4];
-        let prefix = tag_template
-            .split("${version}")
-            .next()
-            .unwrap_or("v")
-            .to_string();
+        let prefix = split_version_prefix(tag_template);
         return Some((parts[0].to_string(), parts[1].to_string(), prefix));
     }
     None
@@ -1202,7 +1207,7 @@ fn is_prerelease_tag(tag: &str) -> bool {
 
 fn infer_tag_prefix(tag_template: Option<&str>) -> String {
     match tag_template {
-        Some(t) => t.split("${version}").next().unwrap_or("v").to_string(),
+        Some(t) => split_version_prefix(t),
         None => "v".to_string(),
     }
 }
@@ -1585,15 +1590,18 @@ fn update_fetchurl(
 }
 
 fn render_url(template: &str, pname: &str, old_version: &str, new_version: &str) -> String {
-    if template.contains("${version}") {
+    let has_version_var =
+        template.contains("${finalAttrs.version}") || template.contains("${version}");
+    let rendered = if has_version_var {
         template
+            .replace("${finalAttrs.version}", new_version)
             .replace("${version}", new_version)
-            .replace("${pname}", pname)
     } else {
-        template
-            .replace(old_version, new_version)
-            .replace("${pname}", pname)
-    }
+        template.replace(old_version, new_version)
+    };
+    rendered
+        .replace("${finalAttrs.pname}", pname)
+        .replace("${pname}", pname)
 }
 
 fn resolve_url_sri_hash(
@@ -2122,6 +2130,25 @@ in { inherit rayburst; }
         assert_eq!(extra_fods.len(), 2);
         assert_eq!(extra_fods[0].kind, FodAttr::CargoDeps);
         assert_eq!(extra_fods[1].kind, FodAttr::PnpmDeps);
+    }
+
+    #[test]
+    fn renders_final_attrs_version_and_pname_in_release_urls() {
+        let template =
+            "https://github.com/yappologistic/Maia/releases/download/v${finalAttrs.version}/${finalAttrs.pname}-${finalAttrs.version}-linux-x86_64.tar.gz";
+        assert_eq!(
+            crate::parse_github_release_url(template),
+            Some((
+                "yappologistic".to_string(),
+                "Maia".to_string(),
+                "v".to_string()
+            ))
+        );
+        assert_eq!(crate::infer_tag_prefix(Some("v${finalAttrs.version}")), "v");
+        assert_eq!(
+            render_url(template, "maia", "0.1.0", "0.2.0"),
+            "https://github.com/yappologistic/Maia/releases/download/v0.2.0/maia-0.2.0-linux-x86_64.tar.gz"
+        );
     }
 
     #[test]

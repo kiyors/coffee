@@ -390,7 +390,11 @@ pub(super) fn apply_flake_updates(
         .map_err(|err| format!("failed to run `nix flake update`: {err}"))?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("`nix flake update` failed: {}", short_err(&stderr)));
+        if stderr.contains("unknown object format 'sha256'") {
+            update_lock_via_staged_dir(repo_root, input_names)?;
+        } else {
+            return Err(format!("`nix flake update` failed: {}", short_err(&stderr)));
+        }
     }
 
     let after = read_locked_revs(repo_root);
@@ -417,6 +421,90 @@ pub(super) fn apply_flake_updates(
     }
 
     Ok(outcomes)
+}
+
+/// Work around Nix/libgit2 lacking support for SHA-256 Git object format.
+///
+/// Copies only `flake.nix` and `flake.lock` into a private non-Git temp dir so
+/// `path:` never copies untracked files (or secrets) into `/nix/store`, then
+/// atomically replaces `repo_root/flake.lock` on success.
+fn update_lock_via_staged_dir(repo_root: &Path, input_names: &[String]) -> Result<(), String> {
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    struct StageDir(std::path::PathBuf);
+    impl Drop for StageDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let stage_path =
+        std::env::temp_dir().join(format!("coffee-up-flake-{}-{nanos}", std::process::id()));
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder
+        .create(&stage_path)
+        .map_err(|err| format!("coffee: failed to create staging dir for flake update: {err}"))?;
+    let stage = StageDir(stage_path);
+
+    let flake_nix_src = repo_root.join("flake.nix");
+    let flake_nix_dst = stage.0.join("flake.nix");
+    std::fs::copy(&flake_nix_src, &flake_nix_dst)
+        .map_err(|err| format!("coffee: failed to stage {}: {err}", flake_nix_src.display()))?;
+
+    let lock_src = repo_root.join("flake.lock");
+    let lock_dst = stage.0.join("flake.lock");
+    if lock_src.is_file() {
+        std::fs::copy(&lock_src, &lock_dst)
+            .map_err(|err| format!("coffee: failed to stage {}: {err}", lock_src.display()))?;
+    }
+
+    let mut cmd = Command::new("nix");
+    cmd.current_dir(&stage.0)
+        .arg("flake")
+        .arg("update")
+        .arg("--flake")
+        .arg(format!("path:{}", stage.0.display()));
+    if lock_dst.is_file() {
+        cmd.arg("--reference-lock-file").arg(&lock_dst);
+    }
+    cmd.arg("--output-lock-file").arg(&lock_dst);
+    for name in input_names {
+        cmd.arg(name);
+    }
+    let output = cmd
+        .output()
+        .map_err(|err| format!("coffee: failed to run staged `nix flake update`: {err}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!(
+            "coffee: Nix's libgit2 cannot open this SHA-256 Git repository, and staged update failed: {}; run `nix flake update --flake path:. {}` manually after checking no untracked secrets exist",
+            short_err(&stderr),
+            input_names.join(" ")
+        ));
+    }
+
+    let new_lock = std::fs::read(&lock_dst)
+        .map_err(|err| format!("coffee: failed to read updated staged flake.lock: {err}"))?;
+    let tmp_lock = repo_root.join(format!(".flake.lock.coffee-{}-{nanos}", std::process::id()));
+    std::fs::write(&tmp_lock, new_lock)
+        .map_err(|err| format!("coffee: failed to write temporary flake.lock: {err}"))?;
+    if let Err(err) = std::fs::rename(&tmp_lock, &lock_src) {
+        let _ = std::fs::remove_file(&tmp_lock);
+        return Err(format!(
+            "coffee: failed to replace {}: {err}",
+            lock_src.display()
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -581,5 +669,62 @@ mod tests {
         );
         let head = "ccccccc\tHEAD\n";
         assert_eq!(parse_ls_remote_rev(head, None).as_deref(), Some("ccccccc"));
+    }
+
+    #[test]
+    fn updates_flake_lock_in_a_sha256_git_repository() {
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!(
+            "coffee-up-sha256-test-{}-{nanos}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cleanup = || {
+            let _ = std::fs::remove_dir_all(&dir);
+        };
+
+        let git_ok = |args: &[&str]| {
+            Command::new("git")
+                .current_dir(&dir)
+                .args(args)
+                .output()
+                .map(|o| o.status.success())
+                .unwrap_or(false)
+        };
+        if !git_ok(&["init", "--object-format=sha256", "-q"]) {
+            cleanup();
+            return;
+        }
+        std::fs::write(
+            dir.join("flake.nix"),
+            "{ inputs.self.submodules = false; outputs = { self }: {}; }\n",
+        )
+        .unwrap();
+        assert!(git_ok(&["add", "flake.nix"]));
+        assert!(git_ok(&[
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "-q",
+            "-m",
+            "init",
+        ]));
+
+        let out = Printer::quiet(true);
+        let res = apply_flake_updates(&dir, &[], &out);
+        let lock_exists = dir.join("flake.lock").is_file();
+        cleanup();
+
+        if let Err(err) = res {
+            panic!("expected sha256 flake update to succeed: {err}");
+        }
+        assert!(lock_exists, "expected flake.lock to be written");
     }
 }
