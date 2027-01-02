@@ -79,6 +79,7 @@ in
     # llvm-tools live in the sysroot, linked against rustc's libLLVM.
     "$(rustc --print sysroot)/lib/rustlib/${host}/bin/llvm-nm" --version
     ${rust.stable.rust-analyzer}/bin/rust-analyzer --version
+    tombi --version
     # Exported by the toolchain's setup hook.
     test -f "$RUST_SRC_PATH/core/src/lib.rs"
   '';
@@ -100,6 +101,7 @@ in
   # The channel's own cargo, as packages are built with.
   rust-stock = cargoRun "stock" rust.stable.stock ''
     cargo -V | grep -vq huacnlee/cargo
+    test ! -e "${rust.stable.stock}/bin/tombi"
     ${runHello}
   '';
 
@@ -140,8 +142,16 @@ in
     # included on arm64 systems and skipped cleanly on x86_64-linux.
     assert rust.stable.blaze == null;
     assert rust.stable.forge == null;
+    assert rust.stable.tombi != null;
+    assert (rust.toolchain { tombi = false; }).tombi == null;
+    assert
+      (rust.fromToolchainFile {
+        file = ./rust-toolchain.toml;
+        tombi = false;
+      }).tombi == null;
     assert rejected (rust.toolchain { blaze = "latest"; });
     assert rejected (rust.toolchain { forge = "latest"; });
+    assert rejected (rust.toolchain { tombi = "yes"; });
     assert (
       let
         withBlaze = rust.toolchain { blaze = true; };

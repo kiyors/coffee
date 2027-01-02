@@ -17,6 +17,7 @@
 #                  blaze ships for (aarch64-linux, aarch64-darwin), or null
 #   .forge         the pinned forge package when `forge = true` and the forge
 #                  window backs this toolchain's rustc, or null
+#   .tombi         pkgs.tombi when `tombi = true` (the default), or null
 {
   lib,
   pkgs,
@@ -156,6 +157,7 @@ let
       exclude,
       blaze ? false,
       forge ? false,
+      tombi ? true,
     }:
     assert (
       assertNative "the Rust toolchain" "For ${pkgs.stdenv.hostPlatform.config}, use the native package set's toolchain with `targets = [ \"${pkgs.stdenv.hostPlatform.rust.rustcTarget}\" ]`."
@@ -167,6 +169,10 @@ let
     assert lib.assertMsg (builtins.isBool forge) ''
       coffee: `forge` in rust.toolchain is a boolean (true or false); got ${builtins.typeOf forge}.
       Pass `forge = true` to include the pinned forge (when it backs this rustc), or use `coffee.lib.<system>.rust.forge` on its own.
+    '';
+    assert lib.assertMsg (builtins.isBool tombi) ''
+      coffee: `tombi` in rust.toolchain is a boolean (true or false); got ${builtins.typeOf tombi}.
+      Pass `tombi = false` to leave tombi out of the toolchain.
     '';
     let
       # Compared by the manifest's own names, so `exclude = [ "clippy" ]`
@@ -183,6 +189,7 @@ let
       hasSrc = builtins.elem "rust-src" wanted;
       hasBlaze = blaze && builtins.elem pkgs.stdenv.hostPlatform.system blazeToolchain.systems;
       blazePkg = if hasBlaze then blazeToolchain.toolchain { } else null;
+      tombiPkg = if tombi then pkgs.tombi else null;
       base = rust.sysroot {
         inherit manifest;
         components = unique (wanted ++ lib.optional hasAnalyzer "rust-analyzer");
@@ -233,7 +240,9 @@ let
         else
           null;
       toolchain = withCargo "rust" cargo (
-        lib.optional (blazePkg != null) blazePkg ++ lib.optional (forgePkg != null) forgePkg
+        lib.optional (blazePkg != null) blazePkg
+        ++ lib.optional (forgePkg != null) forgePkg
+        ++ lib.optional (tombiPkg != null) tombiPkg
       );
     in
     assert lib.assertMsg (!(builtins.elem "cargo" exclude)) ''
@@ -268,6 +277,7 @@ let
       rustSrcPath = if hasSrc then rustSrcPath else null;
       blaze = blazePkg;
       forge = forgePkg;
+      tombi = tombiPkg;
     };
 
   toolchain =
@@ -278,6 +288,7 @@ let
       exclude ? [ ],
       blaze ? false,
       forge ? false,
+      tombi ? true,
       manifest ? null,
       sha256 ? null,
     }:
@@ -289,6 +300,7 @@ let
         exclude
         blaze
         forge
+        tombi
         ;
     };
 
@@ -302,6 +314,7 @@ let
       exclude ? [ ],
       blaze ? false,
       forge ? false,
+      tombi ? true,
       manifest ? null,
       sha256 ? null,
     }:
@@ -327,7 +340,12 @@ let
       # skipped; a component the file itself names must exist.
       components = filter (rust.hasComponent manifest') profile ++ spec.components or [ ];
       targets = spec.targets or [ ];
-      inherit exclude blaze forge;
+      inherit
+        exclude
+        blaze
+        forge
+        tombi
+        ;
     };
 in
 {

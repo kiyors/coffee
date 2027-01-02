@@ -14,6 +14,7 @@ Coffee builds Rust toolchains straight from official `static.rust-lang.org` chan
 | `.rustSrcPath`   | Path for `RUST_SRC_PATH` (`null` without `rust-src`); also exported by the setup hook |
 | `.blaze`         | Pinned `blaze` when `blaze = true` on `aarch64-linux`/`aarch64-darwin`, or `null`     |
 | `.forge`         | Pinned `forge` when `forge = true` and the window backs this `rustc`, or `null`       |
+| `.tombi`         | `pkgs.tombi` when `tombi = true` (default), or `null`                                 |
 
 > [!NOTE]
 >
@@ -34,6 +35,7 @@ coffee.lib.${system}.rust.toolchain {
   exclude ? [ ];        # components to leave out (see below)
   blaze ? false;        # include pinned blaze on arm64 systems (skipped on x86_64-linux)
   forge ? false;        # include pinned forge when a pinned release backs this rustc
+  tombi ? true;         # include tombi (TOML formatter/linter/LSP from nixpkgs)
   manifest ? null;      # channel-rust-<channel>.toml as a file
   sha256 ? null;        # or that file's hash, fetched at evaluation time
 }
@@ -44,7 +46,7 @@ coffee.lib.${system}.rust.toolchain {
 
 ### `fromToolchainFile`
 
-Reads `channel`, `profile`, `components`, and `targets` from `rust-toolchain.toml` (or legacy one-line `rust-toolchain`). Also accepts `exclude`, `blaze`, and `forge` (kept out of `.stock` and `.rustPlatform`).
+Reads `channel`, `profile`, `components`, and `targets` from `rust-toolchain.toml` (or legacy one-line `rust-toolchain`). Also accepts `exclude`, `blaze`, `forge`, and `tombi` (kept out of `.stock` and `.rustPlatform`).
 
 For a numbered channel, lock its manifest as a `flake = false` input so `nix flake update` tracks patch releases in that series with no hash to paste:
 

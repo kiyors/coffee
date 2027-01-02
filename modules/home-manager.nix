@@ -303,6 +303,16 @@ in
 
       forge = mkEnableOption "pinned forge alongside the Rust toolchain when a pinned release backs its rustc";
 
+      tombi = mkOption {
+        type = types.bool;
+        default = true;
+        description = ''
+          Include `tombi` (TOML formatter, linter, and language server from
+          nixpkgs) alongside the Rust toolchain. Ignored when `package` is set
+          explicitly.
+        '';
+      };
+
       package = mkOption {
         type = types.package;
         default = coffeeLib.rust.toolchain (
@@ -313,6 +323,7 @@ in
               exclude
               blaze
               forge
+              tombi
               ;
           }
           // optionalAttrs (rustCfg.components != null) { inherit (rustCfg) components; }
@@ -330,7 +341,8 @@ in
           `exclude = [ "rust-analyzer" ]` installs no rust-analyzer. Pass `blaze = true`
           to include `blaze` on arm64 systems (or enable {option}`programs.coffee.blaze`),
           or `forge = true` to include `forge` when the pin backs this rustc (or enable
-          {option}`programs.coffee.forge`).
+          {option}`programs.coffee.forge`). `tombi` is included by default; set
+          `tombi = false` to leave it out.
           The module does not set `RUST_SRC_PATH`: rust-analyzer finds the
           standard library in the sysroot of whichever `rustc` a project uses.
         '';
